@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { TestContext } from "node:test";
-import { matchReplySchema, matchViewSchema, type MatchView, type Mode } from "@ollu/contracts";
+import { matchReplySchema, matchViewSchema, type CountryRoom, type MatchView, type Mode, type PresenceGroup } from "@ollu/contracts";
 import { connect, guest, startApi, startApiWithTargets } from "./presence-client.js";
 
 export async function workers(context: TestContext) {
@@ -11,7 +11,7 @@ export async function workers(context: TestContext) {
 }
 
 export async function player(
-  context: TestContext, url: string, origin: string, countryRoom: string, mode: Mode = "text",
+  context: TestContext, url: string, origin: string, countryRoom: CountryRoom, mode: Mode = "text",
 ) {
   const cookie = `${await guest(url)}; ollu.origin=${origin}`;
   const response = await fetch(new URL("/guest/confirm-age", url), {
@@ -20,8 +20,11 @@ export async function player(
     body: JSON.stringify({ ageConfirmed: true }),
   });
   assert.equal(response.status, 200);
+  return openTab(context, url, cookie, { countryRoom, mode });
+}
+
+export async function openTab(context: TestContext, url: string, cookie: string, group: PresenceGroup) {
   const socket = await connect(context, url, cookie);
-  const group = { countryRoom, mode };
   const views: MatchView[] = [];
   socket.on("match:view", (event) => views.push(matchViewSchema.parse(event)));
   await socket.timeout(3_000).emitWithAck("presence:resume", group);

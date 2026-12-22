@@ -8,6 +8,7 @@ import { acknowledge } from "./confirmation.js";
 import { pending, reserve } from "./reservation.js";
 import { next } from "./next.js";
 import { cancel, changes, leave, start } from "./search.js";
+import { transfer } from "./transfer.js";
 
 const record = z.object({
   status: z.string(), version: z.number(), group: z.unknown(), tab: z.string(),
@@ -42,6 +43,10 @@ export class MatchmakingRepository implements OnModuleDestroy {
 
   start(id: string, tab: string, { version, group }: StartCommand) {
     return this.command(start, id, tab, version, group.countryRoom, group.mode, randomUUID());
+  }
+
+  transfer(id: string, tab: string, version: number) {
+    return this.command(transfer, id, tab, version, randomUUID(), randomUUID());
   }
 
   cancel(id: string, tab: string, searchId?: string) {

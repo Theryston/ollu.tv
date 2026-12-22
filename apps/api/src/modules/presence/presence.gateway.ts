@@ -11,6 +11,7 @@ import { LeaveMatchService } from "../matchmaking/services/leave-match.service.j
 import { NextMatchService } from "../matchmaking/services/next-match.service.js";
 import { PublishMatchesService } from "../matchmaking/services/publish-matches.service.js";
 import { StartSearchService } from "../matchmaking/services/start-search.service.js";
+import { TransferControlService } from "../matchmaking/services/transfer-control.service.js";
 import { PresenceRepository } from "./presence.repository.js";
 import { EnableLocalSimulationService, type LocalSimulation } from "./services/enable-local-simulation.service.js";
 import { SelectGroupService } from "./services/select-group.service.js";
@@ -51,6 +52,7 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
     private readonly checkAccess: CheckGuestAccessService,
     private readonly resolveOrigin: ResolveVisitorOriginService,
     private readonly startSearch: StartSearchService,
+    private readonly transferControl: TransferControlService,
     private readonly acknowledgeMatch: AcknowledgeMatchService,
     private readonly leaveMatch: LeaveMatchService,
     private readonly nextMatch: NextMatchService,
@@ -133,6 +135,9 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
     const command = matchCommandSchema.safeParse(input);
     if (!command.success || !socket.data.revision) return { ok: false, reason: "invalid-command" };
     try {
+      if (command.data.action === "transfer") {
+        return await this.transferControl.execute(socket.data.guestId, socket.id, command.data.version);
+      }
       if (command.data.action === "acknowledge") {
         return await this.acknowledgeMatch.execute(socket.data.guestId, socket.id, command.data.attemptId);
       }
