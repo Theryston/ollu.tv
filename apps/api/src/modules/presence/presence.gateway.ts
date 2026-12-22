@@ -1,0 +1,155 @@
+import { ForbiddenException, type OnModuleDestroy } from "@nestjs/common";
+import { type OnGatewayInit, SubscribeMessage, WebSocketGateway } from "@nestjs/websockets";
+import type { VisitorOrigin } from "@ollu/contracts";
+import type { Server, Socket } from "socket.io";
+import { ResolveVisitorOriginService } from "../geolocation/services/resolve-visitor-origin.service.js";
+import { CheckGuestAccessService } from "../guests/services/check-guest-access.service.js";
+import { ResolveGuestService } from "../guests/services/resolve-guest.service.js";
+import { PresenceRepository } from "./presence.repository.js";
+import { SelectGroupService } from "./services/select-group.service.js";
+
+type Visitor = Socket & {
+  data: {
+    guestId: string;
+    origin: VisitorOrigin;
+    revision?: number;
+    lastView?: string;
+    lastCountry?: string;
+  };
+};
+
+function currentOrigin(origin: VisitorOrigin, country: string): VisitorOrigin {
+  if (!country) return { precision: "unknown" };
+  if (origin.precision === "city" && origin.country === country) return origin;
+  return { precision: "country", country };
+}
+
+@WebSocketGateway({ transports: ["websocket"] })
+export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
+  private timer?: NodeJS.Timeout;
+  private heartbeat?: NodeJS.Timeout;
+  private busy = false;
+
+  constructor(
+    private readonly resolveGuest: ResolveGuestService,
+    private readonly checkAccess: CheckGuestAccessService,
+    private readonly resolveOrigin: ResolveVisitorOriginService,
+    private readonly selectGroup: SelectGroupService,
+    private readonly presence: PresenceRepository,
+  ) {}
+
+  afterInit(server: Server) {
+    server.use(async (socket, next) => {
+      try {
+        const guest = await this.resolveGuest.execute(socket.request.headers);
+        if (!guest) return next(new Error("forbidden"));
+        socket.data.guestId = guest.id;
+        socket.data.origin = await this.resolveOrigin.execute(socket.request);
+        next();
+      } catch (error) {
+        next(new Error(error instanceof ForbiddenException ? "forbidden" : "unavailable"));
+      }
+    });
+    this.timer = setInterval(() => void this.broadcast(server), 250);
+    this.heartbeat = setInterval(() => {
+      for (const socket of server.sockets.sockets.values()) {
+        if (socket.data.revision) void this.renew(socket);
+      }
+    }, 5_000);
+  }
+
+  private async renew(socket: Visitor) {
+    try {
+      if (!await this.checkAccess.execute(socket.data.guestId)) return this.forbid(socket);
+      if (!socket.connected) return;
+      if (await this.presence.heartbeat(socket.data.guestId, socket.id)) return;
+    } catch {
+      // A failed or missing lease needs a fresh handshake and snapshot.
+    }
+    socket.conn.close();
+  }
+
+  private async forbid(socket: Visitor) {
+    socket.data.revision = undefined;
+    socket.emit("presence:error", { reason: "forbidden" });
+    socket.disconnect(true);
+    try {
+      await this.presence.revoke(socket.data.guestId);
+    } catch {
+      // Even if Redis is unavailable, the denied Guest can no longer renew.
+    }
+  }
+
+  async handleDisconnect(socket: Visitor) {
+    try {
+      await this.presence.disconnect(socket.data.guestId, socket.id);
+    } catch {
+      // The abandoned connection's lease still expires.
+    }
+  }
+
+  @SubscribeMessage("presence:select")
+  select(socket: Visitor, selection: unknown) {
+    return this.subscribe(socket, "select", selection);
+  }
+
+  @SubscribeMessage("presence:resume")
+  resume(socket: Visitor, selection: unknown) {
+    return this.subscribe(socket, "resume", selection);
+  }
+
+  private async subscribe(socket: Visitor, operation: "select" | "resume", selection: unknown) {
+    try {
+      const { guestId, origin } = socket.data;
+      const country = origin.precision === "unknown" ? undefined : origin.country;
+      const connection = { guestId, tab: socket.id, country };
+      const revision = await this.selectGroup.execute(connection, operation, selection);
+      if (!socket.connected) return this.handleDisconnect(socket);
+      if (!revision) {
+        socket.emit("presence:error", { reason: "invalid-selection" });
+        return;
+      }
+      socket.data.revision = revision;
+      socket.data.lastView = undefined;
+      return revision;
+    } catch (error) {
+      if (error instanceof ForbiddenException) return this.forbid(socket);
+      socket.emit("presence:error", { reason: "unavailable" });
+      socket.conn.close();
+    }
+  }
+
+  private async broadcast(server: Server) {
+    if (this.busy || !server.sockets.sockets.size) return;
+    this.busy = true;
+    try {
+      // One shared snapshot per batch. Skip subscriptions changed mid-read.
+      const sockets: Visitor[] = Array.from(server.sockets.sockets.values())
+        .filter((socket) => socket.data.revision);
+      const views = await this.presence.snapshot(sockets.map((socket) => socket.data.guestId));
+      for (const [index, socket] of sockets.entries()) {
+        const view = views[index];
+        const current = socket.data.revision;
+        if (!view || !current || view.revision < current) continue;
+        const { summary, revision, country } = view;
+        if (revision === current && socket.data.lastView === summary.signature &&
+          socket.data.lastCountry === country) continue;
+        socket.data.revision = revision;
+        socket.data.lastView = summary.signature;
+        socket.data.lastCountry = country;
+        const { group, online, countries } = summary;
+        const origin = currentOrigin(socket.data.origin, country);
+        socket.emit("presence:view", { group, revision, online, countries, origin });
+      }
+    } catch {
+      for (const socket of server.sockets.sockets.values()) socket.conn.close();
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  onModuleDestroy() {
+    clearInterval(this.timer);
+    clearInterval(this.heartbeat);
+  }
+}

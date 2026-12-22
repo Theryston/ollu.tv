@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@ollu/contracts": "workspace:*",
+    "@react-three/fiber": "9.8.2",
     "@tanstack/react-query": "5.108.9",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
@@ -24,7 +25,9 @@
     "radix-ui": "1.9.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "socket.io-client": "4.8.4",
     "tailwind-merge": "3.7.3",
+    "three": "0.188.0",
     "tw-animate-css": "1.5.0",
     "zod": "4.6.7"
   },
@@ -34,6 +37,7 @@
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "@types/three": "0.187.0",
     "eslint": "9.39.5",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.5",

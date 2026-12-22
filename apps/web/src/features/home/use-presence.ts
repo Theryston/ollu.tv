@@ -1,0 +1,167 @@
+"use client";
+
+import {
+  guestSessionSchema,
+  presenceErrorSchema,
+  presenceRevisionSchema,
+  presenceViewSchema,
+  type PresenceGroup,
+  type PresenceResume,
+  type PresenceView,
+} from "@ollu/contracts";
+import { useMutation } from "@tanstack/react-query";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { io, type Socket } from "socket.io-client";
+import { ApiError, baseUrl, requestJson } from "@/lib/api";
+
+export type Presence = {
+  status: "loading" | "live" | "stale" | "unavailable";
+  view: PresenceView | null;
+};
+
+type Choice = PresenceGroup | Pick<PresenceGroup, "mode">;
+
+async function openSession(signal: AbortSignal) {
+  const request = () => requestJson("/guest/session", guestSessionSchema, {
+    method: "POST",
+    credentials: "include",
+    signal: AbortSignal.any([signal, AbortSignal.timeout(8_000)]),
+  });
+  // Serialize first visits in concurrent tabs until the browser has stored the cookie.
+  return navigator.locks
+    ? navigator.locks.request("ollu.guest", { signal }, request)
+    : request();
+}
+
+export function usePresence(
+  preferred: PresenceGroup,
+  ready: boolean,
+  remember: (group: PresenceGroup) => void,
+) {
+  const { mutateAsync: establish } = useMutation({ mutationFn: openSession });
+  const socket = useRef<Socket | null>(null);
+  const subscribed = useRef<string | undefined>(undefined);
+  const revision = useRef(0);
+  const pending = useRef<Choice | null>(null);
+  const [presence, setPresence] = useState<Presence & { requested?: PresenceGroup }>({
+    status: "loading", view: null,
+  });
+
+  function send(client: Socket, event: "presence:resume" | "presence:select", group: PresenceResume) {
+    const choice = pending.current;
+    subscribed.current = client.id;
+    client.timeout(5_000).emit(event, group, (error: unknown, response: unknown) => {
+      // Ignore acknowledgements for choices superseded by another click.
+      if (!client.connected || choice !== pending.current) return;
+      const result = presenceRevisionSchema.safeParse(response);
+      // Let Socket.IO reconnect and resume from the last confirmed revision.
+      if (error || !result.success) return client.io.engine.close();
+      revision.current = result.data;
+      pending.current = null;
+    });
+  }
+
+  function select(group: Choice) {
+    pending.current = group;
+    // Wait for the suggestion if only a Mode has been chosen so far.
+    if (!("countryRoom" in group)) return;
+    setPresence(({ status }) => ({
+      status: status === "live" ? "loading" : status, view: null, requested: group,
+    }));
+    const client = socket.current;
+    if (client?.connected) send(client, "presence:select", group);
+  }
+
+  const resume = useEffectEvent(() => {
+    const client = socket.current;
+    if (!client?.connected || subscribed.current === client.id) return;
+    if (!ready && !(pending.current && "countryRoom" in pending.current)) return;
+    const choice = pending.current && { ...preferred, ...pending.current };
+    if (choice && !subscribed.current) send(client, "presence:select", choice);
+    else if (choice && revision.current) send(client, "presence:resume", { ...choice, ifRevision: revision.current });
+    else send(client, "presence:resume", choice ?? preferred);
+  });
+
+  const receive = useEffectEvent((client: Socket, message: unknown) => {
+    const parsed = presenceViewSchema.safeParse(message);
+    if (!parsed.success) return client.io.engine.close();
+    if (pending.current) return;
+    const view = parsed.data;
+    if (view.revision < revision.current) return;
+    revision.current = view.revision;
+    remember(view.group);
+    setPresence({ status: "live", view });
+  });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    let retry: ReturnType<typeof setTimeout>;
+
+    function interrupted() {
+      if (signal.aborted) return;
+      setPresence((current) => ({ ...current, status: revision.current ? "stale" : "unavailable" }));
+    }
+
+    function denied() {
+      if (signal.aborted) return;
+      clearTimeout(retry);
+      revision.current = 0;
+      pending.current = null;
+      subscribed.current = undefined;
+      socket.current?.disconnect();
+      socket.current = null;
+      setPresence({ status: "unavailable", view: null });
+    }
+
+    async function start() {
+      try {
+        await establish(signal);
+      } catch (error) {
+        if (signal.aborted) return;
+        if (error instanceof ApiError && error.status === 403) return denied();
+        interrupted();
+        retry = setTimeout(start, 3_000);
+        return;
+      }
+      if (signal.aborted) return;
+      const url = new URL(baseUrl);
+      const client = io(url.origin, {
+        path: `${url.pathname.replace(/\/$/, "")}/socket.io`,
+        transports: ["websocket"],
+        withCredentials: true,
+      });
+      socket.current = client;
+      client.on("connect", () => resume());
+      client.on("presence:view", (message: unknown) => receive(client, message));
+      client.on("disconnect", (reason) => reason === "io server disconnect" ? denied() : interrupted());
+      client.on("presence:error", (message: unknown) => {
+        const error = presenceErrorSchema.safeParse(message);
+        if (error.success && error.data.reason === "forbidden") return denied();
+        client.io.engine.close();
+      });
+      client.on("connect_error", (error) => {
+        if (error.message === "forbidden") return denied();
+        interrupted();
+        if (!client.active) {
+          retry = setTimeout(() => client.connect(), 3_000);
+        }
+      });
+    }
+
+    void start();
+    return () => {
+      controller.abort();
+      clearTimeout(retry);
+      socket.current?.disconnect();
+      socket.current = null;
+    };
+  }, [establish]);
+
+  useEffect(() => {
+    if (ready) resume();
+  }, [ready]);
+
+  const group = presence.view?.group ?? presence.requested ?? preferred;
+  return { presence, select, group };
+}

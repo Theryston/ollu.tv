@@ -1,6 +1,7 @@
 import { getDrizzleToken } from "@nestjs/drizzle";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { createApplication } from "../src/application.js";
 import type { Database } from "../src/modules/database/database.module.js";
@@ -17,8 +18,14 @@ test("User records support scoped reads, archiving, restoration and permanent de
   await assert.rejects(
     db.transaction(async (tx) => {
       const repository = new UsersRepository(tx);
-      const guest = await repository.create({ isGuest: true });
+      const guestTokenHash = randomUUID();
+      const guest = await repository.create({ isGuest: true, guestTokenHash });
       const other = await repository.create({ isGuest: false });
+      async function checkAccess(allowed: boolean) {
+        assert.deepEqual(await repository.accessibleGuest(guestTokenHash), allowed ? { id: guest.id } : undefined);
+        assert.deepEqual(await repository.accessibleGuestIds([guest.id, other.id]), new Set(allowed ? [guest.id] : []));
+      }
+      await checkAccess(true);
       assert.match(guest.id, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
       assert.ok(guest.createdAt instanceof Date);
       assert.deepEqual(guest.updatedAt, guest.createdAt);
@@ -35,8 +42,11 @@ test("User records support scoped reads, archiving, restoration and permanent de
       assert.equal(updated.isGuest, false);
       assert.deepEqual(updated.createdAt, guest.createdAt);
       assert.ok(updated.updatedAt > past);
+      await checkAccess(false);
+      await tx.update(users).set({ isGuest: true }).where(matchesGuest);
 
       const archived = await repository.delete(guest.id);
+      await checkAccess(false);
       assert.ok(archived?.deletedAt instanceof Date);
       assert.deepEqual(archived.updatedAt, archived.deletedAt);
       assert.equal(await repository.findById(guest.id), undefined);
@@ -50,6 +60,15 @@ test("User records support scoped reads, archiving, restoration and permanent de
       assert.equal(restored.deletedAt, null);
       assert.deepEqual(await repository.findById(guest.id), restored);
       assert.equal(await repository.findById(guest.id, "deleted"), undefined);
+
+      await checkAccess(true);
+      await tx.update(users).set({ bannedUntil: sql`now() + interval '1 day'` }).where(matchesGuest);
+      await checkAccess(false);
+      await tx.update(users).set({ bannedUntil: past }).where(matchesGuest);
+      await checkAccess(true);
+      await tx.update(users).set({ bannedUntil: sql`'infinity'` }).where(matchesGuest);
+      await checkAccess(false);
+      await tx.update(users).set({ bannedUntil: null }).where(matchesGuest);
 
       await repository.delete(guest.id);
       assert.deepEqual(await repository.hardDelete(guest.id), { id: guest.id });

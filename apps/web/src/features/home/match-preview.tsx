@@ -1,63 +1,143 @@
-import { useTranslations } from "next-intl";
-import type { CountryRoom } from "@ollu/contracts";
-import styles from "./match-preview.module.css";
+"use client";
 
-function Globe() {
-  return (
-    <svg
-      viewBox="-101 -101 202 202"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="0.55"
-      className={`${styles.globe} absolute top-[51%] left-[52%] h-[83%] w-[59%] -translate-1/2 text-selected-border/65 dark:text-primary/40`}
-    >
-      <g transform="rotate(-14)">
-        {[100, 78, 51, 22].map((radius) => (
-          <ellipse key={radius} rx={radius} ry="100" />
-        ))}
-        {[-72, -43, 0, 43, 72].map((latitude) => {
-          const radius = Math.sqrt(100 ** 2 - latitude ** 2);
-          return <ellipse key={latitude} cy={latitude} rx={radius} ry={radius * 0.18} />;
-        })}
-      </g>
-    </svg>
-  );
+import type { CountryRoom } from "@ollu/contracts";
+import { LocateFixed, Minus, Plus } from "lucide-react";
+import dynamic from "next/dynamic";
+import { useTranslations } from "next-intl";
+import { Component, type CSSProperties, type ReactNode, Suspense, useCallback, useId, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { ActivityOverlay } from "./globe/activity-overlay";
+import { CanvasMap } from "./globe/canvas-map";
+import { useGlobeView } from "./globe/view";
+import styles from "./match-preview.module.css";
+import { PresenceStatus } from "./presence-status";
+import type { Presence } from "./use-presence";
+
+const Earth = dynamic(() => import("./globe/earth"), { ssr: false });
+
+class RendererBoundary extends Component<{ children: ReactNode; onFailure: () => void }> {
+  override state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  override componentDidCatch() {
+    this.props.onFailure();
+  }
+
+  override render() {
+    return this.state.failed ? null : this.props.children;
+  }
 }
 
-export function MatchPreview({ room, mode }: { room: CountryRoom; mode: string }) {
-  const t = useTranslations("home");
+type PreviewProps = { room: CountryRoom; mode: string; presence: Presence };
+
+export function MatchPreview({ room, mode, presence }: PreviewProps) {
+  const t = useTranslations("home.globe");
+  const [renderer, setRenderer] = useState<"globe" | "map" | "unavailable">("globe");
+  const [simplified, setSimplified] = useState(false);
+  const simplify = useCallback(() => setSimplified(true), []);
+  const [ready, setReady] = useState(false);
+  const onReady = useCallback(() => setReady(true), []);
+  const showMap = useCallback(() => {
+    setReady(false);
+    setRenderer("map");
+  }, []);
+  const unavailable = useCallback(() => setRenderer("unavailable"), []);
+  const { view, reset, zoom, canZoomIn, canZoomOut, observe, interactions, animated, visible } = useGlobeView(room);
+  const position = useId();
+  const help = useId();
+  const { latitude, longitude } = view;
+  const coordinates = [
+    Math.abs(Math.round(latitude)) + "°" + (latitude < 0 ? "S" : "N"),
+    Math.abs(Math.round(longitude)) + "°" + t(longitude < 0 ? "west" : "east"),
+    "· " + Math.round(view.zoom * 100) + "%",
+  ].join(" ");
 
   return (
     <figure
-      aria-hidden="true"
-      className={`${styles.preview} relative isolate min-h-[216px] overflow-hidden border-divider font-mono text-[11px] max-[761px]:border-t min-[761px]:min-h-[335px] min-[761px]:border-l`}
+      ref={observe}
+      className={`${styles.preview} relative isolate overflow-hidden border-divider max-[761px]:border-t min-[761px]:border-l`}
     >
-      <figcaption className="absolute top-3.5 left-4 text-[10px] tracking-[.08em] text-muted-foreground uppercase">
-        {t("preview")}
-      </figcaption>
-      <Globe />
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full">
-        <path
-          d="M 24 64 C 37 64, 60 18, 78 32"
-          vectorEffect="non-scaling-stroke"
-          stroke="currentColor"
-          strokeWidth="1.3"
-          fill="none"
-          className="text-primary"
-        />
-      </svg>
-      <span className={`${styles.point} top-[64%] left-[24%]`}>
-        <span className={`${styles.endpoint} right-3`}>{t("you")}</span>
-      </span>
-      <span className={`${styles.point} top-[32%] left-[78%]`}>
-        <span className={`${styles.endpoint} left-3`}>{t("match")}</span>
-      </span>
-      <div className="absolute right-4 bottom-3.5 flex gap-2 text-[10px]">
-        <span className="text-muted-foreground">{t("selection")}</span>
-        <span className="text-primary">
-          / {room} · {mode}
+      <figcaption className={styles.caption}>
+        <span className={styles.room}>
+          <span className="text-[10px] tracking-[.1em] text-muted-foreground uppercase">
+            {t("preview")}
+          </span>
+          <span className="text-xs font-semibold text-primary">{room} · {mode}</span>
         </span>
-      </div>
+        <PresenceStatus {...presence} />
+      </figcaption>
+      {renderer === "unavailable" ? (
+        <p className={styles.notice}>{t("unavailable")}</p>
+      ) : (
+        <>
+          <div
+            className={styles.surface}
+            style={{ "--zoom": view.zoom } as CSSProperties}
+            role="application"
+            tabIndex={0}
+            {...interactions}
+            aria-label={t(renderer === "map" ? "exploreMap" : "explore")}
+            aria-busy={!ready}
+            aria-describedby={`${position} ${help}`}
+          >
+            {!ready && <p className={styles.notice}>{t("loading")}</p>}
+            {renderer === "map" ? (
+              <CanvasMap view={view} room={room} onReady={onReady} onFailure={unavailable} />
+            ) : (
+              <RendererBoundary onFailure={showMap}>
+                <Suspense fallback={null}>
+                  <Earth
+                    view={view}
+                    room={room}
+                    visible={visible}
+                    simplified={simplified}
+                    onSlow={simplified ? showMap : simplify}
+                    onReady={onReady}
+                    onFailure={showMap}
+                  />
+                </Suspense>
+              </RendererBoundary>
+            )}
+            {ready && presence.view && (
+              <ActivityOverlay
+                view={view}
+                presence={presence.view}
+                simplified={simplified}
+                animated={animated && presence.status === "live"}
+              />
+            )}
+          </div>
+          <span className="sr-only" id={help}>{t("instructions")}</span>
+          <span id={position} className={styles.position}>
+            <span className="sr-only">{t("position", { coordinates })}</span>
+            <span aria-hidden>{coordinates}</span>
+          </span>
+          <div className={styles.controls}>
+            {[
+              { Icon: Plus, label: t("zoomIn"), action: () => zoom(0.25), disabled: !canZoomIn },
+              { Icon: Minus, label: t("zoomOut"), action: () => zoom(-0.25), disabled: !canZoomOut },
+              { Icon: LocateFixed, label: t(`reset.${room}`), action: reset, disabled: false },
+            ].map(({ Icon, label, action, disabled }) => (
+              <Button
+                key={label}
+                type="button"
+                variant="ghost"
+                size="icon"
+                title={label}
+                aria-label={label}
+                onClick={action}
+                disabled={disabled}
+                className="rounded-none focus-visible:z-10 focus-visible:ring-ring max-[761px]:size-11"
+              >
+                <Icon aria-hidden strokeWidth={1.7} />
+              </Button>
+            ))}
+          </div>
+        </>
+      )}
     </figure>
   );
 }

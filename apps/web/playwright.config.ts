@@ -1,8 +1,10 @@
 import { defineConfig } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 
 const externalWeb = process.env.PLAYWRIGHT_BASE_URL;
 const webOrigin = "http://127.0.0.1:3410";
 const apiOrigin = "http://127.0.0.1:3411";
+const dependencies = externalWeb ? [] : ["presence"];
 
 export default defineConfig({
   testDir: "./test",
@@ -13,8 +15,10 @@ export default defineConfig({
     locale: "en-US",
   },
   projects: [
-    { name: "desktop", use: { viewport: { width: 1440, height: 900 } } },
-    { name: "mobile", use: { viewport: { width: 320, height: 720 }, isMobile: true, hasTouch: true } },
+    // Exact-count scenarios run before other tests put Guests in the 30-second grace period.
+    ...(externalWeb ? [] : [{ name: "presence", testMatch: "**/*.presence.ts", workers: 1 }]),
+    { name: "desktop", dependencies, use: { viewport: { width: 1440, height: 900 } } },
+    { name: "mobile", dependencies, use: { viewport: { width: 320, height: 720 }, isMobile: true, hasTouch: true } },
   ],
   webServer: externalWeb ? undefined : [
     {
@@ -23,9 +27,13 @@ export default defineConfig({
       url: `${apiOrigin}/country-room/suggestion`,
       env: {
         API_HOST: "127.0.0.1",
+        NODE_ENV: "test",
+        LOCAL_TEST_ORIGINS: "true",
         API_PORT: "3411",
         WEB_ORIGIN: webOrigin,
-        DATABASE_URL: "postgresql://ollu:ollu@127.0.0.1:54329/ollu",
+        DATABASE_URL: process.env.PLAYWRIGHT_DATABASE_URL ?? "postgresql://ollu:ollu@127.0.0.1:54329/ollu",
+        REDIS_URL: process.env.PLAYWRIGHT_REDIS_URL ?? "redis://127.0.0.1:63799",
+        PRESENCE_NAMESPACE: randomUUID(),
         TRUSTED_PROXIES: "",
         CLOUDFLARE_TRUSTED_PROXIES: "127.0.0.1",
         IPINFO_TOKEN: "",

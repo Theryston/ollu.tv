@@ -11,8 +11,12 @@
         "CLOUDFLARE_TRUSTED_PROXIES",
         "DATABASE_URL",
         "IPINFO_TOKEN",
+        "LOCAL_TEST_ORIGINS",
         "NEXT_PUBLIC_API_URL",
         "NEXT_PUBLIC_IPINFO_ATTRIBUTION",
+        "NODE_ENV",
+        "PRESENCE_NAMESPACE",
+        "REDIS_URL",
         "TRUSTED_PROXIES",
         "WEB_ORIGIN"
       ]
@@ -27,7 +31,7 @@
     "typecheck": { "dependsOn": ["^typecheck"] },
     "test": {
       "cache": false,
-      "passThroughEnv": ["DATABASE_URL", "NEXT_PUBLIC_API_URL"]
+      "passThroughEnv": ["DATABASE_URL", "NEXT_PUBLIC_API_URL", "REDIS_URL"]
     }
   }
 }

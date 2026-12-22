@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import type { TestContext } from "node:test";
+import { presenceViewSchema } from "@ollu/contracts";
+import { io, type Socket } from "socket.io-client";
+import { createApplication } from "../src/application.js";
+
+export async function startApiInstance(context: TestContext, namespace: string = randomUUID()) {
+  const original = process.env.PRESENCE_NAMESPACE;
+  process.env.PRESENCE_NAMESPACE = namespace;
+  context.after(() => {
+    if (original === undefined) delete process.env.PRESENCE_NAMESPACE;
+    else process.env.PRESENCE_NAMESPACE = original;
+  });
+  const app = await createApplication({ logger: false });
+  await app.listen(0, "127.0.0.1");
+  context.after(() => app.close());
+  return app;
+}
+
+export async function startApi(context: TestContext, namespace?: string) {
+  return (await startApiInstance(context, namespace)).getUrl();
+}
+
+export async function guest(url: string) {
+  const response = await fetch(new URL("/guest/session", url), { method: "POST" });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { status: "ready" });
+  const cookie = response.headers.get("set-cookie");
+  assert.ok(cookie && cookie.includes("HttpOnly"));
+  return cookie.split(";")[0]!;
+}
+
+export function nextEvent(socket: Socket, name = "presence:view", timeout = 5_000) {
+  return new Promise<unknown>((resolve, reject) => {
+    function receive(event: unknown) {
+      clearTimeout(timer);
+      resolve(event);
+    }
+    const timer = setTimeout(() => {
+      socket.off(name, receive);
+      reject(new Error(`No ${name} received within ${timeout}ms`));
+    }, timeout);
+    socket.once(name, receive);
+  });
+}
+
+export function activity(message: unknown) {
+  const { group, online, countries, origin } = presenceViewSchema.parse(message);
+  return { group, online, countries, origin };
+}
+
+export async function nextActivity(socket: Socket) {
+  return activity(await nextEvent(socket));
+}
+
+export async function connect(
+  context: TestContext, url: string, cookie: string, headers: Record<string, string> = {},
+) {
+  const socket = io(url, {
+    transports: ["websocket"],
+    extraHeaders: { ...headers, Cookie: cookie },
+    reconnection: false,
+  });
+  context.after(() => { socket.disconnect(); });
+  await nextEvent(socket, "connect");
+  return socket;
+}

@@ -15,6 +15,10 @@ const environment = z.object({
     .transform((value) => new URL(value).origin)
     .default("http://127.0.0.1:3000"),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/, hostname: /.+/ }),
+  REDIS_URL: z.url({ protocol: /^rediss?$/, hostname: /.+/ }).default("redis://127.0.0.1:63799"),
+  PRESENCE_NAMESPACE: z.string().regex(/^[a-zA-Z0-9_-]+$/).default("ollu"),
+  NODE_ENV: z.string().optional(),
+  LOCAL_TEST_ORIGINS: z.enum(["true", "false"]).default("false"),
   TRUSTED_PROXIES: z.string().optional(),
   CLOUDFLARE_TRUSTED_PROXIES: z.string().optional(),
   IPINFO_TOKEN: z.string().trim().optional(),
@@ -25,6 +29,9 @@ export class AppConfig {
   readonly apiPort;
   readonly webOrigin;
   readonly databaseUrl;
+  readonly redisUrl;
+  readonly presenceNamespace;
+  readonly localTestOrigins;
   readonly trustProxy;
   readonly trustCloudflare;
   readonly ipinfoToken;
@@ -41,6 +48,11 @@ export class AppConfig {
     this.apiPort = settings.API_PORT;
     this.webOrigin = settings.WEB_ORIGIN;
     this.databaseUrl = settings.DATABASE_URL;
+    this.redisUrl = settings.REDIS_URL;
+    this.presenceNamespace = settings.PRESENCE_NAMESPACE;
+    this.localTestOrigins = settings.LOCAL_TEST_ORIGINS === "true"
+      && (settings.NODE_ENV === "test" || settings.NODE_ENV === "development")
+      && (settings.API_HOST === "127.0.0.1" || settings.API_HOST === "::1");
     this.trustProxy = compileTrustedProxies("TRUSTED_PROXIES", settings.TRUSTED_PROXIES);
     this.trustCloudflare = compileTrustedProxies(
       "CLOUDFLARE_TRUSTED_PROXIES",

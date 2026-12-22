@@ -25,17 +25,64 @@ nub run dev
 
 Open [Ollu.tv](http://127.0.0.1:3000/). The root redirects to [English](http://127.0.0.1:3000/en) or [Brazilian Portuguese](http://127.0.0.1:3000/pt-br) using the locale cookie and browser preferences. The home page remembers the selected Country Room and Mode independently of Interface Language. The entry dialog shows the selection and age confirmation. Matchmaking is still pending, so continuing displays an availability notice.
 
-For later sessions, `nub run db:up` starts PostgreSQL and applies pending migrations to the configured `DATABASE_URL`. Use the local URL from [the API example](apps/api/.env.example) for development. Run `nub run dev` to start Next.js and NestJS with automatic reload.
+For later sessions, `nub run db:up` starts PostgreSQL and Redis and applies pending migrations to the configured `DATABASE_URL`. Use the local URLs from [the API example](apps/api/.env.example) for development. Run `nub run dev` to start Next.js and NestJS with automatic reload.
 
 | Service | Local address |
 | --- | --- |
 | Web | `http://127.0.0.1:3000` |
 | API | `http://127.0.0.1:3001` |
 | PostgreSQL | `127.0.0.1:54329` |
+| Redis | `127.0.0.1:63799` |
 
 The local Compose network uses `10.245.112.0/28` to avoid relying on Docker's automatic subnet pool. If that subnet overlaps a network on your machine, set `OLLU_DOCKER_SUBNET` to an unused private CIDR in your shell or the repository root `.env` before starting Compose.
 
-The [API configuration](apps/api/src/config/config.module.ts) validates the database URL, listener address, proxy settings, and allowed web origin at startup. The web app reads `NEXT_PUBLIC_API_URL` at build time. Set `WEB_ORIGIN` to the exact origin used in the browser. Keep the provided loopback addresses consistent.
+The [API configuration](apps/api/src/config/config.module.ts) validates the database and Redis URLs, listener address, proxy settings, and allowed web origin at startup. The web app reads `NEXT_PUBLIC_API_URL` at build time. Set `WEB_ORIGIN` to the exact origin used in the browser. Keep the provided loopback addresses consistent.
+
+## Guest presence
+
+Open [the English homepage](http://127.0.0.1:3000/en) twice in one browser profile. On an otherwise empty instance, both tabs show **1 online · Only you**. Open [the Portuguese homepage](http://127.0.0.1:3000/pt-br) in a private window and select the same Country Room and Mode to see **2 online**. Changing either choice in the private window separates the groups. Browsing includes the viewer in the total. It does not join a queue or request media access.
+
+The browser calls `POST /guest/session` with credentials and connects to Socket.IO over WebSocket. Use same-site web and API hosts. The API sets a host-only, HttpOnly, SameSite=Strict cookie for one year, with Secure enabled for HTTPS web origins. PostgreSQL stores a unique digest on the User.
+
+The API checks access when opening a session, connecting, selecting a group and renewing a lease every five seconds. Concurrent checks share batches of up to 1,000 Guests. An archived User or a Guest with an active Ban loses access and leaves the totals as soon as the restriction is detected. The `banned_until` column accepts a future timestamp for a temporary Ban or PostgreSQL `infinity` for an indefinite Ban.
+
+On connection or reconnection, send `presence:resume` with the saved or suggested [Country Room and Mode](packages/contracts/src/presence.ts). An existing membership takes precedence. For an explicit choice, send `presence:select` with both fields on the same connection. The server acknowledges each valid request with the current selection revision. All tabs for the Guest receive the accepted group and revision in complete `presence:view` snapshots.
+
+Treat the revision as a positive integer supplied by the server. Each new membership starts with a fresh revision. An offline edit can include the last known `ifRevision` on resume so it applies to an existing membership only if the selection is still current. Invalid choices produce `presence:error` and leave the prior membership intact.
+
+Redis holds temporary connections and distinct Guest totals under `PRESENCE_NAMESPACE`. API instances serving the same site must share the namespace, `REDIS_URL`, and `DATABASE_URL`. The API batches snapshots every 250 ms. When the last tab disconnects, the identity stays online for 30 seconds to allow reconnection. If an API disappears, its connection leases expire within 12 seconds before that grace period.
+
+### Estimate origins locally
+
+Choose **By country** next to the live total. Visitors see their own estimate and the country counts for the selected group. Countries appear from the first Guest. Unknown origins contribute only to the total. The API estimates the origin on every connection, even when a saved room skips the suggestion. Choosing a different room leaves the estimate unchanged.
+
+To reproduce this locally without a location provider, start the normal loopback setup with `NODE_ENV=development LOCAL_TEST_ORIGINS=true nub run dev`. Open [the homepage](http://127.0.0.1:3000/en) in two separate browser profiles. Set a session cookie in each profile's browser console, then reload both pages.
+
+```js
+// First profile
+document.cookie = "ollu.origin=salvador; Path=/; SameSite=Strict"
+// Second profile
+document.cookie = "ollu.origin=PT; Path=/; SameSite=Strict"
+```
+
+Choose **United States** and **Video** in both. On an otherwise empty instance each sees two people online, one from Brazil and one from Portugal. Only the first sees Salvador. The cookie accepts `salvador`, `new-york`, `unknown`, or an ISO 3166-1 alpha-2 country code. Clear it with `document.cookie = "ollu.origin=; Path=/; Max-Age=0"` and reload. This opt-in fixture requires a loopback listener and peer and an explicit `development` or `test` environment. Production ignores it. Guest Identity, Socket.IO and Redis remain active throughout.
+
+### Recover presence across two API instances
+
+After [local setup](#local-development), use a development database and run these commands from the repository root.
+
+```sh
+nub run db:up
+nub run --filter @ollu/api test:presence
+```
+
+The [last-tab test](apps/api/test/presence.test.ts) starts two NestJS listeners on free loopback ports with shared PostgreSQL, Redis and a unique namespace. Socket.IO observers on both instances see three Guests. One Guest reconnects through the other instance after about 27 seconds. The other Guest closes both tabs. Both observers should see the count fall to two only after 30 seconds from the last close, then rise to three on return.
+
+The [recovery tests](apps/api/test/presence-recovery.test.ts) also stop a dedicated API child process abruptly. A Guest connected to both instances and one who reconnects to the survivor stay online. The third Guest and their country contribution disappear after the lost connection lease and grace period. Allow about 45 seconds for this test. A separate case leaves the site completely idle for 31 seconds, then verifies that the returning Guest can start in a different group.
+
+To check the browser [recovery flow](apps/web/test/recovery.presence.ts), follow the [Playwright setup](#verification) and run `nub run test:browser --project=presence recovery.presence.ts` with `PLAYWRIGHT_BASE_URL` unset. Taking a browser offline marks the last count as stale. Choosing another group hides the old count until a fresh snapshot arrives. Entry controls remain available throughout.
+
+For an isolated two-process run with up to 5,000 concurrent Socket.IO connections, see the [presence capacity report and reproduction steps](docs/presence-capacity.md). Each run creates fresh local PostgreSQL and Redis containers.
 
 ## Building a feature
 
@@ -77,9 +124,11 @@ Set `IPINFO_TOKEN` in the API's secret environment to enable IPinfo Lite. When C
 
 The API returns only the suggested room code for this request. Keep `Cache-Control: private, no-store` on `/country-room/suggestion` through any load balancer, reverse proxy, or CDN.
 
+On Socket.IO connections the same trusted ingress can provide `CF-IPCity`, `CF-IPLatitude` and `CF-IPLongitude` alongside a valid `CF-IPCountry`. The city estimate and coordinates rounded to two decimal places are private to that connection. Missing or invalid city data leaves a country estimate. IPinfo Lite remains country-only and requires the same footer credit for presence. When neither source provides a country, the origin stays unknown even if Brazil is suggested. Redis keeps only the current country code with temporary membership to update the aggregates, with no city or location history.
+
 ## Verification
 
-Run `nub run check` with the local PostgreSQL instance migrated. It checks migration metadata, runs ESLint, checks TypeScript, runs the API and web tests, and builds both apps. The database lifecycle test uses a rolled-back transaction. Run `nub run test` for just the Node suites.
+Run `nub run check` with Redis running and the local PostgreSQL instance migrated. It checks migration metadata, runs ESLint, checks TypeScript, runs the API and web tests, and builds both apps. The database lifecycle test uses a rolled-back transaction. Run `nub run test` for just the Node suites. The Socket.IO tests use isolated Redis namespaces and create synthetic Guests in the configured database. Run `nub run --filter @ollu/api test:presence` for those tests alone.
 
 For browser tests, stop any local Next.js dev server for this checkout. Install Chromium once, then run Playwright.
 
@@ -88,7 +137,7 @@ nub run --filter @ollu/web install:browser
 nub run test:browser
 ```
 
-Playwright starts the API and web app on loopback ports 3411 and 3410. It checks both locales, theme preferences, desktop and mobile layouts, and cross-origin Country Room suggestions using synthetic headers. Set `PLAYWRIGHT_BASE_URL` to check the UI on an already running instance. That mode skips the local cross-origin fixtures.
+Playwright starts the API and web app on loopback ports 3411 and 3410. It verifies exact counts before other browsers join, then checks both locales, theme preferences, desktop and mobile layouts, and cross-origin Country Room suggestions using synthetic headers. Use `PLAYWRIGHT_DATABASE_URL` and `PLAYWRIGHT_REDIS_URL` to override the local Compose services for a test run. Set `PLAYWRIGHT_BASE_URL` to check the UI on an already running instance. That mode skips the local cross-origin and exact-count fixtures.
 
 With `nub run dev` running, check the two HTTP endpoints directly.
 
@@ -99,4 +148,4 @@ curl -i http://127.0.0.1:3001/health/ready
 
 The default suggestion is `{"countryRoom":"BR"}`. Readiness returns HTTP 200 with `{"status":"ready"}` when the database responds and HTTP 503 with `{"status":"unavailable"}` otherwise.
 
-Run `docker compose down` to stop PostgreSQL and remove the project's containers and network. The local database volume persists.
+Run `docker compose down` to stop PostgreSQL and Redis and remove the project's containers and network. The local database volume persists. Redis presence data is temporary.

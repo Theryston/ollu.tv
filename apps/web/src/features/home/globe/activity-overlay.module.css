@@ -1,0 +1,120 @@
+.overlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: var(--primary);
+}
+
+.arc {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 3px var(--primary-foreground));
+}
+
+.travel {
+  display: none;
+  stroke-width: 3;
+  stroke-dasharray: 6 106;
+  filter: drop-shadow(0 0 4px currentColor);
+}
+
+.overlay[data-animated=true] .travel {
+  display: block;
+  animation: travel 3.6s ease-in-out infinite;
+}
+
+@keyframes travel {
+  0%, 10% { stroke-dashoffset: 7 }
+  90%, 100% { stroke-dashoffset: -102 }
+}
+
+.point,
+.origin {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--primary-foreground);
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 9px currentColor;
+  cursor: pointer;
+}
+
+.origin {
+  width: 10px;
+  height: 10px;
+  border-width: 2px;
+  box-shadow: 0 0 10px currentColor, 0 0 0 1px currentColor;
+}
+
+.point[data-highlight=true]::before,
+.origin::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+
+.overlay[data-animated=true] .origin::before {
+  animation: pulse 2s ease-out infinite;
+}
+
+.overlay[data-simplified=true] :is(.arc, .travel) {
+  filter: none;
+}
+
+.overlay[data-simplified=true] :is(.point, .origin) {
+  box-shadow: none;
+}
+
+@keyframes pulse {
+  to { transform: scale(2); opacity: 0 }
+}
+
+.label {
+  position: absolute;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 18px));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  color: var(--foreground);
+  font: 11px/1.35 var(--font-mono);
+  width: max-content;
+  max-width: 148px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 5px 9px;
+  box-shadow: 0 2px 9px color-mix(in srgb, var(--primary-foreground) 30%, transparent);
+}
+
+.label::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  width: 6px;
+  height: 6px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--primary) 60%, transparent);
+}
+
+.label[role=tooltip] {
+  max-width: 208px;
+  white-space: normal;
+}
+
+.label[data-below=true] {
+  transform: translate(-50%, 18px);
+}

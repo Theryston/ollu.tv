@@ -10,13 +10,9 @@ export class CountryRoomController {
   @Get("suggestion")
   @Header("Cache-Control", "private, no-store")
   async suggest(
-    @Req() request: IncomingMessage & { readonly ip?: string },
+    @Req() request: IncomingMessage,
   ): Promise<CountryRoomSuggestion> {
-    const countryRoom = await this.suggestCountryRoom.execute({
-      headers: request.headers,
-      peerIp: request.socket.remoteAddress,
-      clientIp: request.ip,
-    });
+    const countryRoom = await this.suggestCountryRoom.execute(request);
     return { countryRoom };
   }
 }

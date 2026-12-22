@@ -44,7 +44,7 @@ Use thin borders, compact controls, and generous space around major sections. Us
 1. **Header.** Keep the wordmark on the left and the Interface Language control in reach. Secondary navigation can move out of the compact header when its destinations remain available on the page.
 2. **Introduction.** Center a short headline and one supporting sentence. Explain that people meet one-to-one in a Country Room over text, voice, or video.
 3. **Entry panel.** Put the Country Room selector first, then the Mode selector, then the full-width **Start chatting** button. Keep Guest access and the 18+ requirement visible near the panel heading.
-4. **Match illustration.** Use a wireframe globe and a link between two points to illustrate the flow. Label it as a preview. The real selection belongs in the form and the illustration can be hidden from assistive technology. Display live presence or queue information only when backed by service data.
+4. **Room preview.** Center an interactive Earth on the selected Country Room. Use fine curved grid lines, translucent green land and a stronger tint for the selected country. Keep the Room and Mode visible outside the graphics surface. Dragging, zooming and returning to the selected country leave the form unchanged. Display activity only when backed by service data.
 5. **Supporting information.** Use a compact strip below the panel for how Country Rooms work, Guest access, and leaving or reporting a Conversation. Keep safety information reachable from the footer.
 
 ### Responsive layout
@@ -71,10 +71,16 @@ Start the compact layout around 760 px and adjust where the content needs more r
 - Give interactive controls a visible focus indicator and prefer touch targets of at least 44 × 44 px on compact layouts.
 - Use text, shape, or an indicator alongside color for selection, errors, and status. Keep decorative grids and glow out of the text and control surfaces.
 - Keep page copy, form labels, accessible names, and feedback in English and Brazilian Portuguese. Test both languages with keyboard navigation and at narrow widths.
-- Respect reduced-motion preferences. The match illustration works as a static visual.
+- Respect reduced-motion preferences. Change the globe focus immediately and keep manual controls available. Allow vertical page scrolling over the map on touch screens.
 
 ## Implementation
 
 Map the palette to the existing semantic theme variables in [the web stylesheet](src/app/globals.css). Reuse the web app's shared UI primitives, locale routes, and theme provider. A saved Country Room choice takes precedence over the [suggestion](src/features/country-room/suggestion.ts). When displaying IPinfo-backed suggestions, include [country data attribution](../../README.md#country-room-suggestions).
+
+The [local Earth texture](public/maps/earth.png) uses [Natural Earth 1:50m map units, v5.1.2](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_50m_admin_0_map_units.geojson) under [Natural Earth's public domain terms](https://www.naturalearthdata.com/about/terms-of-use/). The 3072 × 1536 equirectangular image encodes land in red, boundaries in green and Country Room masks in blue (0 for Brazil, 255 for the United States, 128 elsewhere). Both the WebGL globe and the Canvas 2D map apply the active theme locally. If WebGL cannot start or loses its context, keep the same orthographic view, zoom, controls and live activity on the 2D map.
+
+Both projections use the same [country points](src/features/home/globe/country-points.json). The coordinates are illustrative longitude and latitude pairs sampled inside Natural Earth map units, using the same 1:50m data and [1:10m v5.1.1](https://naturalearth.s3.amazonaws.com/10m_cultural/ne_10m_admin_0_map_units.zip) for small territories and boundary checks. The first point per country is reserved for a private country estimate. The rest form a stable sequence for showing activity as the country total grows.
+
+The globe targets [30 fps during movement](../../docs/globe-performance.md). If visible camera movement falls below the target for 1.2 seconds, reduce pixel density, remove point glow and keep one destination per visible country. A second slow interval switches to Canvas 2D. Preserve the private origin, group and country totals, camera and controls throughout.
 
 Use these foundations for subsequent screens. The detailed layouts for matchmaking, Conversations, Accounts, and moderation are open.

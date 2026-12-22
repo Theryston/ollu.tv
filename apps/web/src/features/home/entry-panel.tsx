@@ -1,6 +1,6 @@
 "use client";
 
-import { countryRoomSchema, type CountryRoom } from "@ollu/contracts";
+import { countryRoomSchema, modeSchema, type CountryRoom, type Mode } from "@ollu/contracts";
 import { Check, MessageSquareMore, Mic, Video } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -9,6 +9,7 @@ import { useCountryRoomSuggestion } from "@/features/country-room/suggestion";
 import { useBrowserPreference } from "@/lib/browser-preference";
 import { EntryDialog } from "./entry-dialog";
 import { MatchPreview } from "./match-preview";
+import { usePresence } from "./use-presence";
 
 const modes = [
   { value: "text", icon: MessageSquareMore },
@@ -16,8 +17,8 @@ const modes = [
   { value: "video", icon: Video },
 ] as const;
 
-function isMode(value: unknown): value is (typeof modes)[number]["value"] {
-  return modes.some((mode) => mode.value === value);
+function isMode(value: unknown): value is Mode {
+  return modeSchema.safeParse(value).success;
 }
 
 export function EntryPanel() {
@@ -28,9 +29,20 @@ export function EntryPanel() {
   );
   const [savedMode, selectMode] = useBrowserPreference("ollu.mode", isMode);
   const suggestion = useCountryRoomSuggestion(manualRoom === null);
-  const room = manualRoom ?? suggestion.data ?? "BR";
-  const mode = savedMode ?? "text";
+  const preferred = { countryRoom: manualRoom ?? suggestion.data ?? "BR", mode: savedMode ?? "text" };
+  const ready = manualRoom !== undefined && (manualRoom !== null || !suggestion.isPending);
+  const { presence, select, group } = usePresence(preferred, ready, (group) => {
+    // Correct stale saved choices without turning suggestions into manual picks.
+    if (manualRoom && manualRoom !== group.countryRoom) selectRoom(group.countryRoom);
+    if (savedMode && savedMode !== group.mode) selectMode(group.mode);
+  });
+  const { countryRoom: room, mode } = group;
   const modeLabel = t(`modes.${mode}`);
+
+  function chooseRoom(countryRoom: CountryRoom) {
+    selectRoom(countryRoom);
+    select({ countryRoom, mode });
+  }
 
   return (
     <section id="entry" aria-labelledby="entry-title" className="scroll-mt-5">
@@ -58,7 +70,7 @@ export function EntryPanel() {
                 aria-labelledby="room-label"
                 className="grid-cols-2 gap-1.5"
                 value={room}
-                onValueChange={(value) => selectRoom(countryRoomSchema.parse(value))}
+                onValueChange={(value) => chooseRoom(countryRoomSchema.parse(value))}
               >
                 {countryRoomSchema.options.map((code) => (
                   <RadioGroupItem
@@ -67,7 +79,7 @@ export function EntryPanel() {
                     className="group text-left data-[state=checked]:font-semibold max-[390px]:gap-1.5 max-[390px]:px-2 max-[390px]:text-xs"
                     onClick={() => {
                       // A visitor can explicitly choose the already suggested room.
-                      if (code === room) selectRoom(code);
+                      if (code === room) chooseRoom(code);
                     }}
                   >
                     <span
@@ -96,7 +108,9 @@ export function EntryPanel() {
                 className="grid-cols-3 gap-1.5"
                 value={mode}
                 onValueChange={(value) => {
-                  if (isMode(value)) selectMode(value);
+                  if (!isMode(value)) return;
+                  selectMode(value);
+                  select(ready ? { countryRoom: room, mode: value } : { mode: value });
                 }}
               >
                 {modes.map(({ value, icon: Icon }) => (
@@ -117,7 +131,7 @@ export function EntryPanel() {
             </div>
             <EntryDialog summary={`${t(`rooms.${room}`)} · ${modeLabel}`} />
           </div>
-          <MatchPreview room={room} mode={modeLabel} />
+          <MatchPreview room={room} mode={modeLabel} presence={presence} />
         </CardContent>
       </Card>
     </section>

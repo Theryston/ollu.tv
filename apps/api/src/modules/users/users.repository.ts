@@ -1,18 +1,44 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import type { Database } from "../database/database.module.js";
 import { visibleRecords, type RecordVisibility } from "../database/record-visibility.js";
 import { users } from "./users.schema.js";
+
+const guestAccess = and(
+  visibleRecords(users),
+  eq(users.isGuest, true),
+  isNotNull(users.guestTokenHash),
+  or(isNull(users.bannedUntil), lte(users.bannedUntil, sql`statement_timestamp()`)),
+);
 
 @Injectable()
 export class UsersRepository {
   constructor(@InjectDrizzle() private readonly db: Database) {}
 
-  async create({ isGuest }: Pick<typeof users.$inferInsert, "isGuest">) {
-    const [user] = await this.db.insert(users).values({ isGuest }).returning();
+  async create({ isGuest, guestTokenHash }: Pick<typeof users.$inferInsert, "isGuest" | "guestTokenHash">) {
+    const [user] = await this.db.insert(users).values({ isGuest, guestTokenHash }).returning();
     if (!user) throw new Error("User insert returned no row.");
     return user;
+  }
+
+  async accessibleGuest(guestTokenHash: string) {
+    const [guest] = await this.db.select({ id: users.id }).from(users).where(and(
+      guestAccess,
+      eq(users.guestTokenHash, guestTokenHash),
+    ));
+    return guest;
+  }
+
+  async accessibleGuestIds(ids: string[]) {
+    const allowed = new Set<string>();
+    for (let start = 0; start < ids.length; start += 1_000) {
+      const rows = await this.db.select({ id: users.id }).from(users).where(and(
+        guestAccess, inArray(users.id, ids.slice(start, start + 1_000)),
+      ));
+      for (const { id } of rows) allowed.add(id);
+    }
+    return allowed;
   }
 
   findById(id: string, visibility: RecordVisibility = "active") {

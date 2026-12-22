@@ -66,3 +66,33 @@ test("confirming the default room takes precedence over a late suggestion", asyn
   await expect(brazil).toBeChecked();
   expect(await page.evaluate(() => localStorage.getItem("ollu.country-room"))).toBe("BR");
 });
+
+test("a Mode choice keeps a late room suggestion editable through reconnect", async ({ page, context }) => {
+  const release = Promise.withResolvers<void>();
+  await page.route(suggestion, async (route) => {
+    const response = await route.fetch({
+      headers: { ...route.request().headers(), "cf-ipcountry": "US" },
+    });
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  const request = page.waitForRequest(suggestion);
+  await page.goto("/en");
+  await request;
+  await page.getByRole("radio", { name: "Video" }).click();
+  release.resolve();
+  const status = page.getByRole("status", { name: "Online now" });
+  await expect(status).toHaveText(/^\d+ online/);
+  await expect(page.getByRole("radio", { name: "United States" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Video" })).toBeChecked();
+  await page.getByRole("radio", { name: "Voice" }).click();
+  await expect(status).toHaveText(/^\d+ online/);
+  await context.setOffline(true);
+  await expect(status).toContainText("Reconnecting");
+  await context.setOffline(false);
+  await expect(status).toHaveText(/^\d+ online/, { timeout: 10_000 });
+  await expect(page.getByRole("radio", { name: "United States" })).toBeChecked();
+  expect(await page.evaluate(() => [
+    localStorage.getItem("ollu.country-room"), localStorage.getItem("ollu.mode"),
+  ])).toEqual([null, "voice"]);
+});

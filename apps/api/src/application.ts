@@ -12,6 +12,6 @@ export async function createApplication(options: NestApplicationOptions = {}) {
   });
   const config = app.get(AppConfig);
   app.set("trust proxy", config.trustProxy);
-  app.enableCors({ origin: config.webOrigin });
+  app.enableCors({ origin: config.webOrigin, credentials: true });
   return app;
 }

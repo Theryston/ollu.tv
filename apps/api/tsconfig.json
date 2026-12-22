@@ -3,6 +3,7 @@
   "compilerOptions": {
     "target": "ES2023",
     "module": "NodeNext",
+    "rewriteRelativeImportExtensions": true,
     "noEmitOnError": true,
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true
