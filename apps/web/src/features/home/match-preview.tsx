@@ -45,7 +45,8 @@ export function MatchPreview({ room, mode, presence }: PreviewProps) {
     setRenderer("map");
   }, []);
   const unavailable = useCallback(() => setRenderer("unavailable"), []);
-  const { view, reset, zoom, canZoomIn, canZoomOut, observe, interactions, animated, visible } = useGlobeView(room);
+  const { view, reset, zoom, canZoomIn, canZoomOut, observe, interactions, animated, visible } =
+    useGlobeView(room, presence.view?.origin);
   const position = useId();
   const help = useId();
   const { latitude, longitude } = view;

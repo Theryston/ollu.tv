@@ -1,4 +1,5 @@
 .overlay {
+  --route-duration: 1.8s;
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -27,12 +28,33 @@
 
 .overlay[data-animated=true] .travel {
   display: block;
-  animation: travel 3.6s ease-in-out infinite;
+  animation: travel var(--route-duration) ease-in-out infinite;
+}
+
+/* Retract to the origin before drawing the next route. An endpoint never
+   slides through unoccupied locations between two cities. */
+.overlay[data-animated=true] .arc[data-cycling=true] .route {
+  stroke-dasharray: 100;
+  animation: route var(--route-duration) ease-in-out infinite;
+}
+
+@keyframes route {
+  0%, 100% { stroke-dashoffset: 100; opacity: 0 }
+  20%, 82% { stroke-dashoffset: 0; opacity: 1 }
 }
 
 @keyframes travel {
-  0%, 10% { stroke-dashoffset: 7 }
-  90%, 100% { stroke-dashoffset: -102 }
+  0%, 6% { stroke-dashoffset: 7 }
+  82%, 100% { stroke-dashoffset: -102 }
+}
+
+.overlay[data-animated=true] .destination {
+  animation: appear 220ms ease-out;
+}
+
+@keyframes appear {
+  from { opacity: 0 }
+  to { opacity: 1 }
 }
 
 .point,
@@ -91,7 +113,7 @@
   color: var(--foreground);
   font: 11px/1.35 var(--font-mono);
   width: max-content;
-  max-width: 148px;
+  max-width: 180px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -135,11 +157,17 @@
   color: var(--muted-foreground);
 }
 
-.point[data-empty=true],
-.label[data-empty=true]::before {
+.countryCount {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  pointer-events: none;
+  padding: 4px 7px;
+  color: var(--foreground);
   background: var(--card);
-  border: 1px solid var(--primary);
-  box-shadow: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font: 11px/1.35 var(--font-mono);
 }
 
 .label[data-below=true] {

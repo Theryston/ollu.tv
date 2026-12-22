@@ -34,7 +34,9 @@ test("the 2D map follows real country totals, missing origins and reconnections"
 
     const peer = await visit(mobile, "PT");
     await expect(status).toHaveText("2 online");
-    await expect(arc).toHaveAccessibleName("Illustrative arc · Portugal");
+    await expect(arc).toHaveCount(0);
+    const peerArc = peer.getByRole("img", { name: /Arco ilustrativo/ });
+    await expect(peerArc).toHaveAccessibleName("Arco ilustrativo · Brasil");
     await map.getByRole("img", { name: "Portugal · 1 online" }).hover();
     await expect(map.getByRole("tooltip")).toHaveText("Portugal · 1 online");
     await peer.getByRole("img", { name: "Salvador, Brasil · 1 online" }).tap();
@@ -51,7 +53,8 @@ test("the 2D map follows real country totals, missing origins and reconnections"
     await page.context().setOffline(true);
     await expect(status).toHaveText("Last count: 3 online · Reconnecting…");
     await mobile.getByRole("radio", { name: "Texto" }).tap();
-    await expect(arc).toHaveAccessibleName("Illustrative arc · Portugal");
+    await expect(arc).toHaveCount(0);
+    await expect(map.getByRole("img", { name: "Portugal · 1 online" })).toBeVisible();
     await page.context().setOffline(false);
     await expect(status).toHaveText("2 online", { timeout: 10_000 });
     await expect(map.getByRole("img")).toHaveAccessibleName("You · Salvador, Brazil");
@@ -59,12 +62,14 @@ test("the 2D map follows real country totals, missing origins and reconnections"
     await expect(anonymous.getByRole("img", { name: "Salvador, Brazil · 1 online" })).toBeVisible();
 
     await page.getByRole("radio", { name: "United States" }).click();
-    await expect(arc).toHaveAccessibleName("Illustrative arc · United States");
+    await expect(anonymous.getByRole("img", { name: "Salvador, Brazil · 1 online" })).toHaveCount(0);
     await mobile.getByRole("radio", { name: "Vídeo" }).tap();
-    await expect(peer.getByRole("img", { name: "Arco ilustrativo · Brasil" })).toBeVisible();
     await expect(peer.getByText("BR · 0", { exact: true })).toBeVisible();
+    await expect(peerArc).toHaveCount(0);
     await page.getByRole("radio", { name: "Brazil" }).click();
     await expect(peer.getByText("Salvador · 1", { exact: true })).toBeVisible();
+    await expect(peerArc).toHaveAccessibleName("Arco ilustrativo · Brasil");
+    await expect(arc).toHaveCount(0);
   } finally {
     await Promise.all([mobile.close(), unknown.close()]);
   }

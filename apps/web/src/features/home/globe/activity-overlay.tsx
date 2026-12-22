@@ -21,13 +21,15 @@ export function ActivityOverlay({ view, presence, animated, simplified }: Props)
     return () => observer.disconnect();
   }, []);
   const [inspecting, inspect] = useState<string>();
-  const [turn, advance] = useState(0);
+  const [destinationId, setDestinationId] = useState<string>();
   const activity = useMemo(() => globeActivity(presence), [presence]);
   const { target, entries } = activity;
   const { viewer, points, destinations } = projectActivity(activity, view, width, height, simplified);
-  const destination = target
-    ? destinations.find((point) => point.country === target)
-    : viewer && destinations.length ? destinations[turn % destinations.length] : undefined;
+  // Live counts can reorder the list mid-flight. Follow the city until the
+  // pulse finishes, unless it leaves the room or goes out of view.
+  const index = Math.max(0, destinations.findIndex((point) => point.id === destinationId));
+  const destination = viewer && destinations[index];
+  const cycling = destinations.length > 1;
   const path = viewer && destination && previewArc(viewer, destination, width, height);
   const selected = points.find((point) => point.id === inspecting);
   const you = t("origins.you");
@@ -36,11 +38,10 @@ export function ActivityOverlay({ view, presence, animated, simplified }: Props)
     return [id, t("globe.activity", { country: city ? `${city}, ${name}` : name, count })];
   })), [entries, locale, t]);
 
-  const total = target && destination?.city ? presence.countries[target] : undefined;
-  const showTotal = total !== undefined && total !== destination?.count;
+  const total = presence.countries[target] ?? 0;
+  const showTotal = viewer && viewer.country !== target && total !== destination?.count;
   const margin = showTotal ? 64 : 46;
-  const below = viewer && viewer.y < height - 46 &&
-    (viewer.y < 46 || !destination || viewer.y >= destination.y);
+  const below = viewer && (viewer.y < 46 || (viewer.y >= height / 2 && viewer.y < height - 46));
   const destinationBelow = destination && destination.y < height - margin &&
     (destination.y < margin || !viewer || destination.y > viewer.y);
   const stacked = viewer && destination && below === destinationBelow &&
@@ -78,17 +79,20 @@ export function ActivityOverlay({ view, presence, animated, simplified }: Props)
     >
       {path && destination && (
         <svg
+          key={`arc-${destination.id}-${cycling}`}
           role="img"
           aria-label={t("globe.arc", { country: countryName(destination.country, locale) })}
           className={styles.arc}
+          data-cycling={cycling}
         >
-          <path d={path} />
+          <path d={path} pathLength={100} className={styles.route} />
           <path
             d={path}
             pathLength={100}
             className={styles.travel}
+            onAnimationStart={() => setDestinationId(destination.id)}
             onAnimationIteration={() => {
-              if (!target && destinations.length > 1) advance((turn) => turn + 1);
+              if (animated && cycling) setDestinationId(destinations[(index + 1) % destinations.length]!.id);
             }}
           />
         </svg>
@@ -101,7 +105,6 @@ export function ActivityOverlay({ view, presence, animated, simplified }: Props)
             ? `${you} · ${point.city ? point.city + ", " : ""}${countryName(point.country, locale)}`
             : labels[point.id]}
           className={point === viewer ? styles.origin : styles.point}
-          data-empty={point.count === 0}
           data-highlight={point === destination || point === selected}
           style={{ left: point.x, top: point.y }}
         />
@@ -111,31 +114,33 @@ export function ActivityOverlay({ view, presence, animated, simplified }: Props)
           aria-hidden
           className={styles.label}
           data-below={below}
-          style={{ left: left(viewer.x, 78), top: viewer.y }}
+          style={{ left: left(viewer.x, 94), top: viewer.y }}
         >
           {you} · {viewer.city ?? viewer.country}
         </span>
       )}
       {destination && !selected && (
         <span
+          key={`label-${destination.id}`}
           aria-hidden
-          className={styles.label}
+          className={`${styles.label} ${styles.destination}`}
           data-below={destinationBelow}
           data-stacked={stacked}
-          style={{ left: left(destination.x, destination.city ? 78 : 52), top: stacked ? viewer.y : destination.y }}
-          data-empty={destination.count === 0}
+          style={{ left: left(destination.x, 94), top: stacked ? viewer.y : destination.y }}
         >
           <span className={styles.readout}>
-            <span>{destination.city ?? destination.country}</span> · {format.number(destination.count)}
+            <span>{destination.city}</span> · {format.number(destination.count)}
           </span>
           {showTotal && <span className={styles.total}>{target} · {format.number(total)}</span>}
         </span>
+      )}
+      {!destination && showTotal && !selected && (
+        <span className={styles.countryCount}>{target} · {format.number(total)}</span>
       )}
       {selected && (
         <span
           role="tooltip"
           className={styles.label}
-          data-empty={selected.count === 0}
           data-below={selected.y < 64}
           style={{ left: left(selected.x, selected === viewer ? 32 : 108), top: selected.y }}
         >

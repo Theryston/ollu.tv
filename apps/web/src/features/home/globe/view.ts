@@ -1,4 +1,4 @@
-import type { CountryRoom } from "@ollu/contracts";
+import type { CountryRoom, VisitorOrigin } from "@ollu/contracts";
 import {
   useCallback,
   useEffect,
@@ -15,6 +15,23 @@ export function radius(view: View, width: number, height: number) {
   return 0.435 * Math.min(width, height) * view.zoom;
 }
 
+const radians = Math.PI / 180;
+
+// Orthographic projection shared by both renderers. Don't paint through the Earth.
+export function projection(view: View, width: number, height: number, clip = true) {
+  const tilt = view.latitude * radians;
+  const r = radius(view, width, height);
+  return (latitude: number, longitude: number) => {
+    const lat = latitude * radians;
+    const lon = (longitude - view.longitude) * radians;
+    const depth = Math.cos(lat) * Math.cos(lon);
+    if (depth * Math.cos(tilt) + Math.sin(lat) * Math.sin(tilt) < 0) return;
+    const x = width / 2 + r * Math.cos(lat) * Math.sin(lon);
+    const y = height / 2 + r * (depth * Math.sin(tilt) - Math.sin(lat) * Math.cos(tilt));
+    if (!clip || (x >= 0 && x < width && y >= 0 && y < height)) return { x, y };
+  };
+}
+
 // Leave space for the other end of a Brazil–US arc on narrow screens.
 export const roomViews = {
   BR: { latitude: -4, longitude: -53, zoom: 1.5 },
@@ -25,8 +42,20 @@ const wrap = (angle: number) => ((angle % 360 + 540) % 360) - 180;
 const minZoom = 0.75;
 const maxZoom = 3;
 
-export function useGlobeView(room: CountryRoom) {
-  const [view, setView] = useState<View>(roomViews[room]);
+function roomZoom(room: CountryRoom, origin?: VisitorOrigin) {
+  const focus = roomViews[room];
+  if (origin?.precision !== "city" || origin.country === room) return focus.zoom;
+  // Fit both ends in the shortest dimension without moving either marker.
+  const point = projection(focus, 1, 1, false)(origin.latitude, origin.longitude);
+  if (!point) return focus.zoom;
+  const distance = Math.max(Math.abs(point.x - 0.5), Math.abs(point.y - 0.5));
+  return distance > 0.46 ? focus.zoom * 0.46 / distance : focus.zoom;
+}
+
+export function useGlobeView(room: CountryRoom, origin?: VisitorOrigin) {
+  const initialZoom = roomZoom(room, origin);
+  const [view, setView] = useState<View>({ ...roomViews[room], zoom: initialZoom });
+  const exploring = useRef<CountryRoom | null>(null);
   const frame = useRef(0);
   const [visible, setVisible] = useState(false);
   const [animated, setAnimated] = useState(false);
@@ -53,10 +82,11 @@ export function useGlobeView(room: CountryRoom) {
   }, []);
 
   function reset() {
-    const target = roomViews[room];
+    exploring.current = null;
+    const target = { ...roomViews[room], zoom: initialZoom };
     cancelAnimationFrame(frame.current);
     frame.current = 0;
-    if (view === target) return;
+    if (view.latitude === target.latitude && view.longitude === target.longitude && view.zoom === target.zoom) return;
     if (!animated) {
       setView(target);
       return;
@@ -82,9 +112,10 @@ export function useGlobeView(room: CountryRoom) {
 
   const followRoom = useEffectEvent(reset);
   useEffect(() => {
+    if (exploring.current === room) return;
     frame.current = requestAnimationFrame(() => followRoom());
     return () => cancelAnimationFrame(frame.current);
-  }, [room]);
+  }, [room, initialZoom]);
 
   useEffect(() => {
     if (!animated && frame.current) {
@@ -94,13 +125,14 @@ export function useGlobeView(room: CountryRoom) {
   }, [animated]);
 
   const zoom = useCallback((delta: number) => {
+    exploring.current = room;
     cancelAnimationFrame(frame.current);
     frame.current = 0;
     setView((current) => {
       const next = Math.max(minZoom, Math.min(maxZoom, current.zoom + delta));
       return next === current.zoom ? current : { ...current, zoom: next };
     });
-  }, []);
+  }, [room]);
 
   const bindWheel = useCallback((surface: HTMLDivElement) => {
     function onWheel(event: WheelEvent) {
@@ -118,6 +150,7 @@ export function useGlobeView(room: CountryRoom) {
   }, [zoom]);
 
   function rotate(east: number, north: number) {
+    exploring.current = room;
     cancelAnimationFrame(frame.current);
     frame.current = 0;
     setView((current) => ({
