@@ -26,6 +26,7 @@ export async function player(
 export async function openTab(context: TestContext, url: string, cookie: string, group: PresenceGroup) {
   const socket = await connect(context, url, cookie);
   const views: MatchView[] = [];
+  socket.on("match:probe", (reply: (active: boolean) => void) => reply(true));
   socket.on("match:view", (event) => views.push(matchViewSchema.parse(event)));
   await socket.timeout(3_000).emitWithAck("presence:resume", group);
   const command = async (input: unknown) =>

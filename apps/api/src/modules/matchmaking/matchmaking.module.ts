@@ -7,12 +7,14 @@ import { LeaveMatchService } from "./services/leave-match.service.js";
 import { NextMatchService } from "./services/next-match.service.js";
 import { PublishMatchesService } from "./services/publish-matches.service.js";
 import { ReserveMatchesService } from "./services/reserve-matches.service.js";
+import { ResumeMatchService } from "./services/resume-match.service.js";
+import { SuspendMatchService } from "./services/suspend-match.service.js";
 import { StartSearchService } from "./services/start-search.service.js";
 import { TransferControlService } from "./services/transfer-control.service.js";
 
 const actions = [
   StartSearchService, CancelSearchService, AcknowledgeMatchService, NextMatchService, LeaveMatchService,
-  TransferControlService, PublishMatchesService,
+  TransferControlService, PublishMatchesService, ResumeMatchService, SuspendMatchService,
 ];
 
 @Module({

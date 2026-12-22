@@ -8,20 +8,21 @@ import { acknowledge } from "./confirmation.js";
 import { pending, reserve } from "./reservation.js";
 import { next } from "./next.js";
 import { cancel, changes, leave, start } from "./search.js";
+import { disconnect, resume } from "./recovery.js";
 import { transfer } from "./transfer.js";
 
 const record = z.object({
   status: z.string(), version: z.number(), group: z.unknown(), tab: z.string(),
+  resumeId: z.string().optional(), recoverUntil: z.number().optional(),
   startedAt: z.number(), searchId: z.string(), attemptId: z.string().optional(),
   peer: z.string().optional(), pairId: z.string().optional(), partner: z.unknown().optional(),
 });
 
-function project(value: string, tab: string): MatchView {
-  const state = record.parse(JSON.parse(value));
+function project(state: z.infer<typeof record>, tab: string): MatchView {
   return matchViewSchema.parse({
-    status: state.status, version: state.version, group: state.group, controls: state.tab === tab,
+    status: state.status, version: state.version, group: state.group, controls: state.tab === tab && !state.recoverUntil,
     ...(state.status === "connecting" && { attemptId: state.attemptId }),
-    ...(state.status === "matched" && { partner: state.partner }),
+    ...((state.status === "matched" || state.status === "reconnecting") && { partner: state.partner }),
     ...(state.pairId ? { pairId: state.pairId } : { searchId: state.searchId, startedAt: state.startedAt }),
   });
 }
@@ -44,15 +45,23 @@ export class MatchmakingRepository implements OnModuleDestroy {
   }
 
   start(id: string, tab: string, { version, group }: StartCommand) {
-    return this.command(start, id, tab, version, group.countryRoom, group.mode, randomUUID());
+    return this.command(start, id, tab, version, group.countryRoom, group.mode, randomUUID(), randomUUID());
   }
 
   transfer(id: string, tab: string, version: number) {
-    return this.command(transfer, id, tab, version, randomUUID(), randomUUID());
+    return this.command(transfer, id, tab, version, randomUUID(), randomUUID(), randomUUID());
   }
 
-  cancel(id: string, tab: string, searchId?: string) {
-    return this.command(cancel, id, tab, ...(searchId ? [searchId] : []));
+  disconnect(id: string, tab: string) {
+    return this.redis.eval(disconnect, 2, this.prefix, this.presence, id, tab);
+  }
+
+  resume(id: string, tab: string, resumeId: string) {
+    return this.command(resume, id, tab, resumeId, randomUUID());
+  }
+
+  cancel(id: string, tab: string, searchId: string) {
+    return this.command(cancel, id, tab, searchId);
   }
 
   leave(id: string, tab: string, pairId: string) {
@@ -86,13 +95,13 @@ export class MatchmakingRepository implements OnModuleDestroy {
       ...arrivals.flatMap(([id, version]) => [id, version, randomUUID(), randomUUID()]));
   }
 
-  async changes(visitors: { id: string; tab: string; version?: number }[]) {
-    const result = await this.redis.eval(changes, 1, this.prefix,
-      ...visitors.flatMap(({ id, version }) => [id, version ?? -1]));
+  async changes(visitors: { id: string; tab: string; version?: number; responsive: boolean }[]) {
+    const result = await this.redis.eval(changes, 2, this.prefix, this.presence,
+      ...visitors.flatMap(({ id, tab, version, responsive }) => [id, version ?? -1, responsive ? tab : ""]));
     return z.array(z.tuple([z.int(), z.int(), z.string().nullable()])).parse(result)
       .map(([index, version, value]) => {
         const view: MatchView = value
-          ? project(value, visitors[index]!.tab)
+          ? project(record.parse(JSON.parse(value)), visitors[index]!.tab)
           : { status: "idle", version };
         return { index, view };
       });
@@ -101,7 +110,14 @@ export class MatchmakingRepository implements OnModuleDestroy {
   private async command(script: string, id: string, tab: string, ...args: (string | number)[]): Promise<MatchReply> {
     const result = await this.redis.eval(script, 2, this.prefix, this.presence, id, tab, ...args);
     if (typeof result === "number") return { ok: true, view: { status: "idle", version: result } };
-    if (typeof result === "string" && result.startsWith("{")) return { ok: true, view: project(result, tab) };
+    if (typeof result === "string" && result.startsWith("{")) {
+      const state = record.parse(JSON.parse(result));
+      const view = project(state, tab);
+      // Only the acquiring tab receives the private capability, never observers or broadcasts.
+      const acquired = script === transfer || script === resume ||
+        ((script === start || script === next) && view.status === "searching");
+      return acquired && state.tab === tab ? { ok: true, view, resumeId: state.resumeId } : { ok: true, view };
+    }
     return matchReplySchema.parse({ ok: false, reason: result });
   }
 

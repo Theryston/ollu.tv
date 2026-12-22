@@ -7,6 +7,7 @@ const version = z.int().nonnegative();
 export const matchCommandSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("start"), version, group: presenceGroupSchema }),
   z.strictObject({ action: z.literal("transfer"), version }),
+  z.strictObject({ action: z.literal("resume"), resumeId: z.uuid() }),
   z.strictObject({ action: z.literal("acknowledge"), attemptId: z.uuid() }),
   z.strictObject({ action: z.literal("next"), pairId: z.uuid() }),
   z.strictObject({ action: z.literal("leave"), pairId: z.uuid() }),
@@ -37,15 +38,17 @@ const pairViewSchema = z.strictObject({
 export const matchViewSchema = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("idle"), version }),
   searchViewSchema,
+  searchViewSchema.extend({ status: z.literal("suspended") }),
   searchViewSchema.extend({ status: z.literal("waiting-for-new") }),
   pairViewSchema,
+  pairViewSchema.extend({ status: z.literal("reconnecting") }),
   pairViewSchema.omit({ partner: true }).extend({ status: z.literal("departed") }),
   searchViewSchema.extend({ status: z.literal("connecting"), attemptId: z.uuid() }),
 ]);
 export type MatchView = z.infer<typeof matchViewSchema>;
 
 export const matchReplySchema = z.discriminatedUnion("ok", [
-  z.strictObject({ ok: z.literal(true), view: matchViewSchema }),
+  z.strictObject({ ok: z.literal(true), view: matchViewSchema, resumeId: z.uuid().optional() }),
   z.strictObject({
     ok: z.literal(false),
     reason: z.enum([

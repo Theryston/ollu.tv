@@ -1,9 +1,21 @@
 import assert from "node:assert/strict";
+import { fork } from "node:child_process";
+import { once } from "node:events";
 import { randomUUID } from "node:crypto";
 import type { TestContext } from "node:test";
 import { presenceViewSchema } from "@ollu/contracts";
 import { io, type Socket } from "socket.io-client";
 import { createApplication } from "../src/application.js";
+
+export async function startWorker(context: TestContext, namespace: string) {
+  const worker = fork(new URL("./presence-worker.ts", import.meta.url), {
+    env: { ...process.env, PRESENCE_NAMESPACE: namespace, NODE_ENV: "test", LOCAL_TEST_ORIGINS: "true" },
+  });
+  context.after(() => { worker.kill(); });
+  const [url] = await once(worker, "message", { signal: AbortSignal.timeout(15_000) });
+  assert.ok(typeof url === "string");
+  return { url, worker };
+}
 
 export async function startApiInstance(context: TestContext, namespace: string = randomUUID()) {
   const original = process.env.PRESENCE_NAMESPACE;

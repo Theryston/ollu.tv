@@ -14,13 +14,24 @@ export class PublishMatchesService {
     if (!sockets.length) return;
     this.busy = true;
     try {
-      const changes = await this.matches.changes(sockets.map(({ data, id }) => ({
-        id: data.guestId, tab: id, version: data.matchVersion,
-      })));
+      const now = Date.now();
+      const changes = await this.matches.changes(sockets.map((socket) => {
+        const { data, id } = socket;
+        if (data.probeAt !== undefined && data.probeAt <= now) {
+          data.probeAt = now + 1_000;
+          socket.timeout(1_800).emit("match:probe", (error: unknown, response: unknown) => {
+            if (!error && response === true && socket.connected) data.responsive = true;
+          });
+        }
+        const responsive = data.responsive === true;
+        data.responsive = false;
+        return { id: data.guestId, tab: id, version: data.matchVersion, responsive };
+      }));
       for (const { index, view } of changes) {
         const socket = sockets[index]!;
         if (!socket.connected || !socket.data.revision || (socket.data.matchVersion ?? -1) >= view.version) continue;
         socket.data.matchVersion = view.version;
+        socket.data.probeAt = view.status !== "idle" && view.controls ? socket.data.probeAt ?? now : undefined;
         socket.emit("match:view", view);
       }
     } catch {

@@ -10,6 +10,8 @@ import { CancelSearchService } from "../matchmaking/services/cancel-search.servi
 import { LeaveMatchService } from "../matchmaking/services/leave-match.service.js";
 import { NextMatchService } from "../matchmaking/services/next-match.service.js";
 import { PublishMatchesService } from "../matchmaking/services/publish-matches.service.js";
+import { ResumeMatchService } from "../matchmaking/services/resume-match.service.js";
+import { SuspendMatchService } from "../matchmaking/services/suspend-match.service.js";
 import { StartSearchService } from "../matchmaking/services/start-search.service.js";
 import { TransferControlService } from "../matchmaking/services/transfer-control.service.js";
 import { PresenceRepository } from "./presence.repository.js";
@@ -22,6 +24,8 @@ export type Visitor = Socket & {
     origin: VisitorOrigin;
     revision?: number;
     matchVersion?: number;
+    probeAt?: number;
+    responsive?: boolean;
     lastView?: string;
     lastCountries?: string;
     lastOrigin?: string;
@@ -51,6 +55,8 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
     private readonly resolveGuest: ResolveGuestService,
     private readonly checkAccess: CheckGuestAccessService,
     private readonly resolveOrigin: ResolveVisitorOriginService,
+    private readonly resumeMatch: ResumeMatchService,
+    private readonly suspendMatch: SuspendMatchService,
     private readonly startSearch: StartSearchService,
     private readonly transferControl: TransferControlService,
     private readonly acknowledgeMatch: AcknowledgeMatchService,
@@ -121,7 +127,7 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
       const restore = simulation && origin !== simulation.original
         ? { original: simulation.original, override: origin } : undefined;
       await Promise.all([
-        this.cancelSearch.execute(guestId, socket.id),
+        this.suspendMatch.execute(guestId, socket.id),
         this.presence.disconnect(guestId, socket.id, restore),
         simulation?.clear(),
       ]);
@@ -135,6 +141,9 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
     const command = matchCommandSchema.safeParse(input);
     if (!command.success || !socket.data.revision) return { ok: false, reason: "invalid-command" };
     try {
+      if (command.data.action === "resume") {
+        return await this.resumeMatch.execute(socket.data.guestId, socket.id, command.data.resumeId);
+      }
       if (command.data.action === "transfer") {
         return await this.transferControl.execute(socket.data.guestId, socket.id, command.data.version);
       }

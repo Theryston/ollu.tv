@@ -2,7 +2,7 @@
 export const transitions = `
 local prefix, presence = unpack(KEYS)
 local states, versions = prefix .. "states", prefix .. "versions"
-local due = prefix .. "due"
+local due, controllers = prefix .. "due", prefix .. "controllers"
 local time = redis.call("TIME")
 local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
 
@@ -30,6 +30,10 @@ end
 
 local function searching(state)
   return state.status == "searching" or state.status == "waiting-for-new"
+end
+
+local function paired(state)
+  return state.status == "matched" or state.status == "reconnecting"
 end
 
 local function unqueue(state)
@@ -65,19 +69,60 @@ local function country(id)
   return string.sub(redis.call("HGET", presence .. "origins", id) or "", 1, 2)
 end
 
+-- An accepted presence tab alone cannot establish a responsive controller.
+local function leaseEnd(state)
+  return tonumber(redis.call("ZSCORE", controllers, state.id) or "0")
+end
+
+local function renew(state)
+  redis.call("ZADD", controllers, now + 3000, state.id)
+end
+
 local function reachable(state)
-  return subscribed(state.id, state.tab) and country(state.id) == state.origin
+  return not state.recoverUntil and leaseEnd(state) > now and subscribed(state.id, state.tab)
+    and country(state.id) == state.origin
 end
 
 local function remove(state)
   unqueue(state)
   redis.call("ZREM", due, state.id)
+  redis.call("ZREM", controllers, state.id)
   redis.call("HDEL", states, state.id)
-  return redis.call("HINCRBY", versions, state.id, 1)
+  local revision = redis.call("HINCRBY", versions, state.id, 1)
+  -- The last presence tab and queue grace may expire in either order.
+  if redis.call("HEXISTS", presence .. "groups", state.id) == 0 then
+    redis.call("HDEL", versions, state.id)
+  end
+  return revision
+end
+
+local function suspend(state, since)
+  unqueue(state)
+  redis.call("ZREM", due, state.id)
+  state.peer, state.attemptId, state.acknowledged, state.deadline = nil, nil, nil, nil
+  state.status, state.recoverUntil = "suspended", since + 30000
+  redis.call("ZADD", controllers, state.recoverUntil, state.id)
+  save(state)
+end
+
+local function takeControl(state, tab, resumeId)
+  state.tab, state.resumeId, state.recoverUntil = tab, resumeId, nil
+  renew(state)
+  if state.status == "suspended" then return enqueue(state) end
+  if state.status == "reconnecting" then
+    local peer = load(state.peer)
+    if not peer.recoverUntil and leaseEnd(peer) > now then
+      state.status, peer.status = "matched", "matched"
+      save(peer)
+    end
+  end
+  save(state)
 end
 
 local function release(state, restore)
-  if restore and reachable(state) then enqueue(state) else remove(state) end
+  if not restore or country(state.id) ~= state.origin then remove(state)
+  elseif reachable(state) then enqueue(state)
+  else suspend(state, math.min(now, leaseEnd(state))) end
 end
 
 local function depart(state)
@@ -85,31 +130,71 @@ local function depart(state)
   save(state)
 end
 
+local function lost(state, since)
+  if state.status == "connecting" then release(load(state.peer), true) end
+  if not state.pairId then return suspend(state, since) end
+  if paired(state) then
+    local peer = load(state.peer)
+    if peer.status == "matched" then
+      peer.status = "reconnecting"
+      save(peer)
+    end
+    state.status = "reconnecting"
+  end
+  state.recoverUntil = since + 15000
+  redis.call("ZADD", controllers, state.recoverUntil, state.id)
+  save(state)
+end
+
+local function expireController(state)
+  local deadline = leaseEnd(state)
+  if deadline > now then return false end
+  if not state.recoverUntil then lost(state, deadline) end
+  -- Measure grace from the missed lease even when every worker was stopped.
+  if state.recoverUntil <= now then
+    if paired(state) then depart(load(state.peer)) end
+    remove(state)
+  end
+  return true
+end
+
 local function expire(state)
-  if state.status ~= "connecting" or state.deadline > now then return false end
+  if expireController(state) then return true end
+  if paired(state) then return expireController(load(state.peer)) end
+  if state.status ~= "connecting" then return false end
   local peer = load(state.peer)
-  release(state, state.acknowledged)
-  release(peer, peer.acknowledged)
+  if leaseEnd(peer) <= now then
+    lost(peer, leaseEnd(peer))
+    return true
+  end
+  local attemptEnd = state.deadline
+  if attemptEnd > now then return false end
+  for _, participant in ipairs({state, peer}) do
+    if participant.acknowledged then release(participant, true)
+    else suspend(participant, attemptEnd) end
+  end
   return true
 end
 `;
 
 export const start = transitions + `
-local id, tab, expected, target, mode, searchId = unpack(ARGV)
+local id, tab, expected, target, mode, searchId, resumeId = unpack(ARGV)
 if not subscribed(id, tab) then return "unavailable" end
 if redis.call("HGET", presence .. "groups", id) ~= target .. ":" .. mode then return "selection-changed" end
 local state = load(id)
 if state then
+  if expire(state) then return "stale" end
   if state.status ~= "departed" or state.version ~= tonumber(expected) then return cjson.encode(state) end
-  if state.tab ~= tab then return "not-controller" end
+  if state.tab ~= tab or state.recoverUntil then return "not-controller" end
 end
 if version(id) ~= tonumber(expected) then return "stale" end
 local origin = country(id)
 if origin == "" then return "unknown-origin" end
 state = {
   id = id, tab = tab, origin = origin, group = {countryRoom = target, mode = mode},
-  startedAt = now, searchId = searchId
+  startedAt = now, searchId = searchId, resumeId = resumeId
 }
+renew(state)
 enqueue(state)
 return cjson.encode(state)
 `;
@@ -117,14 +202,13 @@ return cjson.encode(state)
 export const cancel = transitions + `
 local id, tab, searchId = unpack(ARGV)
 local state = load(id)
-if not state or (searchId and state.searchId ~= searchId) then return "stale" end
+if not state or state.searchId ~= searchId then return "stale" end
 if state.tab ~= tab then return "not-controller" end
+if expire(state) or state.recoverUntil then return "stale" end
 if state.status == "connecting" then
-  if not expire(state) then release(load(state.peer), true) end
-elseif not searching(state) and searchId then
+  release(load(state.peer), true)
+elseif not searching(state) then
   return "stale"
-elseif state.status == "matched" then
-  depart(load(state.peer))
 end
 return remove(state)
 `;
@@ -134,19 +218,25 @@ local id, tab, pairId = unpack(ARGV)
 local state = load(id)
 if not state or state.pairId ~= pairId then return "stale" end
 if state.tab ~= tab then return "not-controller" end
-if state.status == "matched" then depart(load(state.peer)) end
+if expire(state) or state.recoverUntil then return "stale" end
+if paired(state) then depart(load(state.peer)) end
 return remove(state)
 `;
 
 // Skip unchanged views even if other people have joined the same waiting set.
-export const changes = `
-local states, versions = KEYS[1] .. "states", KEYS[1] .. "versions"
+export const changes = transitions + `
 local updated = {}
-for i = 1, #ARGV, 2 do
+for i = 1, #ARGV, 3 do
   local id = ARGV[i]
+  -- Coalesce probe replies with this worker's next snapshot read. A stale
+  -- reply cannot renew a suspended controller or a replacement socket.
+  if ARGV[i + 2] ~= "" then
+    local state = load(id)
+    if state and state.tab == ARGV[i + 2] and not state.recoverUntil and leaseEnd(state) > now then renew(state) end
+  end
   local version = redis.call("HGET", versions, id) or "0"
   if version ~= ARGV[i + 1] then
-    table.insert(updated, {(i - 1) / 2, tonumber(version), redis.call("HGET", states, id)})
+    table.insert(updated, {(i - 1) / 3, tonumber(version), redis.call("HGET", states, id)})
   end
 end
 return updated

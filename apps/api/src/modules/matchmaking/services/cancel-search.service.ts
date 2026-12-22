@@ -5,7 +5,7 @@ import { MatchmakingRepository } from "../matchmaking.repository.js";
 export class CancelSearchService {
   constructor(private readonly matches: MatchmakingRepository) {}
 
-  execute(id: string, tab: string, searchId?: string) {
+  execute(id: string, tab: string, searchId: string) {
     return this.matches.cancel(id, tab, searchId);
   }
 }

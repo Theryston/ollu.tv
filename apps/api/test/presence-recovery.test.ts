@@ -1,21 +1,10 @@
 import assert from "node:assert/strict";
-import { fork } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { describe, test, type TestContext } from "node:test";
+import { describe, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { presenceViewSchema } from "@ollu/contracts";
-import { connect, guest, nextEvent, startApi } from "./presence-client.js";
-
-async function startWorker(context: TestContext, namespace: string) {
-  const worker = fork(new URL("./presence-worker.ts", import.meta.url), {
-    env: { ...process.env, PRESENCE_NAMESPACE: namespace, NODE_ENV: "test", LOCAL_TEST_ORIGINS: "true" },
-  });
-  context.after(() => { worker.kill(); });
-  const [url] = await once(worker, "message", { signal: AbortSignal.timeout(15_000) });
-  assert.ok(typeof url === "string");
-  return { url, worker };
-}
+import { connect, guest, nextEvent, startApi, startWorker } from "./presence-client.js";
 
 describe("presence recovery", { concurrency: true }, () => {
   test("the first choice on an idle site cannot target a Guest past the grace period", async (context) => {

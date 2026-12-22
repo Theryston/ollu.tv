@@ -4,6 +4,9 @@ import { recentPartners } from "./recent-partners.js";
 // Read each reciprocal pool once per batch. Leave work due until the atomic
 // claim so a worker can stop at any point without losing an arrival.
 export const pending = transitions + `
+for _, id in ipairs(redis.call("ZRANGEBYSCORE", controllers, "-inf", now, "LIMIT", 0, 256)) do
+  expire(load(id))
+end
 local expired = redis.call("ZRANGEBYSCORE", due, "-inf", now, "LIMIT", 0, 256)
 local arrivals, repeats, pools, ids = {}, {}, {}, {}
 local function inspect(pool)
@@ -37,7 +40,7 @@ local access = cjson.decode(ARGV[1])
 local function eligible(state)
   if access[state.id] == nil then return false end
   if access[state.id] and reachable(state) then return true end
-  remove(state)
+  release(state, access[state.id])
   return false
 end
 
