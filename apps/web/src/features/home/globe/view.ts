@@ -72,6 +72,7 @@ export function useGlobeView(room: CountryRoom, origin: VisitorOrigin | undefine
   const scene = pairId ?? (expanded ? `search-${room}` : room);
   const [exploring, setExploring] = useState<string>();
   const paused = exploring === scene;
+  if (exploring && !paused) setExploring(undefined);
   const frame = useRef(0);
   const [visible, setVisible] = useState(false);
   const [animated, setAnimated] = useState(false);

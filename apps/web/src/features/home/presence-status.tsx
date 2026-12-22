@@ -1,7 +1,7 @@
 import { useTranslations } from "next-intl";
 import type { Presence } from "./use-presence";
 
-export function PresenceStatus({ status, view }: Presence) {
+export function PresenceStatus({ status, view, paired }: Presence & { paired: boolean }) {
   const t = useTranslations("home.presence");
 
   return (
@@ -12,7 +12,7 @@ export function PresenceStatus({ status, view }: Presence) {
       className={`flex min-h-7 items-center gap-2 text-[13px] leading-5 tabular-nums ${status === "live" ? "font-semibold" : "text-muted-foreground"}`}
     >
       {status === "live" && <span aria-hidden className="size-2 shrink-0 rounded-full bg-primary" />}
-      {status === "live" && view && t("online", { count: view.online })}
+      {status === "live" && view && t(paired ? "roomActivity" : "online", { count: view.online })}
       {status === "stale" && view && t("stale", { count: view.online })}
       {status === "stale" && !view && t("reconnecting")}
       {status === "loading" && t("loading")}

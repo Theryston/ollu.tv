@@ -1,25 +1,8 @@
-import { expect, type Locator } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { chooseCountry, countrySelector, test } from "./country-selector";
+import { slowMovement } from "./slow-movement";
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-
-// Compete for the browser's main thread during real camera changes. Leave
-// performance.now, the frame scheduler and both graphics APIs untouched.
-async function slowMovement(globe: Locator, duration: number) {
-  await globe.evaluate(async (element, ms) => {
-    const end = performance.now() + ms;
-    let east = true;
-    while (performance.now() < end && element.isConnected) {
-      await new Promise(requestAnimationFrame);
-      element.dispatchEvent(new KeyboardEvent("keydown", {
-        key: east ? "ArrowRight" : "ArrowLeft", bubbles: true,
-      }));
-      east = !east;
-      const busyUntil = performance.now() + 60;
-      while (performance.now() < busyUntil) { /* Simulate another task on the page. */ }
-    }
-  }, duration);
-}
 
 test("slow movement lowers globe detail before switching to a live 2D map", async ({
   page, context, browser, baseURL,

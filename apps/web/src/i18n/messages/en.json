@@ -40,6 +40,7 @@
       "label": "Online now",
       "loading": "Checking who’s online…",
       "online": "{count, plural, =1 {1 online · Only you} other {# online}}",
+      "roomActivity": "Room activity · {count, number} online",
       "stale": "Last count: {count, number} online · Reconnecting…",
       "reconnecting": "Reconnecting…",
       "unavailable": "Live count unavailable"

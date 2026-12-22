@@ -75,7 +75,8 @@ export function MatchPreview({
   const { view, reset, zoom, canZoomIn, canZoomOut, observe, interactions, animated, visible, paused } =
     useGlobeView(room, presence.view?.origin, expanded, result?.point ?? city, pair?.pairId);
   const connecting = state === "connecting";
-  const highlight = connecting ? (animated ? "pulse" : "steady")
+  const territory = connecting ? status("connecting") : pair && !result?.point ? status(pair.status) : undefined;
+  const highlight = territory ? (connecting && animated ? "pulse" : "steady")
     : searching && !city && animated && presence.status === "live" ? "sweep" : undefined;
   const territories = connecting || settled ? noOtherTerritories : available;
   const panel = useSearchExpansion(expanded, settled, observe);
@@ -93,7 +94,7 @@ export function MatchPreview({
       className={`${styles.preview} relative isolate overflow-hidden border-divider max-[761px]:border-t min-[761px]:border-l`}
     >
       <figcaption className={styles.caption}>
-        <PresenceStatus {...presence} />
+        <PresenceStatus {...presence} paired={!!pair} />
         <span className="shrink-0 font-mono text-xs font-semibold text-primary">{room} · {mode}</span>
       </figcaption>
       {expanded && <span aria-hidden className={styles.backdrop} data-backdrop />}
@@ -113,8 +114,8 @@ export function MatchPreview({
           >
             {!ready && <p className={styles.notice}>{t("loading")}</p>}
             <div className={styles.geography} data-cropped={expanded && view.zoom > 1.12}
-              role={connecting ? "img" : undefined}
-              aria-label={connecting ? `${status("connecting")} · ${countryName(room, locale)}` : undefined}>
+              role={territory ? "img" : undefined}
+              aria-label={territory ? `${territory} · ${countryName(room, locale)}` : undefined}>
               {renderer === "map" ? (
                 <CanvasMap view={view} room={room} available={territories} highlight={highlight}
                   onReady={onReady} onFailure={unavailable} />
@@ -136,7 +137,7 @@ export function MatchPreview({
                 </RendererBoundary>
               )}
             </div>
-            {ready && result?.point && <Destination result={result} view={view} />}
+            {ready && result?.point && <Destination result={result} view={view} simplified={simplified} />}
             {ready && (state === "idle" || searching) && presence.view && activity && (
               <ActivityOverlay
                 view={view}

@@ -1,3 +1,16 @@
+.route {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 2px var(--primary-foreground));
+}
+
+.origin,
 .marker {
   position: absolute;
   width: 14px;
@@ -9,8 +22,13 @@
   box-shadow: 0 0 20px var(--primary);
 }
 
+.origin {
+  height: 10px;
+  width: 10px;
+}
+
 .marker::before,
-.marker::after {
+.marker[data-shared=true]::after {
   content: "";
   position: absolute;
   inset: -10px;
@@ -18,16 +36,17 @@
   border: 2px solid var(--primary);
 }
 
-.marker::after {
+.marker[data-shared=true]::after {
   inset: -17px;
   opacity: .75;
 }
 
 .name {
   position: absolute;
-  bottom: 34px;
-  left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, calc(-100% - 30px));
+  max-width: 208px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 6px 12px;
   color: var(--primary-foreground);
   background: var(--primary);
@@ -36,4 +55,31 @@
   font-weight: 600;
   white-space: nowrap;
   box-shadow: 0 4px 16px color-mix(in srgb, var(--primary) 22%, transparent);
+}
+
+.name[data-below=true] {
+  transform: translate(-50%, 30px);
+}
+
+[data-simplified=true] .route {
+  filter: none;
+}
+
+[data-simplified=true] :is(.marker, .origin, .name) {
+  box-shadow: none;
+}
+
+.you {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 14px));
+  padding: 4px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  font: 12px var(--font-mono);
+}
+
+.you[data-below=true] {
+  transform: translate(-50%, 14px);
 }
