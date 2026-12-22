@@ -1,0 +1,24 @@
+{
+  "name": "ollu.tv",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "devEngines": {
+    "packageManager": {
+      "name": "nub",
+      "version": "0.10.0"
+    }
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test:readiness": "nub run --filter @ollu/api test:readiness",
+    "test:browser": "nub run --filter @ollu/web test:browser"
+  },
+  "devDependencies": {
+    "turbo": "2.11.17"
+  }
+}

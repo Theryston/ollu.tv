@@ -1,0 +1,30 @@
+{
+  "name": "@ollu/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nub watch src/main.ts",
+    "start": "node dist/main.js",
+    "build": "tsc --project tsconfig.build.json",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test:readiness": "node --test test/readiness.test.ts"
+  },
+  "dependencies": {
+    "@nestjs/common": "11.2.14",
+    "@nestjs/core": "11.2.14",
+    "@nestjs/platform-express": "11.2.14",
+    "drizzle-orm": "0.45.4",
+    "pg": "8.23.1",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "@types/node": "26.6.12",
+    "@types/pg": "8.20.0",
+    "eslint": "9.39.5",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.76.0"
+  }
+}
