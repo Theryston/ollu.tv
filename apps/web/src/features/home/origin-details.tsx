@@ -38,7 +38,10 @@ function OriginSummary({ view, stale }: { view: PresenceView; stale: boolean }) 
               : countryName(origin.country, locale)}
           </p>
           {origin.precision !== "unknown" && (
-            <p className="mt-0.5 text-xs text-muted-foreground">{t(`origins.${origin.precision}`)}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {origin.precision === "city" && origin.simulated
+                ? t("origins.testCity") : t(`origins.${origin.precision}`)}
+            </p>
           )}
         </div>
       </div>

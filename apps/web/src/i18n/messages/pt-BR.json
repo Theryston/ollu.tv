@@ -29,6 +29,7 @@
       "you": "Você",
       "unknown": "Origem desconhecida",
       "city": "Estimativa da cidade · Só você vê sua cidade",
+      "testCity": "Cidade de teste · Só você vê sua cidade",
       "country": "Estimativa do país",
       "list": "Países",
       "empty": "Nenhum país identificado ainda.",
@@ -41,6 +42,7 @@
     "start": "Começar a conversar",
     "globe": {
       "preview": "Prévia da sala",
+      "testLocation": "Origem de teste",
       "activity": "{country} · {count, number} online",
       "arc": "Arco ilustrativo · {country}",
       "exploreMap": "Explorar o mapa 2D",

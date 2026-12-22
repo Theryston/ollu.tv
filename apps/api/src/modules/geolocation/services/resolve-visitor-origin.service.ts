@@ -20,10 +20,10 @@ function coordinate(value: unknown) {
 
 function localTestOrigin(value: string | undefined): VisitorOrigin | undefined {
   if (value === "salvador") {
-    return { precision: "city", country: "BR", city: "Salvador", latitude: -12.97, longitude: -38.5 };
+    return { precision: "city", country: "BR", city: "Salvador", latitude: -12.97, longitude: -38.5, simulated: true };
   }
   if (value === "new-york") {
-    return { precision: "city", country: "US", city: "New York", latitude: 40.71, longitude: -74.01 };
+    return { precision: "city", country: "US", city: "New York", latitude: 40.71, longitude: -74.01, simulated: true };
   }
   if (value === "unknown") return { precision: "unknown" };
   const country = countryCode(value);
@@ -56,7 +56,8 @@ export class ResolveVisitorOriginService {
     const peer = request.socket.remoteAddress;
     const { headers } = request;
     if (this.config.localTestOrigins && (peer === "127.0.0.1" || peer === "::1")) {
-      const override = localTestOrigin(parseCookie(headers.cookie ?? "")["ollu.origin"]);
+      const cookie = parseCookie(headers.cookie ?? "")["ollu.origin"];
+      const override = localTestOrigin(cookie ?? this.config.localTestCity);
       if (override) return override;
     }
     const trusted = peer && this.config.trustCloudflare(peer, 0);

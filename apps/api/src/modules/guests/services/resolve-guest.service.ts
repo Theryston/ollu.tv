@@ -19,7 +19,7 @@ export class ResolveGuestService {
   ) {}
 
   async execute({ cookie, origin }: IncomingHttpHeaders) {
-    if (origin !== undefined && origin !== this.config.webOrigin) throw new ForbiddenException();
+    if (origin !== undefined && !this.config.webOrigins.includes(origin)) throw new ForbiddenException();
     const token = parseCookie(cookie ?? "")[guestCookie];
     if (token === undefined) return null;
 

@@ -36,7 +36,7 @@ For later sessions, `nub run db:up` starts PostgreSQL and Redis and applies pend
 
 The local Compose network uses `10.245.112.0/28` to avoid relying on Docker's automatic subnet pool. If that subnet overlaps a network on your machine, set `OLLU_DOCKER_SUBNET` to an unused private CIDR in your shell or the repository root `.env` before starting Compose.
 
-The [API configuration](apps/api/src/config/config.module.ts) validates the database and Redis URLs, listener address, proxy settings, and allowed web origin at startup. The web app reads `NEXT_PUBLIC_API_URL` at build time. Set `WEB_ORIGIN` to the exact origin used in the browser. Keep the provided loopback addresses consistent.
+The [API configuration](apps/api/src/config/config.module.ts) validates the database and Redis URLs, listener address, proxy settings, and allowed web origin at startup. The web app reads `NEXT_PUBLIC_API_URL` at build time. Set `WEB_ORIGIN` to the exact origin used in the browser. With the default development setup, [localhost](http://localhost:3000/) and [127.0.0.1](http://127.0.0.1:3000/) both work on the configured scheme and port. The web app uses the page's loopback hostname for HTTP and Socket.IO. Stay on one hostname across tabs because each hostname has its own Guest cookie. Production accepts only the configured origin.
 
 ## Guest presence
 
@@ -56,7 +56,15 @@ Redis holds temporary connections and distinct Guest totals under `PRESENCE_NAME
 
 Choose **By country** next to the live total. Visitors see their own estimate and the country counts for the selected group. Countries appear from the first Guest. Unknown origins contribute only to the total. The API estimates the origin on every connection, even when a saved room skips the suggestion. Choosing a different room leaves the estimate unchanged.
 
-To reproduce this locally without a location provider, start the normal loopback setup with `NODE_ENV=development LOCAL_TEST_ORIGINS=true nub run dev`. Open [the homepage](http://127.0.0.1:3000/en) in two separate browser profiles. Set a session cookie in each profile's browser console, then reload both pages.
+Loopback addresses have no geographic estimate. To see the markers without a provider, start the local services and run the following command.
+
+```sh
+NODE_ENV=development LOCAL_TEST_ORIGINS=true LOCAL_TEST_CITY=salvador nub run dev
+```
+
+Open [the homepage](http://localhost:3000/en) in a regular window and a private window. Choose Brazil and Video in both. On an otherwise empty instance, each shows **2 online**, a private Salvador marker and an arc to an illustrative point in Brazil. **Test location** identifies the simulated city. The count comes from connected Guests. The optional development default accepts `salvador` or `new-york`. Omit `LOCAL_TEST_CITY` to keep unknown origins off the map.
+
+To try different origins, set a session cookie in each profile's browser console, then reload both pages. Each cookie takes precedence over the development default.
 
 ```js
 // First profile

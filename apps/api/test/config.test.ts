@@ -14,6 +14,20 @@ test("local defaults trust no forwarding headers and disable IPinfo", () => {
   assert.equal(config.ipinfoToken, undefined);
 });
 
+test("only local development accepts both loopback web names on the configured scheme and port", () => {
+  const remote = "https://app.example.com";
+  const local = "https://localhost:3410";
+  const ip = "https://127.0.0.1:3410";
+  for (const NODE_ENV of [undefined, "development", "test"]) {
+    const config = new AppConfig({ ...defaults, NODE_ENV, WEB_ORIGIN: local });
+    assert.deepEqual(config.webOrigins, [local, ip]);
+  }
+  for (const env of [{ NODE_ENV: "production" }, { NODE_ENV: "staging" }, { API_HOST: "0.0.0.0" }]) {
+    assert.deepEqual(new AppConfig({ ...defaults, WEB_ORIGIN: ip, ...env }).webOrigins, [ip]);
+  }
+  assert.deepEqual(new AppConfig({ ...defaults, WEB_ORIGIN: remote }).webOrigins, [remote]);
+});
+
 test("each application receives its own validated settings", () => {
   const config = new AppConfig({
     DATABASE_URL: "postgres://database/ollu",

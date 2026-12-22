@@ -63,7 +63,8 @@ export function MatchPreview({ room, mode, presence }: PreviewProps) {
       <figcaption className={styles.caption}>
         <span className={styles.room}>
           <span className="text-[10px] tracking-[.1em] text-muted-foreground uppercase">
-            {t("preview")}
+            {t(presence.view?.origin.precision === "city" && presence.view.origin.simulated
+              ? "testLocation" : "preview")}
           </span>
           <span className="text-xs font-semibold text-primary">{room} · {mode}</span>
         </span>

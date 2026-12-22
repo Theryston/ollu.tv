@@ -19,19 +19,34 @@ const environment = z.object({
   PRESENCE_NAMESPACE: z.string().regex(/^[a-zA-Z0-9_-]+$/).default("ollu"),
   NODE_ENV: z.string().optional(),
   LOCAL_TEST_ORIGINS: z.enum(["true", "false"]).default("false"),
+  LOCAL_TEST_CITY: z.enum(["salvador", "new-york"]).optional(),
   TRUSTED_PROXIES: z.string().optional(),
   CLOUDFLARE_TRUSTED_PROXIES: z.string().optional(),
   IPINFO_TOKEN: z.string().trim().optional(),
 });
 
+function webOrigins({ WEB_ORIGIN, API_HOST, NODE_ENV }: z.infer<typeof environment>) {
+  const origins = [WEB_ORIGIN];
+  const local = NODE_ENV === undefined || NODE_ENV === "development" || NODE_ENV === "test";
+  if (!local || !["127.0.0.1", "localhost", "::1"].includes(API_HOST)) return origins;
+
+  const alias = new URL(WEB_ORIGIN);
+  if (alias.hostname === "127.0.0.1") alias.hostname = "localhost";
+  else if (alias.hostname === "localhost") alias.hostname = "127.0.0.1";
+  else return origins;
+  return [...origins, alias.origin];
+}
+
 export class AppConfig {
   readonly apiHost;
   readonly apiPort;
   readonly webOrigin;
+  readonly webOrigins;
   readonly databaseUrl;
   readonly redisUrl;
   readonly presenceNamespace;
   readonly localTestOrigins;
+  readonly localTestCity;
   readonly trustProxy;
   readonly trustCloudflare;
   readonly ipinfoToken;
@@ -47,12 +62,15 @@ export class AppConfig {
     this.apiHost = settings.API_HOST;
     this.apiPort = settings.API_PORT;
     this.webOrigin = settings.WEB_ORIGIN;
+    this.webOrigins = webOrigins(settings);
     this.databaseUrl = settings.DATABASE_URL;
     this.redisUrl = settings.REDIS_URL;
     this.presenceNamespace = settings.PRESENCE_NAMESPACE;
     this.localTestOrigins = settings.LOCAL_TEST_ORIGINS === "true"
       && (settings.NODE_ENV === "test" || settings.NODE_ENV === "development")
       && (settings.API_HOST === "127.0.0.1" || settings.API_HOST === "::1");
+    this.localTestCity = this.localTestOrigins && settings.NODE_ENV === "development"
+      ? settings.LOCAL_TEST_CITY : undefined;
     this.trustProxy = compileTrustedProxies("TRUSTED_PROXIES", settings.TRUSTED_PROXIES);
     this.trustCloudflare = compileTrustedProxies(
       "CLOUDFLARE_TRUSTED_PROXIES",

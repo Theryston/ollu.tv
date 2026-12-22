@@ -122,11 +122,12 @@ test("a private city and public country totals stay independent of a saved US Vi
     await expect(globe.getByRole("tooltip")).toHaveText("Brazil · 1 online");
     const details = first.getByRole("button", { name: "By country" });
     await expect(details).toBeVisible();
+    await expect(first.getByRole("figure")).toContainText("Test location");
     await details.press("Enter");
     const dialog = first.getByRole("dialog", { name: "Online by country" });
     const list = dialog.getByRole("list", { name: "Countries" });
     await expect(dialog).toContainText("Salvador, Brazil");
-    await expect(dialog).toContainText("City estimate");
+    await expect(dialog).toContainText("Test city");
     await expect(dialog).toContainText("IP address");
     await expect(dialog).toContainText("illustrative");
     await expect(list.getByRole("listitem")).toHaveText(["Brazil 1"]);

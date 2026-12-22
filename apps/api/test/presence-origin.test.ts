@@ -32,9 +32,26 @@ test("a trusted city is private to its Guest in a different Country Room", async
   });
 });
 
-test("production ignores the test cookie and untrusted location headers on loopback", async (context) => {
+test("a local preview city needs a real Guest and respects a per-browser override", async (context) => {
   configure(context, {
-    NODE_ENV: "production", LOCAL_TEST_ORIGINS: "true",
+    NODE_ENV: "development", LOCAL_TEST_ORIGINS: "true", LOCAL_TEST_CITY: "salvador",
+  });
+  const url = await startApi(context);
+  const visitor = await connect(context, url, await guest(url));
+  visitor.emit("presence:select", video);
+  assert.deepEqual(await nextActivity(visitor), {
+    group: video, online: 1, countries: { BR: 1 }, origin: { ...salvador, simulated: true },
+  });
+  const peer = await connect(context, url, `${await guest(url)}; ollu.origin=unknown`);
+  peer.emit("presence:select", video);
+  assert.deepEqual(await nextActivity(peer), {
+    group: video, online: 2, countries: { BR: 1 }, origin: { precision: "unknown" },
+  });
+});
+
+test("production ignores the test city, cookie and untrusted location headers on loopback", async (context) => {
+  configure(context, {
+    NODE_ENV: "production", LOCAL_TEST_ORIGINS: "true", LOCAL_TEST_CITY: "salvador",
     TRUSTED_PROXIES: "", CLOUDFLARE_TRUSTED_PROXIES: "",
   });
   const url = await startApi(context);
@@ -114,27 +131,28 @@ test("clients receive only their own origin and the countries in their selected 
   second.onAny((event: string, view: unknown) => received.push([event, activity(view)]));
 
   first.emit("presence:select", video);
+  const localCity = { ...salvador, simulated: true };
   assert.deepEqual(await nextActivity(first), {
-    group: video, online: 1, countries: { BR: 1 }, origin: salvador,
+    group: video, online: 1, countries: { BR: 1 }, origin: localCity,
   });
 
   second.emit("presence:select", video);
   const brazil = { precision: "country", country: "BR" };
   const both = { group: video, online: 2, countries: { BR: 2 } };
   assert.deepEqual(await Promise.all([first, second].map((client) => nextActivity(client))), [
-    { ...both, origin: salvador }, { ...both, origin: brazil },
+    { ...both, origin: localCity }, { ...both, origin: brazil },
   ]);
 
   abroad.emit("presence:select", video);
   const portugal = { precision: "country", country: "PT" };
   const across = { group: video, online: 3, countries: { BR: 2, PT: 1 } };
   assert.deepEqual(await Promise.all([first, second, abroad].map((client) => nextActivity(client))), [
-    { ...across, origin: salvador }, { ...across, origin: brazil }, { ...across, origin: portugal },
+    { ...across, origin: localCity }, { ...across, origin: brazil }, { ...across, origin: portugal },
   ]);
 
   elsewhere.emit("presence:select", voice);
   const newYork = {
-    precision: "city", country: "US", city: "New York", latitude: 40.71, longitude: -74.01,
+    precision: "city", country: "US", city: "New York", latitude: 40.71, longitude: -74.01, simulated: true,
   };
   assert.deepEqual(await nextActivity(elsewhere), {
     group: voice, online: 1, countries: { US: 1 }, origin: newYork,
@@ -143,7 +161,7 @@ test("clients receive only their own origin and the countries in their selected 
   const all = { ...across, online: 4 };
   const clients = [first, second, abroad, unknown];
   assert.deepEqual(await Promise.all(clients.map((client) => nextActivity(client))), [
-    { ...all, origin: salvador }, { ...all, origin: brazil },
+    { ...all, origin: localCity }, { ...all, origin: brazil },
     { ...all, origin: portugal }, { ...all, origin: { precision: "unknown" } },
   ]);
 
@@ -151,7 +169,7 @@ test("clients receive only their own origin and the countries in their selected 
   const remaining = { group: video, online: 3, countries: { BR: 2 } };
   const moved = { group: voice, online: 2, countries: { US: 1, PT: 1 } };
   assert.deepEqual(await Promise.all([...clients, elsewhere].map((client) => nextActivity(client))), [
-    { ...remaining, origin: salvador }, { ...remaining, origin: brazil },
+    { ...remaining, origin: localCity }, { ...remaining, origin: brazil },
     { ...moved, origin: portugal }, { ...remaining, origin: { precision: "unknown" } },
     { ...moved, origin: newYork },
   ]);

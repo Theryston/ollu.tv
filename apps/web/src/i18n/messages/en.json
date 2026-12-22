@@ -29,6 +29,7 @@
       "you": "You",
       "unknown": "Origin unknown",
       "city": "City estimate · Only you can see your city",
+      "testCity": "Test city · Only you can see your city",
       "country": "Country estimate",
       "list": "Countries",
       "empty": "No country estimates yet.",
@@ -41,6 +42,7 @@
     "start": "Start chatting",
     "globe": {
       "preview": "Room preview",
+      "testLocation": "Test location",
       "activity": "{country} · {count, number} online",
       "arc": "Illustrative arc · {country}",
       "exploreMap": "Explore the 2D map",
