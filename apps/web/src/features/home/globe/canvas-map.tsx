@@ -1,18 +1,25 @@
 import type { CountryRoom } from "@ollu/contracts";
 import { useTheme } from "next-themes";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { earthTexture, roomMask } from "./texture";
+import { countryTints, earthTexture, preparePicking } from "./texture";
 import { radius, type View } from "./view";
 
-type MapProps = { view: View; room: CountryRoom; onReady: () => void; onFailure: () => void };
+type MapProps = {
+  view: View;
+  room: CountryRoom;
+  available: readonly CountryRoom[];
+  onReady: () => void;
+  onFailure: () => void;
+};
 
 async function geography() {
   const image = new Image();
   image.src = earthTexture;
   await image.decode();
+  preparePicking(image);
   const buffer = document.createElement("canvas");
-  buffer.width = image.width / 2;
-  buffer.height = image.height / 2;
+  buffer.width = image.width;
+  buffer.height = image.height;
   const context = buffer.getContext("2d");
   if (!context) throw new Error("Canvas unavailable");
   context.drawImage(image, 0, 0, buffer.width, buffer.height);
@@ -21,7 +28,7 @@ async function geography() {
 
 // Project the same Natural Earth mask as the WebGL surface. Only the alpha
 // channel is needed here: CSS supplies the active theme's surface and ink.
-function project(map: ImageData, frame: ImageData, view: View, room: CountryRoom) {
+function project(map: ImageData, frame: ImageData, view: View, tints: Float32Array) {
   const { width, height } = frame;
   const r = radius(view, width, height);
   const tilt = view.latitude * Math.PI / 180;
@@ -29,7 +36,6 @@ function project(map: ImageData, frame: ImageData, view: View, room: CountryRoom
   const sin = Math.sin(tilt);
   const cos = Math.cos(tilt);
   const step = Math.PI / 12;
-  const selection = roomMask[room];
   for (let row = 0; row < height; row++) {
     const y = (height / 2 - row - 0.5) / r;
     for (let col = 0; col < width; col++) {
@@ -46,19 +52,19 @@ function project(map: ImageData, frame: ImageData, view: View, room: CountryRoom
       const offset = (v * map.width + u) * 4;
       const land = map.data[offset]!;
       const outline = map.data[offset + 1]!;
-      const selected = Math.max(0, (map.data[offset + 2]! - 128) * selection);
+      const selected = tints[map.data[offset + 2]!]!;
       const grid = Math.min(
         Math.abs(lat - step * Math.round(lat / step)),
         Math.abs(lon - step * Math.round(lon / step)) * Math.cos(lat),
       );
       const line = Math.max(0, 1 - grid * r);
       frame.data[(row * width + col) * 4 + 3] =
-        land * 0.25 + selected * 0.62 + (line * 60 + outline * 0.66) * Math.min(1, z * 3);
+        land * 0.25 + selected * 79 + (line * 60 + outline * 0.66) * Math.min(1, z * 3);
     }
   }
 }
 
-export function CanvasMap({ view, room, onReady, onFailure }: MapProps) {
+export function CanvasMap({ view, room, available, onReady, onFailure }: MapProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [map, setMap] = useState<ImageData>();
   const { resolvedTheme } = useTheme();
@@ -77,13 +83,14 @@ export function CanvasMap({ view, room, onReady, onFailure }: MapProps) {
     if (!map || !element) return;
     const context = element.getContext("2d");
     if (!context) return onFailure();
+    const tints = countryTints(room, available);
 
     const paint = (height: number) => {
       if (!element.clientHeight || !element.clientWidth) return;
       element.height = height;
       element.width = Math.round(height * element.clientWidth / element.clientHeight);
       const frame = context.createImageData(element.width, height);
-      project(map, frame, view, room);
+      project(map, frame, view, tints);
       context.putImageData(frame, 0, 0);
       context.globalCompositeOperation = "source-in";
       context.fillStyle = getComputedStyle(element).getPropertyValue("--primary").trim();
@@ -103,7 +110,7 @@ export function CanvasMap({ view, room, onReady, onFailure }: MapProps) {
       observer.disconnect();
       clearTimeout(idle);
     };
-  }, [map, view, room, resolvedTheme, onReady, onFailure]);
+  }, [map, view, room, available, resolvedTheme, onReady, onFailure]);
 
   return <canvas aria-hidden ref={canvas} className="absolute inset-0 size-full" />;
 }

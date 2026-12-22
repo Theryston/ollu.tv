@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { chooseCountry, countrySelector, test } from "./country-selector";
 
 test("interrupted counts stay with their group and recover automatically in both languages", async ({
   page, context, browser, baseURL,
@@ -13,9 +14,9 @@ test("interrupted counts stay with their group and recover automatically in both
     await context.addCookies([{ name: "ollu.origin", value: "new-york", url: baseURL! }]);
     await peer.context().addCookies([{ name: "ollu.origin", value: "salvador", url: baseURL! }]);
     await Promise.all([page.goto("/en"), peer.goto("/pt-br")]);
-    await page.getByRole("radio", { name: "Brazil" }).click();
+    await chooseCountry(page, "Brazil");
     await page.getByRole("radio", { name: "Voice" }).click();
-    await peer.getByRole("radio", { name: "Estados Unidos" }).click();
+    await chooseCountry(peer, "Estados Unidos");
     await peer.getByRole("radio", { name: "Voz" }).click();
     await expect(status).toHaveText("2 online", { timeout: 10_000 });
     await expect(peerStatus).toHaveText("2 online");
@@ -59,7 +60,7 @@ test("interrupted counts stay with their group and recover automatically in both
     await expect(marker).toBeVisible();
     await context.setOffline(true);
     await expect(status).toHaveText("Last count: 2 online · Reconnecting…");
-    await page.getByRole("radio", { name: "United States" }).click();
+    await chooseCountry(page, "United States");
     await expect(status).toHaveText("Reconnecting…");
     await page.getByRole("button", { name: "Start chatting" }).click();
     await expect(page.getByRole("dialog")).toContainText("United States · Voice");
@@ -67,7 +68,7 @@ test("interrupted counts stay with their group and recover automatically in both
 
     await context.setOffline(false);
     await expect(status).toHaveText(/^[1-9]\d* online/, { timeout: 10_000 });
-    await expect(page.getByRole("radio", { name: "United States" })).toBeChecked();
+    await expect(countrySelector(page)).toContainText("United States");
     await expect(peerStatus).toHaveText("1 online · Só você");
     await expect(arc).toHaveCount(0);
     await expect(empty).toBeVisible();

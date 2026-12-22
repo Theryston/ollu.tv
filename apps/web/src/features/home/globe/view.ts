@@ -6,8 +6,10 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type MouseEvent,
   type PointerEvent,
 } from "react";
+import countries from "./country-points.json";
 
 export type View = { latitude: number; longitude: number; zoom: number };
 type Contact = { id: number; type: string; x: number; y: number };
@@ -19,43 +21,52 @@ export function radius(view: View, width: number, height: number) {
 const radians = Math.PI / 180;
 
 // Orthographic projection shared by both renderers. Don't paint through the Earth.
-export function projection(view: View, width: number, height: number, clip = true) {
+export function projection(view: View, width: number, height: number) {
   const tilt = view.latitude * radians;
   const r = radius(view, width, height);
-  return (latitude: number, longitude: number) => {
+  return (latitude: number, longitude: number, purpose: "marker" | "fit" | "route" = "marker") => {
     const lat = latitude * radians;
     const lon = (longitude - view.longitude) * radians;
     const depth = Math.cos(lat) * Math.cos(lon);
-    if (depth * Math.cos(tilt) + Math.sin(lat) * Math.sin(tilt) < 0) return;
-    const x = width / 2 + r * Math.cos(lat) * Math.sin(lon);
-    const y = height / 2 + r * (depth * Math.sin(tilt) - Math.sin(lat) * Math.cos(tilt));
-    if (!clip || (x >= 0 && x < width && y >= 0 && y < height)) return { x, y };
+    const behind = depth * Math.cos(tilt) + Math.sin(lat) * Math.sin(tilt) < 0;
+    if (behind && purpose !== "route") return;
+    const east = Math.cos(lat) * Math.sin(lon);
+    const south = depth * Math.sin(tilt) - Math.sin(lat) * Math.cos(tilt);
+    // A route from the far hemisphere enters at the horizon. Never move the
+    // visitor's own marker to that edge or paint it through the globe.
+    const distance = behind ? Math.hypot(east, south) : 1;
+    if (distance < 1e-8) return;
+    const x = width / 2 + r * east / distance;
+    const y = height / 2 + r * south / distance;
+    if (purpose !== "marker" || (x >= 0 && x < width && y >= 0 && y < height)) return { x, y };
   };
 }
 
-// Leave space for the other end of a Brazil–US arc on narrow screens.
-export const roomViews = {
-  BR: { latitude: -4, longitude: -53, zoom: 1.5 },
-  US: { latitude: 34, longitude: -84, zoom: 1.5 },
-} satisfies Record<CountryRoom, View>;
+function roomView(room: CountryRoom): View {
+  // Keep the original framing for Brazil and the US on narrow screens.
+  if (room === "BR") return { latitude: -4, longitude: -53, zoom: 1.5 };
+  if (room === "US") return { latitude: 34, longitude: -84, zoom: 1.5 };
+  const [longitude, latitude] = countries[room];
+  return { latitude: latitude!, longitude: longitude!, zoom: 1.5 };
+}
 
 const wrap = (angle: number) => ((angle % 360 + 540) % 360) - 180;
 const minZoom = 0.75;
 const maxZoom = 3;
 
-function roomZoom(room: CountryRoom, origin?: VisitorOrigin) {
-  const focus = roomViews[room];
+function roomZoom(focus: View, room: CountryRoom, origin?: VisitorOrigin) {
   if (origin?.precision !== "city" || origin.country === room) return focus.zoom;
   // Fit both ends in the shortest dimension without moving either marker.
-  const point = projection(focus, 1, 1, false)(origin.latitude, origin.longitude);
+  const point = projection(focus, 1, 1)(origin.latitude, origin.longitude, "fit");
   if (!point) return focus.zoom;
   const distance = Math.max(Math.abs(point.x - 0.5), Math.abs(point.y - 0.5));
   return distance > 0.46 ? focus.zoom * 0.46 / distance : focus.zoom;
 }
 
 export function useGlobeView(room: CountryRoom, origin?: VisitorOrigin) {
-  const initialZoom = roomZoom(room, origin);
-  const [view, setView] = useState<View>({ ...roomViews[room], zoom: initialZoom });
+  const focus = roomView(room);
+  const initialZoom = roomZoom(focus, room, origin);
+  const [view, setView] = useState<View>({ ...focus, zoom: initialZoom });
   const exploring = useRef<CountryRoom | null>(null);
   const frame = useRef(0);
   const [visible, setVisible] = useState(false);
@@ -84,7 +95,7 @@ export function useGlobeView(room: CountryRoom, origin?: VisitorOrigin) {
 
   function reset() {
     exploring.current = null;
-    const target = { ...roomViews[room], zoom: initialZoom };
+    const target = { ...focus, zoom: initialZoom };
     cancelAnimationFrame(frame.current);
     frame.current = 0;
     if (view.latitude === target.latitude && view.longitude === target.longitude && view.zoom === target.zoom) return;
@@ -163,11 +174,13 @@ export function useGlobeView(room: CountryRoom, origin?: VisitorOrigin) {
   }
 
   const contacts = useRef<Contact[]>([]);
+  const moved = useRef(false);
 
   function onPointerDown(event: PointerEvent<HTMLElement>) {
     const active = contacts.current;
     if (event.button !== 0 || active.length >= 2) return;
     if (active[0] && (active[0].type !== "touch" || event.pointerType !== "touch")) return;
+    moved.current = active.length > 0;
     active.push({ id: event.pointerId, type: event.pointerType, x: event.clientX, y: event.clientY });
   }
 
@@ -178,11 +191,9 @@ export function useGlobeView(room: CountryRoom, origin?: VisitorOrigin) {
     const dx = event.clientX - point.x;
     const dy = event.clientY - point.y;
     const surface = event.currentTarget;
-    if (!surface.hasPointerCapture(event.pointerId)) {
-      // Leave taps on city markers alone until the gesture becomes a drag.
-      if (!other && Math.hypot(dx, dy) < 4) return;
-      surface.setPointerCapture(event.pointerId);
-    }
+    if (!moved.current && Math.hypot(dx, dy) < 4) return;
+    moved.current = true;
+    if (!surface.hasPointerCapture(event.pointerId)) surface.setPointerCapture(event.pointerId);
     const previous = other && Math.hypot(point.x - other.x, point.y - other.y);
     point.x = event.clientX;
     point.y = event.clientY;
@@ -226,6 +237,9 @@ export function useGlobeView(room: CountryRoom, origin?: VisitorOrigin) {
       onPointerCancel: release,
       onPointerUp: release,
       onPointerLeave: release,
+      onClickCapture(event: MouseEvent<HTMLElement>) {
+        if (moved.current) event.stopPropagation();
+      },
     },
     canZoomIn: view.zoom < maxZoom,
     canZoomOut: view.zoom > minZoom,

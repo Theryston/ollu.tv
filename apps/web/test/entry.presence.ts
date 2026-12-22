@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { chooseCountry, countrySelector, test } from "./country-selector";
 
 function status(page: Page) {
   return page.getByRole("figure").getByRole("status", { name: /Online now|Online agora/ });
@@ -35,7 +36,7 @@ test("browsing counts people once across tabs, reloads and languages without joi
       if (socket.url().includes("/socket.io/")) sockets.push(socket.url());
     });
     for (const country of ["Brasil", "Estados Unidos"]) {
-      await visitor.getByRole("radio", { name: country }).click();
+      await chooseCountry(visitor, country);
       for (const mode of ["Texto", "Voz", "Vídeo"]) {
         await visitor.getByRole("radio", { name: mode }).click();
         const together = country === "Brasil" && mode === "Texto";
@@ -46,7 +47,7 @@ test("browsing counts people once across tabs, reloads and languages without joi
     expect(sockets).toHaveLength(0);
     await visitor.getByRole("combobox", { name: "Idioma da interface" }).click();
     await visitor.getByRole("option", { name: "English" }).click();
-    await expect(visitor.getByRole("radio", { name: "United States" })).toBeChecked();
+    await expect(countrySelector(visitor)).toContainText("United States");
     await expect(visitor.getByRole("radio", { name: "Video" })).toBeChecked();
     await expect(status(visitor)).toHaveText("1 online · Only you");
     await visitor.getByRole("button", { name: "Start chatting" }).click();
@@ -55,7 +56,7 @@ test("browsing counts people once across tabs, reloads and languages without joi
     await dialog.getByRole("button", { name: "Continue" }).click();
     await expect(dialog).toContainText("You haven’t joined a queue.");
     await visitor.keyboard.press("Escape");
-    await visitor.getByRole("radio", { name: "Brazil" }).click();
+    await chooseCountry(visitor, "Brazil");
     await visitor.getByRole("radio", { name: "Text" }).click();
     await expect(status(visitor)).toHaveText("2 online");
   } finally {
@@ -107,7 +108,7 @@ test("city markers and totals follow reciprocal targets and the selected mode", 
   try {
     const first = await visit("salvador");
     await expect(status(first)).toHaveText("1 online · Only you");
-    await expect(first.getByRole("radio", { name: "United States" })).toBeChecked();
+    await expect(countrySelector(first)).toContainText("United States");
     await expect(first.getByRole("radio", { name: "Video" })).toBeChecked();
     const globe = first.getByRole("application");
     const origin = globe.getByRole("img", { name: "You · Salvador, Brazil" });
@@ -166,7 +167,7 @@ test("city markers and totals follow reciprocal targets and the selected mode", 
     await expect(arc).toHaveCount(0);
     await unknown.getByRole("img", { name: "Portugal · 1 online" }).hover();
     await expect(unknown.getByRole("tooltip")).toHaveText("Portugal · 1 online");
-    await expect(first.getByRole("radio", { name: "United States" })).toBeChecked();
+    await expect(countrySelector(first)).toContainText("United States");
     await expect(first.getByRole("radio", { name: "Video" })).toBeChecked();
 
     await first.getByRole("radio", { name: "Voice" }).click();
@@ -209,7 +210,7 @@ test("city markers and totals follow reciprocal targets and the selected mode", 
     await expect(status(first)).toHaveText("2 online");
     await expect(arc).toHaveAccessibleName("Illustrative arc · United States");
 
-    await voice.getByRole("radio", { name: "United States" }).click();
+    await chooseCountry(voice, "United States");
     await expect(status(voice)).toHaveText("1 online · Only you");
     await expect(arc).toHaveCount(0);
     await expect(mobileArc).toHaveCount(0);
@@ -243,7 +244,7 @@ test("tabs follow explicit choices despite a late suggestion and a stale reload"
   const request = page.waitForRequest(suggestion);
   await page.goto("/en");
   await request;
-  await page.getByRole("radio", { name: "Brazil" }).click();
+  await chooseCountry(page, "Brazil");
   release.resolve();
   await expect(status(page)).toHaveText("1 online · Only you");
   const tab = await context.newPage();
@@ -262,13 +263,13 @@ test("tabs follow explicit choices despite a late suggestion and a stale reload"
     await Promise.all([from.goto("/en"), to.goto("/en")]);
     for (const visitor of [page, tab, from]) await expect(status(visitor)).toHaveText("2 online");
     await expect(status(to)).toHaveText("1 online · Only you");
-    for (const name of ["Video", "Text", "United States"]) {
-      await page.getByRole("radio", { name }).click();
-    }
+    await page.getByRole("radio", { name: "Video" }).click();
+    await page.getByRole("radio", { name: "Text" }).click();
+    await chooseCountry(page, "United States");
 
     async function expectUnitedStatesText() {
       for (const visitor of [page, tab, to]) {
-        await expect(visitor.getByRole("radio", { name: "United States" })).toBeChecked();
+        await expect(countrySelector(visitor)).toContainText("United States");
         await expect(visitor.getByRole("radio", { name: "Text" })).toBeChecked();
         await expect(status(visitor)).toHaveText("2 online");
       }
@@ -284,7 +285,7 @@ test("tabs follow explicit choices despite a late suggestion and a stale reload"
 
     await context.setOffline(true);
     await expect(status(page)).toContainText("Reconnecting");
-    await page.getByRole("radio", { name: "Brazil" }).click();
+    await chooseCountry(page, "Brazil");
     await page.getByRole("radio", { name: "Voice" }).click();
     await tab.evaluate(() => {
       localStorage.setItem("ollu.country-room", "US");
@@ -295,7 +296,7 @@ test("tabs follow explicit choices despite a late suggestion and a stale reload"
     await page.keyboard.press("Escape");
     await context.setOffline(false);
     for (const visitor of [page, tab, from]) {
-      await expect(visitor.getByRole("radio", { name: "Brazil" })).toBeChecked();
+      await expect(countrySelector(visitor)).toContainText("Brazil");
       await expect(visitor.getByRole("radio", { name: "Voice" })).toBeChecked();
       await expect(status(visitor)).toHaveText("2 online", { timeout: 10_000 });
     }

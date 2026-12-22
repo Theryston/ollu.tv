@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { activity, connect, guest, nextActivity, nextEvent, startApi } from "./presence-client.js";
+import { activity, connect, guest, nextActivity, nextEvent, startApi, startApiWithTargets } from "./presence-client.js";
 
 const brazil = { countryRoom: "BR", mode: "text" };
 const localOrigin = { countries: {}, origin: { precision: "unknown" } };
@@ -15,7 +15,7 @@ test("a Guest sees themselves online in the selected Country Room and Mode", asy
 });
 
 test("two tabs count once and both see a second Guest arrive and change groups", async (context) => {
-  const url = await startApi(context);
+  const url = await startApiWithTargets(context);
   const cookie = await guest(url);
   const first = await connect(context, url, cookie);
   const tab = await connect(context, url, cookie);

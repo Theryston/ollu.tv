@@ -1,4 +1,5 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, type Locator } from "@playwright/test";
+import { chooseCountry, countrySelector, test } from "./country-selector";
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
@@ -47,18 +48,18 @@ test("slow movement lowers globe detail before switching to a live 2D map", asyn
   const map = page.getByRole("application", { name: "Explore the 2D map" });
   await expect(map).toHaveAttribute("aria-busy", "false");
   await expect(map.getByRole("img", { name: "You · Salvador, Brazil" })).toBeVisible();
-  await expect(page.getByRole("radio", { name: "Brazil" })).toBeChecked();
+  await expect(countrySelector(page)).toContainText("Brazil");
   await expect(page.getByRole("radio", { name: "Text" })).toBeChecked();
 
   const peer = await browser.newPage();
   try {
     await peer.context().addCookies([{ name: "ollu.origin", value: "rio-branco", url: baseURL! }]);
     await peer.goto("/pt-br");
-    await peer.getByRole("radio", { name: "Brasil" }).click();
+    await chooseCountry(peer, "Brasil");
     const marker = map.getByRole("img", { name: "Rio Branco, Brazil · 1 online" });
     await marker.tap();
     await expect(map.getByRole("tooltip")).toHaveText("Rio Branco, Brazil · 1 online");
-    await peer.getByRole("radio", { name: "Estados Unidos" }).click();
+    await chooseCountry(peer, "Estados Unidos");
     await expect(marker).toHaveCount(0);
     await expect(map.getByRole("tooltip")).toHaveCount(0);
     expect(connections).toEqual([]);

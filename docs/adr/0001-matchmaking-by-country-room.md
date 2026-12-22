@@ -9,6 +9,12 @@ The Country Room specifies where the other person should be. Two people are comp
 | Brazil → Brazil | United States → Brazil | No |
 | Brazil → United States | Brazil → United States | No |
 
-The server estimates each person's Origin independently of their selection and Interface Language. Changing the target leaves the Origin unchanged. A country estimate is sufficient for compatibility. An unknown Origin or a country unavailable in the selector prevents a reciprocal choice.
+The server estimates each person's Origin from their IP address, independently of their selection and Interface Language. Changing the target leaves the Origin unchanged. A country estimate is sufficient for compatibility. An unknown Origin cannot support a reciprocal choice.
 
-The globe previews this rule before entry. Its arcs illustrate compatible activity. Browsing leaves the visitor outside the queue.
+## Country availability
+
+Each of the [249 ISO 3166-1 countries and territories](../../packages/contracts/src/country-room.ts) becomes selectable when at least one online Guest has a known Origin there. The viewer counts, and all Modes and targets contribute. For example, a Guest in Japan who selects Brazil and Voice makes Japan available to everyone. A visitor in Brazil who selects Japan and Text still has zero compatible Guests there until someone in Japan chooses Brazil and Text.
+
+When the last Guest in a country leaves, the country stays available through the 30-second reconnect grace period. After expiry, remove it from new choices. Keep an existing selection visible with zero visitors there. The server checks availability again when changing targets.
+
+The globe highlights available countries. Arcs illustrate reciprocal choices between compatible Guests in different cities. Browsing leaves the visitor outside the queue.

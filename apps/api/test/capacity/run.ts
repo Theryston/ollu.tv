@@ -5,7 +5,9 @@ import { readFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
-import { presenceRevisionSchema, presenceViewSchema, type PresenceGroup, type PresenceView } from "@ollu/contracts";
+import {
+  availableCountriesSchema, presenceRevisionSchema, presenceViewSchema, type PresenceGroup, type PresenceView,
+} from "@ollu/contracts";
 import { io, type Socket } from "socket.io-client";
 import { guest, nextEvent } from "../presence-client.js";
 import { startLab } from "./fixture.js";
@@ -25,7 +27,7 @@ const origins = [
   ["salvador", "BR"], ["new-york", "US"], ["PT", "PT"], ["JP", "JP"], ["unknown", undefined],
 ] as const;
 
-type Tab = { socket: Socket; node: number; received: number; view?: PresenceView };
+type Tab = { socket: Socket; node: number; received: number; view?: PresenceView; countries?: string[] };
 type Guest = {
   index: number; cookie: string; country?: string; group: number; revision?: number; tabs: Tab[];
 };
@@ -47,7 +49,12 @@ async function subscribe(person: Guest, node: number, saved = person.group) {
   });
   const tab: Tab = { socket, node, received: 0 };
   person.tabs.push(tab);
-  socket.onAny((name) => assert.equal(name, "presence:view"));
+  socket.onAny((name) => assert.ok(name === "presence:view" || name === "presence:countries"));
+  socket.on("presence:countries", (data: unknown) => {
+    const countries = availableCountriesSchema.parse(data);
+    assert.notDeepEqual(countries, tab.countries, "Unchanged countries were sent twice");
+    tab.countries = countries;
+  });
   socket.on("connect_error", () => assert.fail("Failed to connect"));
   socket.on("presence:view", (data: unknown) => {
     tab.received = performance.now();
@@ -121,7 +128,7 @@ function expectedView({ group, country }: Guest, totals: ReturnType<typeof expec
     countries = { [country]: 1 };
     if (count) countries[countryRoom] = count;
   }
-  // Each supported country has one fixture city. A foreign viewer sees their own city only in origin.
+  // Only the BR and US fixtures have city estimates.
   const cities = (["BR", "US"] as const)
     .filter((code) => countries[code] && (!country || code === countryRoom))
     .map((code) => ({ country: code, city: code === "BR" ? "Salvador" : "New York", count: countries[code] }));
@@ -130,12 +137,13 @@ function expectedView({ group, country }: Guest, totals: ReturnType<typeof expec
 
 async function settle(people = observers, timeout = 10_000) {
   const totals = expected();
+  const countries = Array.from(new Set(totals.flatMap((group) => Object.keys(group.countries)))).sort();
   const checks = people.map((person) => ({ person, total: expectedView(person, totals) }));
   const deadline = performance.now() + timeout;
   for (;;) {
-    const pending = checks.find(({ person, total }) => person.tabs.some(({ socket, view }) => {
+    const pending = checks.find(({ person, total }) => person.tabs.some(({ socket, view, countries: available }) => {
       assert.ok(socket.connected, "Unexpected disconnection");
-      return !view || view.revision !== person.revision || view.online !== total.online ||
+      return !isDeepStrictEqual(countries, available) || !view || view.revision !== person.revision || view.online !== total.online ||
         view.cities.length !== total.cities.length || total.cities.some(({ country, city, count }) =>
           !view.cities.some((point) => point.country === country && point.city === city && point.count === count)) ||
         !isDeepStrictEqual(view.group, groups[person.group]) || !isDeepStrictEqual(view.countries, total.countries);

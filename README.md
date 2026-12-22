@@ -42,6 +42,8 @@ The [API configuration](apps/api/src/config/config.module.ts) validates the data
 
 Open [the English homepage](http://127.0.0.1:3000/en) twice in one browser profile. On an otherwise empty instance, both tabs show **1 online · Only you**. Use a private window for a second Guest. The globe previews [reciprocal country choices](docs/adr/0001-matchmaking-by-country-room.md) without joining a queue or requesting media access.
 
+Use the **Other person’s country** menu or select a highlighted country on the globe. All [249 ISO 3166-1 countries and territories](packages/contracts/src/country-room.ts) are supported. One Guest with a known Origin there makes a country available to everyone, regardless of Mode or target. Your own Origin counts. On a fresh local instance without an IP estimate, the menu stays disabled until a known Origin appears.
+
 To test with [local simulation](#simulate-presence-locally), choose Video in both windows. Set **My location** to Salvador in one window and New York in the other. Select the United States in Salvador and Brazil in New York. Both windows should show **2 online** and an arc to the other city. Switch Salvador's target to Brazil. Both arcs disappear and each window counts only its own Guest.
 
 The browser calls `POST /guest/session` with credentials and connects to Socket.IO over WebSocket. Use same-site web and API hosts. The API sets a host-only, HttpOnly, SameSite=Strict cookie for one year, with Secure enabled for HTTPS web origins. PostgreSQL stores a unique digest on the User.
@@ -49,6 +51,8 @@ The browser calls `POST /guest/session` with credentials and connects to Socket.
 The API checks access when opening a session, connecting, selecting a group and renewing a lease every five seconds. Concurrent checks share batches of up to 1,000 Guests. An archived User or a Guest with an active Ban loses access and leaves the totals as soon as the restriction is detected. The `banned_until` column accepts a future timestamp for a temporary Ban or PostgreSQL `infinity` for an indefinite Ban.
 
 On connection or reconnection, send `presence:resume` with the saved or suggested [Country Room and Mode](packages/contracts/src/presence.ts). An existing membership takes precedence. For an explicit choice, send `presence:select` with both fields on the same connection. The server acknowledges each valid request with the current selection revision. All tabs for the Guest receive the accepted group and revision in complete `presence:view` snapshots. The `group.countryRoom` field holds the target. The server supplies the viewer's location in `origin`.
+
+The API sends `presence:countries` on connection and whenever the available set changes. This sorted list of alpha-2 codes drives the menu and globe highlights. The `countries` field in `presence:view` describes the viewer's preview separately. When the last Guest in a country leaves and their reconnect grace period expires, the country drops out of the choices. Existing selections remain visible with **0 online** in that country. If a switch races the last departure, the API keeps the current target or uses the initial suggestion for a new Guest.
 
 Treat the revision as a positive integer supplied by the server. Each new membership starts with a fresh revision. An offline edit can include the last known `ifRevision` on resume so it applies to an existing membership only if the selection is still current. Invalid choices produce `presence:error` and leave the prior membership intact.
 
@@ -60,7 +64,7 @@ The globe header counts the viewer once plus everyone in the selected country wh
 
 For a known origin, `countries` includes the viewer and `cities` contains the compatible activity in the target country. When the target is the viewer's own country, that activity already includes the viewer. When the target is abroad, the viewer's city appears only in `origin`.
 
-When the viewer's origin is unknown, the globe shows aggregate activity for everyone who chose the same Country Room and Mode. It draws no arc. A Guest with an unknown origin cannot appear as a candidate. A Guest from a country outside the selector sees only themselves because nobody can select their country.
+When the viewer's origin is unknown, the globe shows aggregate activity for everyone who chose the same Country Room and Mode. It draws no arc. A Guest with an unknown origin cannot appear as a candidate or make a country available.
 
 The API estimates origin on each connection without asking the browser for location access. The server groups Guests by country, normalized city name and region code when available. Cities with the same name in the same country can be grouped together when the provider omits the region. The public marker uses coordinates rounded to one decimal place and stays fixed while the city has active members. Each snapshot includes up to 192 cities, prioritizing those with more Guests and keeping a destination in the selected country when possible. The city limit leaves country and online totals unchanged. Redis holds current membership and coarse markers temporarily. The service stores no location history.
 
@@ -69,7 +73,7 @@ The API estimates origin on each connection without asking the browser for locat
 Run `nub run dev` and choose **Simulate presence** below the globe on [localhost](http://localhost:3000/en). With the default local setup, the simulator works without an external location provider.
 
 - **My location** changes your marker to a sample city, a country, or an unknown origin. **Automatic by IP** restores the estimate from the current connection. Your room, mode and identity stay the same.
-- Select a visitor city, quantity and target country, then choose **Add**. The target defaults to your estimated country when available in the selector, otherwise to your selected Country Room. **Spread across cities** adds one person per sample city in your selected country. Each simulated visitor keeps their target and the Mode in use when you added them.
+- Choose a sample city or **Country only** for visitors, set the quantity and target country, then choose **Add**. Both your location and visitor locations support all 249 countries and territories with **Country only**. The target defaults to your estimated country when known, otherwise to your selected Country Room. **Spread across cities** adds one person per sample city where several are available. Each simulated visitor keeps their target and the Mode in use when you added them.
 - **Remove all** clears every simulated visitor created by this tab across groups. Each tab can create up to 50 temporary visitors. They use the same Redis presence counters as regular visitors and disappear on disconnection. No account or Guest session is created for them.
 
 The web simulator requires a development build and direct loopback access to both applications. The API requires a local allowed Origin, a Guest connection, and development mode with no trusted proxies. Isolated integration tests can enable the same controls with `NODE_ENV=test` and `LOCAL_TEST_ORIGINS=true`. Production ignores simulation commands.
@@ -144,7 +148,7 @@ Direct Drizzle queries see all rows and `db.delete()` performs a physical delete
 
 ## Country Room suggestions
 
-Leave geolocation settings empty to use the default Brazil suggestion. The browser requests a suggestion when the visitor has no saved Country Room. A manual selection takes precedence over a late response.
+The browser requests a suggestion when the visitor has no saved Country Room. The API suggests the estimated country, falling back to Brazil when the Origin is unknown. A manual selection takes precedence over a late response. The fallback alone never adds Brazil to the available countries.
 
 The API resolves the visitor from the connection address by default. Behind reverse proxies, set `TRUSTED_PROXIES` in `apps/api/.env` to the comma-separated IP addresses or CIDRs of the forwarding hops you operate. The public ingress must replace client-supplied forwarding headers and each subsequent trusted hop must preserve the chain. Express walks back from the socket to the first untrusted address in `X-Forwarded-For`. See the [Express proxy setup guide](https://expressjs.com/en/guide/behind-proxies/).
 
@@ -167,7 +171,7 @@ nub run --filter @ollu/web install:browser
 nub run test:browser
 ```
 
-Playwright starts the API and web app on loopback ports 3411 and 3410. It verifies exact counts before other browsers join, then checks both locales, theme preferences, desktop and mobile layouts, and cross-origin Country Room suggestions using synthetic headers. Use `PLAYWRIGHT_DATABASE_URL` and `PLAYWRIGHT_REDIS_URL` to override the local Compose services for a test run. Set `PLAYWRIGHT_BASE_URL` to check the UI on an already running instance. That mode skips the local cross-origin and exact-count fixtures.
+Playwright starts the API and web app on loopback ports 3411 and 3410. It verifies exact counts before other browsers join, then checks both locales, theme preferences, desktop and mobile layouts, and cross-origin Country Room suggestions using synthetic headers. Use `PLAYWRIGHT_DATABASE_URL` and `PLAYWRIGHT_REDIS_URL` to override the local Compose services for a test run. Set `PLAYWRIGHT_BASE_URL` to check the UI on an already running instance. That mode skips local fixtures, so tests that switch between Brazil and the United States require online Guests in both countries.
 
 With `nub run dev` running, check the two HTTP endpoints directly.
 

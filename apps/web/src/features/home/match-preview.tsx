@@ -3,9 +3,10 @@
 import type { CountryRoom } from "@ollu/contracts";
 import { LocateFixed, Minus, Plus } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Component, type CSSProperties, type ReactNode, Suspense, useCallback, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { countryName } from "@/features/presence/location-name";
 import { ActivityOverlay } from "./globe/activity-overlay";
 import { CanvasMap } from "./globe/canvas-map";
 import { useGlobeView } from "./globe/view";
@@ -31,10 +32,17 @@ class RendererBoundary extends Component<{ children: ReactNode; onFailure: () =>
   }
 }
 
-type PreviewProps = { room: CountryRoom; mode: string; presence: Presence };
+type PreviewProps = {
+  room: CountryRoom;
+  mode: string;
+  presence: Presence;
+  available: readonly CountryRoom[];
+  onSelect: (country: CountryRoom) => void;
+};
 
-export function MatchPreview({ room, mode, presence }: PreviewProps) {
+export function MatchPreview({ room, mode, presence, available, onSelect }: PreviewProps) {
   const t = useTranslations("home.globe");
+  const locale = useLocale();
   const [renderer, setRenderer] = useState<"globe" | "map" | "unavailable">("globe");
   const [simplified, setSimplified] = useState(false);
   const simplify = useCallback(() => setSimplified(true), []);
@@ -80,13 +88,14 @@ export function MatchPreview({ room, mode, presence }: PreviewProps) {
           >
             {!ready && <p className={styles.notice}>{t("loading")}</p>}
             {renderer === "map" ? (
-              <CanvasMap view={view} room={room} onReady={onReady} onFailure={unavailable} />
+              <CanvasMap view={view} room={room} available={available} onReady={onReady} onFailure={unavailable} />
             ) : (
               <RendererBoundary onFailure={showMap}>
                 <Suspense fallback={null}>
                   <Earth
                     view={view}
                     room={room}
+                    available={available}
                     visible={visible}
                     simplified={simplified}
                     onSlow={simplified ? showMap : simplify}
@@ -100,6 +109,8 @@ export function MatchPreview({ room, mode, presence }: PreviewProps) {
               <ActivityOverlay
                 view={view}
                 presence={presence.view}
+                available={available}
+                onSelect={onSelect}
                 simplified={simplified}
                 animated={animated && presence.status === "live"}
               />
@@ -114,7 +125,12 @@ export function MatchPreview({ room, mode, presence }: PreviewProps) {
             {[
               { Icon: Plus, label: t("zoomIn"), action: () => zoom(0.25), disabled: !canZoomIn },
               { Icon: Minus, label: t("zoomOut"), action: () => zoom(-0.25), disabled: !canZoomOut },
-              { Icon: LocateFixed, label: t(`reset.${room}`), action: reset, disabled: false },
+              {
+                Icon: LocateFixed,
+                label: room === "BR" || room === "US" ? t(`reset.${room}`) :
+                  t("reset.country", { country: countryName(room, locale) }),
+                action: reset, disabled: false,
+              },
             ].map(({ Icon, label, action, disabled }) => (
               <Button
                 key={label}

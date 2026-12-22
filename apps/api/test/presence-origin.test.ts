@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
+import { availableCountriesSchema } from "@ollu/contracts";
 import { activity, connect, guest, nextActivity, startApi } from "./presence-client.js";
 
 const video = { countryRoom: "US", mode: "video" };
@@ -25,6 +26,9 @@ function configure(context: TestContext, settings: Record<string, string>) {
 test("a trusted city estimate follows its Guest into a different Country Room", async (context) => {
   configure(context, { CLOUDFLARE_TRUSTED_PROXIES: "127.0.0.1" });
   const url = await startApi(context);
+  const peer = await connect(context, url, await guest(url), { "CF-IPCountry": "US" });
+  peer.emit("presence:resume", video);
+  await nextActivity(peer);
   const visitor = await connect(context, url, await guest(url), locationHeaders);
   visitor.emit("presence:select", video);
   assert.deepEqual(await nextActivity(visitor), {
@@ -38,12 +42,12 @@ test("test cities require an explicit fixture and never become the development d
   });
   const url = await startApi(context);
   const visitor = await connect(context, url, await guest(url));
-  visitor.emit("presence:select", video);
+  visitor.emit("presence:resume", video);
   assert.deepEqual(await nextActivity(visitor), {
     group: video, online: 1, countries: {}, origin: { precision: "unknown" },
   });
   const peer = await connect(context, url, `${await guest(url)}; ollu.origin=salvador`);
-  peer.emit("presence:select", video);
+  peer.emit("presence:resume", video);
   assert.deepEqual(await nextActivity(peer), {
     group: video, online: 1, countries: { BR: 1 }, origin: { ...salvador, simulated: true },
   });
@@ -57,7 +61,7 @@ test("production ignores the test city, cookie and untrusted location headers on
   const url = await startApi(context);
   const cookie = `${await guest(url)}; ollu.origin=new-york`;
   const visitor = await connect(context, url, cookie, locationHeaders);
-  visitor.emit("presence:select", video);
+  visitor.emit("presence:resume", video);
   assert.deepEqual(await nextActivity(visitor), {
     group: video, online: 1, countries: {}, origin: { precision: "unknown" },
   });
@@ -69,7 +73,7 @@ test("invalid city coordinates leave only a trusted country", async (context) =>
   const visitor = await connect(context, url, await guest(url), {
     ...locationHeaders, "CF-IPLatitude": "90.002",
   });
-  visitor.emit("presence:select", video);
+  visitor.emit("presence:resume", video);
   assert.deepEqual(await nextActivity(visitor), {
     group: video, online: 1, countries: { BR: 1 }, origin: { precision: "country", country: "BR" },
   });
@@ -91,7 +95,7 @@ test("the trusted proxy chain can supply an IPinfo country without attaching a c
     "CF-IPCountry": "XX",
     "X-Forwarded-For": "8.8.4.4, 9.9.9.9, 10.0.0.2",
   });
-  visitor.emit("presence:select", video);
+  visitor.emit("presence:resume", video);
   assert.deepEqual(await nextActivity(visitor), {
     group: video, online: 1, countries: { PT: 1 }, origin: { precision: "country", country: "PT" },
   });
@@ -102,10 +106,10 @@ test("a second network replaces the Guest's country once, including in the origi
   const url = await startApi(context);
   const cookie = await guest(url);
   const first = await connect(context, url, `${cookie}; ollu.origin=salvador`);
-  first.emit("presence:select", video);
+  first.emit("presence:resume", video);
   await nextActivity(first);
   const other = await connect(context, url, `${cookie}; ollu.origin=PT`);
-  other.emit("presence:select", video);
+  other.emit("presence:resume", video);
   const current = { online: 1, countries: { PT: 1 }, origin: { precision: "country", country: "PT" } };
   const views = () => Promise.all([nextActivity(first), nextActivity(other)]);
   for (const view of await views()) assert.deepEqual(view, { group: video, ...current });
@@ -128,25 +132,28 @@ test("unlocated observers can browse totals but never become a reciprocal destin
   const elsewhere = await join("new-york");
   const voice = { countryRoom: "US", mode: "voice" };
   const received: unknown[] = [];
-  second.onAny((event: string, view: unknown) => received.push([event, activity(view)]));
+  second.onAny((event: string, message: unknown) => {
+    if (event === "presence:countries") availableCountriesSchema.parse(message);
+    else received.push([event, activity(message)]);
+  });
 
-  unknown.emit("presence:select", video);
+  unknown.emit("presence:resume", video);
   const observer = { group: video, origin: { precision: "unknown" } };
   assert.deepEqual(await nextActivity(unknown), { ...observer, online: 1, countries: {} });
 
-  first.emit("presence:select", video);
+  first.emit("presence:resume", video);
   const alone = { group: video, online: 1, countries: { BR: 1 } };
   assert.deepEqual(await Promise.all([nextActivity(first), nextActivity(unknown)]), [
     { ...alone, origin: { ...salvador, simulated: true } },
     { ...observer, online: 2, countries: { BR: 1 } },
   ]);
 
-  second.emit("presence:select", video);
+  second.emit("presence:resume", video);
   const countryOnly = { ...alone, origin: { precision: "country", country: "BR" } };
   const three = { ...observer, online: 3, countries: { BR: 2 } };
   assert.deepEqual(await Promise.all([nextActivity(second), nextActivity(unknown)]), [countryOnly, three]);
 
-  abroad.emit("presence:select", video);
+  abroad.emit("presence:resume", video);
   const portugal = { online: 1, countries: { PT: 1 }, origin: { precision: "country", country: "PT" } };
   assert.deepEqual(await Promise.all([nextActivity(abroad), nextActivity(unknown)]), [
     { ...portugal, group: video }, { ...observer, online: 4, countries: { BR: 2, PT: 1 } },

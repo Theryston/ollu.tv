@@ -1,5 +1,6 @@
 import { Injectable, type OnModuleDestroy } from "@nestjs/common";
 import {
+  availableCountriesSchema,
   originCountrySchema,
   presenceCityKey,
   presenceCityLimit,
@@ -84,11 +85,28 @@ local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
 // Origins are empty, a country, or a normalized country:city:region key. One Guest
 // contributes to each applicable total once, regardless of their open tabs.
 const counts = `
-local groups, totals, departures, origins, revisions, markers = unpack(KEYS)
+local groups, totals, departures, origins, revisions, markers, countries = unpack(KEYS)
+-- A target change can check country availability in the same atomic operation.
+local function countCountry(code, delta)
+  if redis.call("HINCRBY", countries, code, delta) == 0 then redis.call("HDEL", countries, code) end
+end
+-- Upgrade a live namespace from its existing group totals. The empty field
+-- keeps the index initialized even when there are no located Guests.
+if redis.call("EXISTS", countries) == 0 then
+  redis.call("HSET", countries, "", 0)
+  local fields = redis.call("HGETALL", totals)
+  for i = 1, #fields, 2 do
+    local code = string.match(fields[i], "^%u%u:%l+:(%u%u)$")
+    if code then countCountry(code, fields[i + 1]) end
+  end
+  redis.call("EXPIRE", countries, 90)
+end
 local function count(group, origin, delta, marker)
   redis.call("HINCRBY", totals, group, delta)
   if not origin or origin == "" then return end
-  local country = group .. ":" .. string.sub(origin, 1, 2)
+  local code = string.sub(origin, 1, 2)
+  countCountry(code, delta)
+  local country = group .. ":" .. code
   if redis.call("HINCRBY", totals, country, delta) == 0 then
     redis.call("HDEL", totals, country)
   end
@@ -112,12 +130,17 @@ local function remove(id)
   redis.call("HDEL", revisions, id)
   redis.call("ZREM", departures, id)
 end
+
+local function expireDepartures()
+  local expired = redis.call("ZRANGEBYSCORE", departures, "-inf", now, "LIMIT", 0, 1024)
+  for _, id in ipairs(expired) do remove(id) end
+end
 `;
 
 // Only an accepted selection may move an identity. Heartbeats extend the
 // connection's lease without re-applying a tab's earlier selection.
 const updateMembership = clock + counts + `
-local tabs = KEYS[7]
+local tabs = KEYS[8]
 local id, tab, operation, group, origin, marker, expected, override = unpack(ARGV)
 local previous = redis.call("HGET", groups, id)
 local revision = 1
@@ -154,8 +177,28 @@ if operation == "select" or operation == "resume" or operation == "origin" then
   -- apply only while no other tab has made a more recent explicit choice.
   local subscribed = previous and redis.call("ZSCORE", tabs, tab)
   if operation == "origin" and not subscribed then return 0 end
+  local previousOrigin = redis.call("HGET", origins, id) or ""
+  -- A room change on an existing tab preserves the most recent origin.
+  if subscribed and operation ~= "origin" then
+    origin = previousOrigin
+    if #origin > 2 then marker = redis.call("HGET", markers, previous .. ":" .. origin) end
+  end
   local current = redis.call("HGET", revisions, id)
-  if operation == "origin" or (operation == "resume" and previous and current ~= expected) then
+  local preserve = operation == "origin" or (operation == "resume" and previous and current ~= expected)
+  local target, source = string.sub(group, 1, 2), string.sub(origin, 1, 2)
+  local explicit = operation == "select" or expected ~= ""
+  if explicit and not preserve and target ~= string.sub(previous or "", 1, 2) and target ~= source then
+    -- The site may have been idle. Check after expiry and exclude a returning
+    -- Guest's old location if this tab is on a different network.
+    expireDepartures()
+    local leaving = target == string.sub(previousOrigin, 1, 2) and 1 or 0
+    if tonumber(redis.call("HGET", countries, target) or 0) <= leaving then
+      preserve = previous
+      -- Fall back to the suggestion on a first choice that raced a departure.
+      if not previous then group = (source ~= "" and source or "BR") .. string.sub(group, 3) end
+    end
+  end
+  if preserve then
     group = previous
     revision = tonumber(current)
   elseif not current then
@@ -166,12 +209,6 @@ if operation == "select" or operation == "resume" or operation == "origin" then
     revision = tonumber(initial)
   else
     revision = redis.call("HINCRBY", revisions, id, 1)
-  end
-  local previousOrigin = redis.call("HGET", origins, id) or ""
-  -- A room change on an existing tab preserves the most recent origin.
-  if subscribed and operation ~= "origin" then
-    origin = previousOrigin
-    if #origin > 2 then marker = redis.call("HGET", markers, previous .. ":" .. origin) end
   end
   if previous ~= group or previousOrigin ~= origin then
     if previous then count(previous, previousOrigin, -1) end
@@ -187,22 +224,21 @@ redis.call("ZADD", tabs, now + ${leaseMs}, tab)
 redis.call("ZADD", departures, now + ${leaseMs + graceMs}, id)
 redis.call("PEXPIRE", tabs, ${leaseMs})
 -- Bound abandoned namespaces even if every worker stops.
-for _, key in ipairs({groups, totals, departures, origins, revisions, markers}) do redis.call("EXPIRE", key, 90) end
+for _, key in ipairs({groups, totals, departures, origins, revisions, markers, countries}) do redis.call("EXPIRE", key, 90) end
 return revision
 `;
 
 // Redis serializes this bounded sweep against reconnects and other workers.
 // Read the current group of each local Guest and the totals in the same batch.
 const readSnapshot = clock + counts + `
-local expired = redis.call("ZRANGEBYSCORE", departures, "-inf", now, "LIMIT", 0, 1024)
-for _, id in ipairs(expired) do remove(id) end
+expireDepartures()
 local memberships = {}
 for index, id in ipairs(ARGV) do
   memberships[index] = {
     redis.call("HGET", groups, id), redis.call("HGET", revisions, id), redis.call("HGET", origins, id)
   }
 end
-return {redis.call("HGETALL", totals), memberships, redis.call("HGETALL", markers)}
+return {redis.call("HGETALL", totals), memberships, redis.call("HGETALL", markers), redis.call("HKEYS", countries)}
 `;
 
 @Injectable()
@@ -213,7 +249,7 @@ export class PresenceRepository implements OnModuleDestroy {
 
   constructor(config: AppConfig) {
     this.prefix = `${config.presenceNamespace}:presence:`;
-    this.keys = ["groups", "totals", "departures", "origins", "revisions", "markers"]
+    this.keys = ["groups", "totals", "departures", "origins", "revisions", "markers", "countries"]
       .map((name) => this.prefix + name);
     this.redis = new Redis(config.redisUrl, {
       commandTimeout: 2_000,
@@ -259,10 +295,12 @@ export class PresenceRepository implements OnModuleDestroy {
 
   async snapshot(guests: string[]) {
     const result = await this.redis.eval(readSnapshot, this.keys.length, ...this.keys, ...guests);
-    if (!Array.isArray(result) || !Array.isArray(result[0]) || !Array.isArray(result[1]) || !Array.isArray(result[2])) {
+    if (!Array.isArray(result) || !Array.isArray(result[0]) || !Array.isArray(result[1]) ||
+      !Array.isArray(result[2]) || !Array.isArray(result[3])) {
       throw new Error("Invalid presence snapshot");
     }
-    const [pairs, memberships, markers] = result;
+    const [pairs, memberships, markers, countries] = result;
+    const availableCountries = availableCountriesSchema.parse(countries.filter((code) => code !== "").sort());
     const metadata = new Map<string, string>();
     for (let i = 0; i < markers.length; i += 2) {
       const field: unknown = markers[i];
@@ -296,7 +334,7 @@ export class PresenceRepository implements OnModuleDestroy {
     }
     // Share one projection per origin, target and mode across every local tab.
     const previews = new Map<string, GroupTotals & { signature: string }>();
-    return guests.map((_, index) => {
+    const views = guests.map((_, index) => {
       const membership: unknown = memberships[index];
       if (!Array.isArray(membership)) return;
       const [key, value, origin] = membership;
@@ -318,6 +356,7 @@ export class PresenceRepository implements OnModuleDestroy {
         return { summary, revision, origin, country, city };
       }
     });
+    return { views, availableCountries };
   }
 
   onModuleDestroy() {

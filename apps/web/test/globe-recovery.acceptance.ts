@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { countrySelector } from "./country-selector";
 
 test("losing WebGL keeps the live Guest, group and camera on the 2D map", async ({
   context, page, baseURL,
@@ -30,7 +31,7 @@ test("losing WebGL keeps the live Guest, group and camera on the 2D map", async 
   await expect(map).toHaveAttribute("aria-busy", "false");
   await expect(map).toHaveAccessibleDescription(/4°S 43°W.*175%/);
   await expect(origin).toBeVisible();
-  await expect(page.getByRole("radio", { name: "Brazil" })).toBeChecked();
+  await expect(countrySelector(page)).toContainText("Brazil");
   await expect(page.getByRole("radio", { name: "Text" })).toBeChecked();
   await map.press("Home");
   await expect(map).toHaveAccessibleDescription(/4°S 53°W.*150%/);

@@ -10,7 +10,9 @@ Starting a conversation with a stranger should take only a few choices. A person
 - **Voice** provides an audio call with the same chat alongside it.
 - **Video** provides an audio and video call with the same chat alongside it.
 
-The first release will be public, for people aged 18 and over, with country rooms for Brazil and the United States. The interface will be available in Brazilian Portuguese and English, independently of the selected room. All modes require age confirmation before entry. Guests can join without an email address or invitation and can chat, skip, and report. An optional account lets participants recover their identity on another device. Administrative access requires an authorized account.
+The first public release is for people aged 18 and over. The interface will be available in Brazilian Portuguese and English, independently of the selected room. All modes require age confirmation before entry. Guests can join without an email address or invitation and can chat, skip, and report. An optional account lets participants recover their identity on another device. Administrative access requires an authorized account.
+
+The country menu and globe support all 249 ISO 3166-1 countries and territories. Visitors can choose a country with at least one person online there, including themselves. Clicking or tapping an active country updates the menu and focuses the globe. [Availability and compatibility](adr/0001-matchmaking-by-country-room.md#country-availability) are separate. A country can be available even when nobody there has chosen the visitor's country and mode.
 
 ## Moderation
 

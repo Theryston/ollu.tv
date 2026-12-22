@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { chooseCountry, countrySelector, test } from "./country-selector";
 
 test("the local simulator changes the origin and shares temporary visitors with other browsers", async ({
   page, browser, baseURL,
@@ -55,7 +56,7 @@ test("the local simulator changes the origin and shares temporary visitors with 
     await expect(globe.getByRole("img", { name: "Você · Brasil" })).toBeVisible();
     await expect(peer.getByRole("img", { name: /Manaus/ })).toHaveCount(0);
 
-    await mobile.getByRole("radio", { name: "Estados Unidos" }).tap();
+    await chooseCountry(mobile, "Estados Unidos");
     await trigger.tap();
     const target = "País que os visitantes procuram";
     await expect(dialog.getByRole("combobox", { name: target })).toHaveText("Brasil");
@@ -71,4 +72,52 @@ test("the local simulator changes the origin and shares temporary visitors with 
   } finally {
     await mobile.close();
   }
+});
+
+test("new destinations follow actual locations and disappear when the last visitor leaves", async ({
+  page, baseURL,
+}) => {
+  test.setTimeout(60_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.context().addCookies([{ name: "ollu.origin", value: "salvador", url: baseURL! }]);
+  await page.goto("/en");
+  const globe = page.getByRole("application");
+  const selector = countrySelector(page);
+  const simulator = page.getByRole("button", { name: /Simulate presence/ });
+  const dialog = page.getByRole("dialog");
+  const pick = async (label: string, value: string) => {
+    await dialog.getByRole("combobox", { name: label }).click();
+    await page.getByRole("option", { name: value, exact: true }).click();
+  };
+
+  await expect(globe.getByRole("img", { name: "You · Salvador, Brazil" })).toBeVisible({ timeout: 15_000 });
+  await simulator.click();
+  await pick("Visitor city", "Tokyo · JP");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog).toContainText("1 simulated visitor");
+  await pick("Visitor city", "Country only");
+  await pick("Visitors’ location", "Iceland");
+  await pick("Visitors’ target country", "Germany");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog).toContainText("2 simulated visitors");
+  await dialog.getByRole("button", { name: "View globe" }).click();
+  await selector.click();
+  await expect(page.getByRole("option", { name: "Iceland" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Germany" })).toHaveCount(0);
+  await page.getByRole("option", { name: "Japan" }).click();
+  await expect(globe).toHaveAccessibleDescription(/36°N 138°E/);
+  await expect(globe.getByRole("img", { name: "Illustrative arc · Japan" })).toBeVisible();
+  await expect(globe.getByText("Tokyo · 1", { exact: true })).toBeVisible();
+  await expect(globe.getByRole("img", { name: /^You ·/ })).toHaveCount(0);
+  await simulator.click();
+  await dialog.getByRole("button", { name: "Remove all" }).click();
+  await expect(dialog).toContainText("No simulated visitors");
+  await dialog.getByRole("button", { name: "View globe" }).click();
+  await expect(globe.getByText("JP · 0", { exact: true })).toBeVisible();
+  await expect(selector).toContainText("Japan");
+  await expect(selector).toContainText("0 online");
+  await selector.click();
+  await expect(page.getByRole("option", { name: /Japan|Iceland/ })).toHaveCount(0);
+  await page.getByRole("option", { name: "Brazil" }).click();
+  await expect(selector).toContainText("Brazil");
 });

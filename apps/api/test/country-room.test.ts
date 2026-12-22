@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
-import { countryRoomSuggestionSchema } from "@ollu/contracts";
+import { countryRoomSchema, countryRoomSuggestionSchema } from "@ollu/contracts";
+import { iso31661Alpha2ToAlpha3 } from "iso-3166";
 import type { IncomingMessage, Server } from "node:http";
 import { test, type TestContext } from "node:test";
 import { createApplication } from "../src/application.js";
 
 const fetchApi = fetch;
+
+test("Country Rooms cover every assigned ISO 3166-1 alpha-2 country code", () => {
+  assert.deepEqual(countryRoomSchema.options, Object.keys(iso31661Alpha2ToAlpha3).sort());
+  for (const code of ["T1", "ZZ", "UK", "GBR", "pt"]) assert.equal(countryRoomSchema.safeParse(code).success, false);
+});
 
 async function getSuggestion(
   context: TestContext,
@@ -155,15 +161,15 @@ test("forwarded geolocation information has no authority for an untrusted peer",
   assert.equal(ipinfo.mock.callCount(), 0);
 });
 
-for (const country of ["BR", "GB"]) {
-  test(`Cloudflare country ${country} returns Brazil without contacting IPinfo Lite`, async (context) => {
+for (const country of ["BR", "GB", "JP"]) {
+  test(`Cloudflare country ${country} is suggested without contacting IPinfo Lite`, async (context) => {
     const ipinfo = mockIpinfo(context);
     const result = await getSuggestion(
       context,
       { CLOUDFLARE_TRUSTED_PROXIES: "127.0.0.1", IPINFO_TOKEN: "test-token" },
       { "CF-Connecting-IP": "8.8.8.8", "CF-IPCountry": country },
     );
-    assert.deepEqual(result, { countryRoom: "BR" });
+    assert.deepEqual(result, { countryRoom: country });
     assert.equal(ipinfo.mock.callCount(), 0);
   });
 }
@@ -184,8 +190,14 @@ test("a public peer gets Brazil when geolocation is disabled", async (context) =
   assert.equal(ipinfo.mock.callCount(), 0);
 });
 
+test("an IPinfo Lite country from outside the Americas is a valid suggestion", async (context) => {
+  mockIpinfo(context, async () => Response.json({ country_code: "pt" }));
+  const result = await getSuggestion(context, { IPINFO_TOKEN: "test-token" }, {}, "8.8.8.8");
+  assert.deepEqual(result, { countryRoom: "PT" });
+});
+
 const providerFailures: Record<string, typeof fetch> = {
-  "unsupported country": async () => Response.json({ country_code: "GB" }),
+  "unsupported country": async () => Response.json({ country_code: "ZZ" }),
   "invalid payload": async () => Response.json({ country_code: { code: "US" } }),
   "HTTP error": async () => new Response("Unavailable", { status: 503 }),
   "network failure": async () => {

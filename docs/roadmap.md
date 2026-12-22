@@ -6,7 +6,7 @@ The first internal milestone is a working end-to-end text conversation. Validate
 
 Set up the monorepo with a web application and backend that run locally. Build the responsive, bilingual entry flow with independent choices for interface language and country room.
 
-This stage is complete when the web application and backend run locally and a person can switch between Brazilian Portuguese and English and select Brazil or the United States independently.
+This stage is complete when the web application and backend run locally, a person can choose any [available country](adr/0001-matchmaking-by-country-room.md#country-availability) from the menu or globe, and switching between Brazilian Portuguese and English preserves that choice.
 
 ## 2. Identity and entry
 
@@ -34,7 +34,7 @@ This stage is complete when participants can talk and report in both modes and t
 
 ## 6. Installation and first public release
 
-Finalize the reproducible setup for a self-hosted instance and verify operation of the official instance. Verify the full journey in all three modes, both languages, and both country rooms, including queues and recording under concurrent use. Validate the applicable recording, retention, deletion, and age assurance requirements before use with real participants. [Product overview](product-overview.md#before-testing-with-real-participants)
+Finalize the reproducible setup for a self-hosted instance and verify operation of the official instance. Verify domestic and international journeys in all three modes and both languages, including queues and recording under concurrent use. Validate the applicable recording, retention, deletion, and age assurance requirements before use with real participants. [Product overview](product-overview.md#before-testing-with-real-participants)
 
 This stage is complete when the installation is reproducible and the MVP is publicly available with Text, Voice, and Video.
 

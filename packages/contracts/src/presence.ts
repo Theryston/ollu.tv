@@ -11,6 +11,11 @@ export const presenceGroupSchema = z.strictObject({
 });
 export type PresenceGroup = z.infer<typeof presenceGroupSchema>;
 
+// The discovery feed contains a sorted set of codes, without counts or locations.
+export const availableCountriesSchema = z.array(countryRoomSchema)
+  .max(countryRoomSchema.options.length)
+  .refine((codes) => codes.every((code, index) => index === 0 || codes[index - 1]! < code));
+
 export const presenceRevisionSchema = z.int().positive();
 export const presenceResumeSchema = presenceGroupSchema.extend({
   ifRevision: presenceRevisionSchema.optional(),

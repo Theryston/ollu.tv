@@ -1,14 +1,22 @@
-import type { PresenceView } from "@ollu/contracts";
+import type { CountryRoom, PresenceView } from "@ollu/contracts";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useCallback, useMemo, useState, type MouseEvent } from "react";
 import { countryName } from "@/features/presence/location-name";
 import { globeActivity, previewArc, projectActivity } from "./activity";
 import styles from "./activity-overlay.module.css";
+import { countryAt } from "./texture";
 import type { View } from "./view";
 
-type Props = { view: View; presence: PresenceView; animated: boolean; simplified: boolean };
+type Props = {
+  view: View;
+  presence: PresenceView;
+  animated: boolean;
+  simplified: boolean;
+  available: readonly CountryRoom[];
+  onSelect: (country: CountryRoom) => void;
+};
 
-export function ActivityOverlay({ view, presence, animated, simplified }: Props) {
+export function ActivityOverlay({ view, presence, animated, simplified, available, onSelect }: Props) {
   const t = useTranslations("home");
   const locale = useLocale();
   const format = useFormatter();
@@ -21,16 +29,17 @@ export function ActivityOverlay({ view, presence, animated, simplified }: Props)
     return () => observer.disconnect();
   }, []);
   const [inspecting, inspect] = useState<string>();
+  const [hovered, hover] = useState<CountryRoom>();
   const [destinationId, setDestinationId] = useState<string>();
   const activity = useMemo(() => globeActivity(presence), [presence]);
   const { target, entries } = activity;
-  const { viewer, points, destinations } = projectActivity(activity, view, width, height, simplified);
+  const { viewer, points, destinations, routeStart } = projectActivity(activity, view, width, height, simplified);
   // Live counts can reorder the list mid-flight. Follow the city until the
   // pulse finishes, unless it leaves the room or goes out of view.
   const index = Math.max(0, destinations.findIndex((point) => point.id === destinationId));
-  const destination = viewer && destinations[index];
+  const destination = routeStart && destinations[index];
   const cycling = destinations.length > 1;
-  const path = viewer && destination && previewArc(viewer, destination, width, height);
+  const path = routeStart && destination && previewArc(routeStart, destination, width, height);
   const selected = points.find((point) => point.id === inspecting);
   const you = t("origins.you");
   const labels = useMemo(() => Object.fromEntries(entries.map(({ id, city, country, count }) => {
@@ -39,7 +48,7 @@ export function ActivityOverlay({ view, presence, animated, simplified }: Props)
   })), [entries, locale, t]);
 
   const total = presence.countries[target] ?? 0;
-  const showTotal = viewer && viewer.country !== target && total !== destination?.count;
+  const showTotal = activity.viewer && activity.viewer.country !== target && total !== destination?.count;
   const margin = showTotal ? 64 : 46;
   const below = viewer && (viewer.y < 46 || (viewer.y >= height / 2 && viewer.y < height - 46));
   const destinationBelow = destination && destination.y < height - margin &&
@@ -49,34 +58,53 @@ export function ActivityOverlay({ view, presence, animated, simplified }: Props)
   const left = (x: number, margin: number) => Math.max(margin, Math.min(width - margin, x));
 
   // Pick the nearest point so overlapping tap areas never steal each other's events.
-  function pick(event: MouseEvent<HTMLDivElement>, reach: number) {
-    const { left, top } = event.currentTarget.getBoundingClientRect();
-    let nearest: string | undefined;
-    for (const { x, y, id } of points) {
-      const distance = Math.hypot(event.clientX - left - x, event.clientY - top - y);
+  function pick(event: MouseEvent<HTMLDivElement>, activate = false) {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const x = event.clientX - bounds.left;
+    const y = event.clientY - bounds.top;
+    const land = countryAt(view, bounds.width, bounds.height, x, y);
+    let reach = activate ? 22 : 12;
+    let nearest: typeof points[number] | undefined;
+    for (const point of points) {
+      const distance = Math.hypot(x - point.x, y - point.y);
+      if (distance > 6 && land && land !== point.country) continue;
       if (distance < reach) {
         reach = distance;
-        nearest = id;
+        nearest = point;
       }
     }
-    inspect(nearest);
+    const country = available.find((code) => code === (nearest?.country ?? land));
+    const selectable = country && country !== target && nearest?.id !== "you" ? country : undefined;
+    inspect(nearest?.id);
+    hover(activate ? undefined : selectable);
+    if (activate && selectable) onSelect(selectable);
   }
 
+  function clearHover() {
+    inspect(undefined);
+    hover(undefined);
+  }
+
+  const candidate = hovered && available.includes(hovered) && hovered !== target ? hovered : undefined;
   return (
     <div
       ref={observe}
       className={styles.overlay}
       data-animated={animated}
       data-simplified={simplified}
+      data-selectable={Boolean(candidate)}
       onPointerMove={(event) => {
-        if (event.pointerType === "mouse" && !event.buttons) pick(event, 12);
+        if (event.pointerType === "mouse" && !event.buttons) pick(event);
       }}
-      onPointerDown={() => inspect(undefined)}
+      onPointerDown={clearHover}
       onPointerLeave={(event) => {
-        if (event.pointerType === "mouse") inspect(undefined);
+        if (event.pointerType === "mouse") clearHover();
       }}
-      onClick={(event) => pick(event, 22)}
+      onClick={(event) => pick(event, true)}
     >
+      {candidate && !selected && (
+        <span className={styles.countryHint}>{countryName(candidate, locale)}</span>
+      )}
       {path && destination && (
         <svg
           key={`arc-${destination.id}-${cycling}`}

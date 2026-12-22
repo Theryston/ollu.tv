@@ -79,7 +79,8 @@ export function projectActivity(
   }
   const points = destinations.concat(primary, extra).slice(0, budget);
   if (viewer) points.push(viewer);
-  return { viewer, points, destinations };
+  const routeStart = viewer ?? (origin && project(origin.latitude, origin.longitude, "route"));
+  return { viewer, points, destinations, routeStart };
 }
 
 export function previewArc(from: Position, to: Position, width: number, height: number) {

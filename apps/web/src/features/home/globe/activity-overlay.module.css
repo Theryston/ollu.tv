@@ -6,6 +6,30 @@
   color: var(--primary);
 }
 
+.overlay[data-selectable=true] {
+  cursor: pointer;
+}
+
+.countryHint {
+  position: absolute;
+  z-index: 1;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  padding: 4px 9px;
+  border: 1px solid var(--selected-border);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
 .arc {
   position: absolute;
   inset: 0;

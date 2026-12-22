@@ -6,11 +6,11 @@ Ollu.tv connects strangers for text, voice, or video conversations in country ro
 
 **Country Room**
 
-The country a person wants their conversation partner to be in. For a match, each person must select the other's estimated country.
+The country or territory a person wants their conversation partner to be in. A destination becomes selectable when at least one online **Guest** has an **Origin** there. A match requires both people to choose each other's estimated country and the same **Mode**.
 
 **Origin**
 
-The server's estimate of a person's current location. Choosing a **Country Room** leaves the estimate unchanged.
+The server's estimate of a person's current location from their IP address. Choosing a **Country Room** leaves the estimate unchanged. An unknown **Origin** contributes no country to the selector.
 
 **Interface Language**
 

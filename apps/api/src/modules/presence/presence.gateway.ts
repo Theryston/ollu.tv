@@ -15,6 +15,7 @@ export type Visitor = Socket & {
     origin: VisitorOrigin;
     revision?: number;
     lastView?: string;
+    lastCountries?: string;
     lastOrigin?: string;
     simulation?: LocalSimulation;
   };
@@ -146,9 +147,16 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
     this.busy = true;
     try {
       // One shared snapshot per batch. Skip subscriptions changed mid-read.
-      const sockets: Visitor[] = Array.from(server.sockets.sockets.values())
-        .filter((socket) => socket.data.revision);
-      const views = await this.presence.snapshot(sockets.map((socket) => socket.data.guestId));
+      const clients: Visitor[] = Array.from(server.sockets.sockets.values());
+      const sockets = clients.filter((socket) => socket.data.revision);
+      const { views, availableCountries } = await this.presence.snapshot(sockets.map((socket) => socket.data.guestId));
+      // Discovery is available while a newly authenticated tab awaits its suggestion.
+      const countriesKey = availableCountries.join(",");
+      for (const socket of clients) {
+        if (socket.data.lastCountries === countriesKey) continue;
+        socket.data.lastCountries = countriesKey;
+        socket.emit("presence:countries", availableCountries);
+      }
       for (const [index, socket] of sockets.entries()) {
         const view = views[index];
         const current = socket.data.revision;

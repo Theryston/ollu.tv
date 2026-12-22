@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { chooseCountry, countrySelector } from "./country-selector";
 
 test("two Guests on localhost see each other in Brazil Video with a 127.0.0.1 API", async ({
   page, browser, baseURL,
@@ -10,7 +11,7 @@ test("two Guests on localhost see each other in Brazil Video with a 127.0.0.1 AP
     for (const [visitor, origin] of [[page, "rio"], [peer, "recife"]] as const) {
       await visitor.context().addCookies([{ name: "ollu.origin", value: origin, url: home.origin }]);
       await visitor.goto(home.href);
-      await visitor.getByRole("radio", { name: "Brasil" }).click();
+      await chooseCountry(visitor, "Brasil");
       await visitor.getByRole("radio", { name: "Vídeo" }).click();
     }
     // Other tests may be in this room. Check the other Guest's city on each globe.
@@ -32,6 +33,7 @@ test("a rejected Guest session leaves the form usable without promising a reconn
   await context.addCookies([{ name: "ollu.guest", value: "invalid", url: baseURL! }]);
   await page.goto("/en");
   await expect(page.getByRole("status", { name: "Online now" })).toHaveText("Live count unavailable");
+  await expect(countrySelector(page)).toBeDisabled();
   await page.getByRole("radio", { name: "Voice" }).click();
   await expect(page.getByRole("radio", { name: "Voice" })).toBeChecked();
   await page.getByRole("button", { name: "Start chatting" }).click();
@@ -44,12 +46,14 @@ test("a forbidden reconnect clears the last count and the Guest's city marker", 
   const status = page.getByRole("status", { name: "Online now" });
   const marker = page.getByRole("img", { name: "You · Salvador, Brazil" });
   await expect(marker).toBeVisible({ timeout: 15_000 });
+  await expect(countrySelector(page)).toBeEnabled();
   await context.setOffline(true);
   await expect(status).toContainText("Reconnecting");
   await expect(marker).toBeVisible();
   await context.addCookies([{ name: "ollu.guest", value: "invalid", url: baseURL! }]);
   await context.setOffline(false);
   await expect(status).toHaveText("Live count unavailable", { timeout: 10_000 });
+  await expect(countrySelector(page)).toBeDisabled();
   await expect(page.getByRole("application").getByRole("img")).toHaveCount(0);
   await expect(marker).toHaveCount(0);
   await page.getByRole("radio", { name: "Video" }).click();

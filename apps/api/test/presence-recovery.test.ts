@@ -18,6 +18,21 @@ async function startWorker(context: TestContext, namespace: string) {
 }
 
 describe("presence recovery", { concurrency: true }, () => {
+  test("the first choice on an idle site cannot target a Guest past the grace period", async (context) => {
+    const { url } = await startWorker(context, randomUUID());
+    const leaving = await connect(context, url, `${await guest(url)}; ollu.origin=PT`);
+    const group = { countryRoom: "PT", mode: "text" };
+    leaving.emit("presence:resume", group);
+    assert.deepEqual(presenceViewSchema.parse(await nextEvent(leaving)).countries, { PT: 1 });
+    leaving.disconnect();
+    await delay(31_000);
+    const arriving = await connect(context, url, `${await guest(url)}; ollu.origin=JP`);
+    arriving.emit("presence:select", group);
+    const view = presenceViewSchema.parse(await nextEvent(arriving));
+    assert.deepEqual(view.group, { ...group, countryRoom: "JP" });
+    assert.deepEqual(view.countries, { JP: 1 });
+  });
+
   test("an expired membership cannot override a new choice on an idle site", async (context) => {
     const { url } = await startWorker(context, randomUUID());
     const cookie = await guest(url);
@@ -70,9 +85,11 @@ describe("presence recovery", { concurrency: true }, () => {
     assert.ok(worker.kill("SIGKILL"));
     await exited;
     const departure = nextEvent(observer, "presence:view", 46_000);
+    const countries = nextEvent(observer, "presence:countries", 46_000);
     const resumed = await resume(peer, returning, 3);
     const remaining = await Promise.all([departure, nextEvent(resumed, "presence:view", 46_000)]);
     assert.ok(performance.now() - stopped >= 30_000);
+    assert.deepEqual(await countries, []);
     for (const message of remaining) {
       const view = presenceViewSchema.parse(message);
       assert.equal(view.online, 2);

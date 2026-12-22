@@ -1,10 +1,12 @@
 "use client";
 
 import {
+  availableCountriesSchema,
   guestSessionSchema,
   presenceErrorSchema,
   presenceRevisionSchema,
   presenceViewSchema,
+  type CountryRoom,
   type PresenceGroup,
   type PresenceResume,
   type PresenceView,
@@ -41,6 +43,7 @@ export function usePresence(
   const { mutateAsync: establish } = useMutation({ mutationFn: openSession });
   const socket = useRef<Socket | null>(null);
   const [simulator, setSimulator] = useState<Socket>();
+  const [available, setAvailable] = useState<CountryRoom[]>([]);
   const subscribed = useRef<string | undefined>(undefined);
   const revision = useRef(0);
   const pending = useRef<Choice | null>(null);
@@ -112,6 +115,7 @@ export function usePresence(
       subscribed.current = undefined;
       socket.current?.disconnect();
       socket.current = null;
+      setAvailable([]);
       setPresence({ status: "unavailable", view: null });
     }
 
@@ -141,6 +145,11 @@ export function usePresence(
         client.on("disconnect", () => setSimulator(undefined));
       }
       client.on("connect", () => resume());
+      client.on("presence:countries", (message: unknown) => {
+        const countries = availableCountriesSchema.safeParse(message);
+        if (!countries.success) return client.io.engine.close();
+        setAvailable(countries.data);
+      });
       client.on("presence:view", (message: unknown) => receive(client, message));
       client.on("disconnect", (reason) => reason === "io server disconnect" ? denied() : interrupted());
       client.on("presence:error", (message: unknown) => {
@@ -171,5 +180,5 @@ export function usePresence(
   }, [ready]);
 
   const group = presence.view?.group ?? presence.requested ?? preferred;
-  return { presence, select, group, simulator };
+  return { presence, select, group, simulator, available };
 }

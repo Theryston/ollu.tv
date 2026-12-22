@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import type { CountryRoom } from "@ollu/contracts";
+import { countryRoomSchema, type CountryRoom } from "@ollu/contracts";
 import type { IncomingMessage } from "node:http";
 import { ResolveVisitorOriginService } from "../../geolocation/services/resolve-visitor-origin.service.js";
 
@@ -9,6 +9,6 @@ export class SuggestCountryRoomService {
 
   async execute(request: IncomingMessage): Promise<CountryRoom> {
     const origin = await this.resolveVisitorOrigin.execute(request);
-    return origin.precision !== "unknown" && origin.country === "US" ? "US" : "BR";
+    return origin.precision === "unknown" ? "BR" : countryRoomSchema.parse(origin.country);
   }
 }

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { chooseCountry, test } from "./country-selector";
 
 test.use({ launchOptions: { args: ["--disable-webgl"] } });
 
@@ -47,7 +48,7 @@ test("the 2D map follows real country totals, missing origins and reconnections"
       await expect(anonymous.getByRole("img", { name: place + " · 1 online", exact: true })).toBeVisible();
     }
 
-    await mobile.getByRole("radio", { name: "Estados Unidos" }).tap();
+    await chooseCountry(mobile, "Estados Unidos");
     await expect(status).toHaveText("2 online");
     await expect(arc).toHaveCount(0);
     await expect(peerArc).toHaveAccessibleName("Arco ilustrativo · Estados Unidos");
@@ -67,12 +68,12 @@ test("the 2D map follows real country totals, missing origins and reconnections"
     await expect(anonymous.getByRole("img", { name: "Brazil · 1 online" })).toHaveCount(0);
     await expect(anonymous.getByRole("img", { name: "New York, United States · 1 online" })).toBeVisible();
 
-    await page.getByRole("radio", { name: "United States" }).click();
+    await chooseCountry(page, "United States");
     await expect(anonymous.getByRole("img", { name: "New York, United States · 1 online" })).toHaveCount(0);
     await mobile.getByRole("radio", { name: "Vídeo" }).tap();
     await expect(peer.getByText("US · 0", { exact: true })).toBeVisible();
     await expect(peerArc).toHaveCount(0);
-    await page.getByRole("radio", { name: "Brazil" }).click();
+    await chooseCountry(page, "Brazil");
     await expect(peer.getByText("New York · 1", { exact: true })).toBeVisible();
     await expect(peerArc).toHaveAccessibleName("Arco ilustrativo · Estados Unidos");
     await expect(arc).toHaveCount(0);

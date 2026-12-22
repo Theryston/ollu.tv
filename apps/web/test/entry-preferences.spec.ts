@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { chooseCountry, countrySelector, test } from "./country-selector";
 
 test("the root redirects to the preferred supported language", async ({ request }) => {
   const response = await request.get("/", {
@@ -25,17 +26,17 @@ test("changing Interface Language preserves the Country Room and Mode across vis
   page,
 }) => {
   await page.goto("/en");
-  await page.getByRole("radio", { name: "United States" }).click();
+  await chooseCountry(page, "United States");
   await page.getByRole("radio", { name: "Voice" }).click();
   await page.getByRole("combobox", { name: "Interface language" }).click();
   await page.getByRole("option", { name: "Português" }).click();
 
   await expect(page).toHaveURL(/\/pt-br$/);
-  await expect(page.getByRole("radio", { name: "Estados Unidos" })).toBeChecked();
+  await expect(countrySelector(page)).toContainText("Estados Unidos");
   await expect(page.getByRole("radio", { name: "Voz" })).toBeChecked();
 
   await page.goto("/");
   await expect(page).toHaveURL(/\/pt-br$/);
-  await expect(page.getByRole("radio", { name: "Estados Unidos" })).toBeChecked();
+  await expect(countrySelector(page)).toContainText("Estados Unidos");
   await expect(page.getByRole("radio", { name: "Voz" })).toBeChecked();
 });

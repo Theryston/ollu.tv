@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { countrySelector } from "./country-selector";
 
 export async function exploreMap(page: Page, isMobile: boolean, label: string) {
   if (!isMobile) await page.setViewportSize({ width: 885, height: 720 });
@@ -57,7 +58,7 @@ export async function exploreMap(page: Page, isMobile: boolean, label: string) {
   }
 
   await expect(globe).not.toHaveAccessibleDescription(/4°S 53°W/);
-  await expect(page.getByRole("radio", { name: "Brazil" })).toBeChecked();
+  await expect(countrySelector(page)).toContainText("Brazil");
   await expect(page.getByRole("radio", { name: "Text" })).toBeChecked();
   await page.getByRole("button", { name: "Center on Brazil" }).click();
   await expect(globe).toHaveAccessibleDescription(/4°S 53°W.*150%/);

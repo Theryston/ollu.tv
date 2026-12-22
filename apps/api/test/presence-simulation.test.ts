@@ -124,6 +124,38 @@ test("simulated visitors stay in their groups across APIs until cleared or their
   assert.equal((await cleaned).online, 1);
 });
 
+test("the last departure removes the target across APIs without overriding the current choice", async (context) => {
+  configure(context);
+  const namespace = randomUUID();
+  const first = await startApi(context, namespace);
+  const second = await startApi(context, namespace);
+  const { socket } = await simulator(context, first, await guest(first));
+  const observer = client(context, second, await guest(second), false);
+  const empty = nextEvent(observer, "presence:countries");
+  observer.connect();
+  assert.deepEqual(await empty, []);
+
+  const offered = nextEvent(observer, "presence:countries");
+  const add = { action: "add", group: voice, locations: ["tokyo", "lisboa", "PT"] };
+  assert.deepEqual(await simulate(socket, add), { ok: true, count: 3 });
+  assert.deepEqual(await offered, ["JP", "PT"]);
+  const target = { countryRoom: "JP", mode: "text" };
+  observer.emit("presence:select", target);
+  const selected = await view(observer);
+  assert.deepEqual(selected.group, target);
+  assert.equal(selected.online, 1);
+  const removed = nextEvent(observer, "presence:countries");
+  assert.deepEqual(await simulate(socket, { action: "clear" }), { ok: true, count: 0 });
+  assert.deepEqual(await removed, []);
+  const retained = view(observer);
+  const rejected = await observer.timeout(5_000).emitWithAck("presence:select", { ...target, countryRoom: "PT" });
+  assert.equal(rejected, selected.revision);
+  assert.deepEqual(await retained, selected);
+  const modeOnly = { ...target, mode: "voice" };
+  observer.emit("presence:select", modeOnly);
+  assert.deepEqual((await view(observer)).group, modeOnly);
+});
+
 test("invalid locations and excess visitors are rejected without partial additions", async (context) => {
   configure(context);
   const url = await startApi(context);

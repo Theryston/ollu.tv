@@ -3,18 +3,19 @@ import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
 import { useTheme } from "next-themes";
 import { useCallback, useMemo, useRef } from "react";
 import { Color, MathUtils, TextureLoader } from "three";
-import { earthTexture, roomMask } from "./texture";
+import { countryTints, earthTexture, preparePicking } from "./texture";
 import { radius, type View } from "./view";
 
 type EarthProps = {
   view: View;
   room: CountryRoom;
+  available: readonly CountryRoom[];
   visible: boolean;
   onReady: () => void;
   onSlow: () => void;
 };
 
-function Surface({ view, room, onReady, visible, onSlow }: EarthProps) {
+function Surface({ view, room, available, onReady, visible, onSlow }: EarthProps) {
   const rendered = useRef(false);
   const sample = useRef({ view, pending: false, seconds: 0, frames: 0 });
   useFrame(({ invalidate }, delta) => {
@@ -47,9 +48,9 @@ function Surface({ view, room, onReady, visible, onSlow }: EarthProps) {
       surface: { value: color("--card") },
       accent: { value: color("--primary") },
       isDark: { value: resolvedTheme === "dark" },
-      selection: { value: roomMask[room] },
+      tints: { value: countryTints(room, available) },
     };
-  }, [map, resolvedTheme, room]);
+  }, [map, resolvedTheme, room, available]);
 
   return (
     <group
@@ -61,6 +62,7 @@ function Surface({ view, room, onReady, visible, onSlow }: EarthProps) {
         onAfterRender={() => {
           if (rendered.current) return;
           rendered.current = true;
+          preparePicking(map.image);
           onReady();
         }}
       >
@@ -121,7 +123,7 @@ const fragmentShader = `
   uniform vec3 surface;
   uniform vec3 accent;
   uniform bool isDark;
-  uniform float selection;
+  uniform vec4 tints[64];
   varying vec3 direction;
   varying vec2 coordinates;
 
@@ -135,9 +137,12 @@ const fragmentShader = `
   }
 
   void main() {
-    // Natural Earth raster channels: land, outlines, BR/neutral/US.
+    // Smooth land and outlines, but always fetch the exact country ID at level zero.
     vec3 data = texture2D(geography, coordinates).rgb;
-    float selected = clamp((data.b - .5) * 2. * selection, 0., 1.);
+    ivec2 size = textureSize(geography, 0);
+    ivec2 pixel = clamp(ivec2(coordinates * vec2(size)), ivec2(0), size - 1);
+    int id = int(texelFetch(geography, pixel, 0).b * 255.0 + 0.5);
+    float selected = tints[id / 4][id % 4];
     vec3 n = normalize(direction);
     float light = dot(n, normalize(vec3(-.56, .73, .5))) * .5 + .5;
     float rim = pow(1. - max(n.z, 0.), 3.);

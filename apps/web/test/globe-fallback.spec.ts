@@ -1,9 +1,10 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { countrySelector, test } from "./country-selector";
 import { exploreMap } from "./explore-map";
 
 test.use({ launchOptions: { args: ["--disable-webgl"] } });
 
-test("a 2D map, entry and safety remain available when 3D cannot start", async ({ page }) => {
+test("a 2D map, entry and safety remain available when 3D cannot start", async ({ page, isMobile }) => {
   const errors: string[] = [];
   page.on("console", (message) => {
     if (message.type() === "error" && /WebGL/i.test(message.text())) errors.push(message.text());
@@ -24,7 +25,16 @@ test("a 2D map, entry and safety remain available when 3D cannot start", async (
   await expect(map).toHaveAccessibleDescription(/4°S 43°W.*175%/);
   await page.getByRole("radio", { name: "Voice" }).click();
   await expect(map).toHaveAccessibleDescription(/4°S 43°W.*175%/);
-  await page.getByRole("radio", { name: "United States" }).click();
+  await map.press("Home");
+  await expect(map).toHaveAccessibleDescription(/4°S 53°W.*150%/);
+  await expect(page.getByRole("status", { name: "Online now" })).toHaveText(/^\d+ online/);
+  const { width, height } = (await map.boundingBox())!;
+  // Texas in the default Brazil view.
+  const side = Math.min(width, height);
+  const position = { x: width / 2 - side * 0.389, y: height / 2 - side * 0.363 };
+  if (isMobile) await map.tap({ position });
+  else await map.click({ position });
+  await expect(countrySelector(page)).toContainText("United States");
   await expect(map).toHaveAccessibleDescription(/34°N 84°W.*150%/);
   await expect(page.getByRole("radio", { name: "Voice" })).toBeChecked();
 });

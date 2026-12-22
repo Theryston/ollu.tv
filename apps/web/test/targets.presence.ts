@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { chooseCountry, test } from "./country-selector";
 
 test("globe arcs require both guests to target each other's country", async ({
   page, browser, baseURL,
@@ -30,7 +31,7 @@ test("globe arcs require both guests to target each other's country", async ({
     await expect(newYorkArc).toHaveAccessibleName("Illustrative arc · Brazil");
     await expect(newYorkGlobe.getByText("Recife · 1", { exact: true })).toBeVisible();
 
-    await page.getByRole("radio", { name: "Brazil" }).click();
+    await chooseCountry(page, "Brazil");
     await expect(newYorkGlobe.getByText("BR · 0", { exact: true })).toBeVisible();
     await expect(newYorkArc).toHaveCount(0);
     await expect(recifeArc).toHaveCount(0);

@@ -7,7 +7,7 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { FlaskConical, MapPin, Plus, Users } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { Socket } from "socket.io-client";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,7 +15,6 @@ import {
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { countryName } from "@/features/presence/location-name";
-import countries from "./globe/country-points.json";
 
 const cities = Object.entries(simulationCities);
 const cityOptions = cities.map(([key, { city, country }]) => (
@@ -28,7 +27,7 @@ function Picker({ label, value, change, children, disabled }: {
   return (
     <Select value={value} onValueChange={change} disabled={disabled}>
       <SelectTrigger aria-label={label} className="w-full min-w-0 data-[size=default]:h-11">
-        <SelectValue />
+        <SelectValue className="min-w-0 truncate" />
       </SelectTrigger>
       <SelectContent position="popper" className="max-h-64 w-[var(--radix-select-trigger-width)]">
         {children}
@@ -39,9 +38,9 @@ function Picker({ label, value, change, children, disabled }: {
 
 function CountryOptions() {
   const locale = useLocale();
-  return Object.keys(countries).map((code) => ({ code, name: countryName(code, locale) }))
+  return useMemo(() => countryRoomSchema.options.map((code) => ({ code, name: countryName(code, locale) }))
     .sort((a, b) => a.name.localeCompare(b.name, locale))
-    .map(({ code, name }) => <SelectItem key={code} value={code}>{name}</SelectItem>);
+    .map(({ code, name }) => <SelectItem key={code} value={code}>{name}</SelectItem>), [locale]);
 }
 
 export default function PresenceSimulator({ socket, group, ready, viewer }: {
@@ -55,8 +54,9 @@ export default function PresenceSimulator({ socket, group, ready, viewer }: {
   const [target, setTarget] = useState<CountryRoom>();
   const [quantity, setQuantity] = useState("1");
   const localCities = cities.filter(([, city]) => city.country === group.countryRoom).map(([key]) => key);
-  const destination = city ?? localCities[0]!;
-  const countryOnly = Object.hasOwn(countries, origin);
+  const destination = city ?? localCities[0] ?? group.countryRoom;
+  const countryOnly = countryRoomSchema.safeParse(origin).success;
+  const visitorCountryOnly = countryRoomSchema.safeParse(destination).success;
   const viewerCountry = viewer?.precision === "unknown" ? undefined : viewer?.country;
   // The simulator can accept another command before the next presence batch.
   const homeCountry = origin === "auto" ? viewerCountry : simulationCities[origin]?.country ?? origin;
@@ -120,7 +120,9 @@ export default function PresenceSimulator({ socket, group, ready, viewer }: {
             {t("visitors", { mode: home(`modes.${group.mode}`) })}
           </p>
           <div className="grid grid-cols-[minmax(0,1fr)_4.5rem] gap-2">
-            <Picker label={t("location")} disabled={busy} value={destination} change={setCity}>
+            <Picker label={t("location")} disabled={busy} value={visitorCountryOnly ? "country" : destination}
+              change={(value) => setCity(value === "country" ? group.countryRoom : value)}>
+              <SelectItem value="country">{t("country")}</SelectItem>
               {cityOptions}
             </Picker>
             <Picker label={t("quantity")} disabled={busy} value={quantity} change={setQuantity}>
@@ -129,12 +131,15 @@ export default function PresenceSimulator({ socket, group, ready, viewer }: {
               ))}
             </Picker>
           </div>
+          {visitorCountryOnly && (
+            <Picker label={t("visitorCountry")} disabled={busy} value={destination} change={setCity}>
+              <CountryOptions />
+            </Picker>
+          )}
           <p className="mt-1 text-xs text-muted-foreground">{t("target")}</p>
           <Picker label={t("target")} disabled={busy} value={visitorTarget}
             change={(value) => setTarget(countryRoomSchema.parse(value))}>
-            {countryRoomSchema.options.map((country) => (
-              <SelectItem key={country} value={country}>{home(`rooms.${country}`)}</SelectItem>
-            ))}
+            <CountryOptions />
           </Picker>
           <div className="grid gap-2 min-[460px]:grid-cols-[auto_1fr]">
             <Button className="min-h-11" disabled={busy || remaining < Number(quantity)}
@@ -143,10 +148,12 @@ export default function PresenceSimulator({ socket, group, ready, viewer }: {
               })}>
               <Plus aria-hidden />{t("add")}
             </Button>
-            <Button variant="outline" className="min-h-11" disabled={busy || remaining < localCities.length}
-              onClick={() => mutate({ action: "add", group: visitorGroup, locations: localCities })}>
-              {t("distribute", { count: localCities.length })}
-            </Button>
+            {localCities.length > 1 && (
+              <Button variant="outline" className="min-h-11" disabled={busy || remaining < localCities.length}
+                onClick={() => mutate({ action: "add", group: visitorGroup, locations: localCities })}>
+                {t("distribute", { count: localCities.length })}
+              </Button>
+            )}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs">
             <span aria-live="polite" className="text-muted-foreground">{t("total", { count })}</span>

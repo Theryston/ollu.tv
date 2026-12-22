@@ -1,9 +1,11 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { chooseCountry, countrySelector, test } from "./country-selector";
 
 const suggestion = "http://127.0.0.1:3411/country-room/suggestion";
 
 for (const [country, room, name] of [
   ["US", "US", "United States"],
+  ["PT", "PT", "Portugal"],
   ["XX", "BR", "Brazil"],
 ] as const) {
   test(`the form selects ${name} based on the running API's suggestion`, async ({ page }) => {
@@ -19,7 +21,8 @@ for (const [country, room, name] of [
     expect(response.status()).toBe(200);
     expect(await response.headerValue("cache-control")).toBe("private, no-store");
     expect(await response.json()).toEqual({ countryRoom: room });
-    await expect(page.getByRole("radio", { name })).toBeChecked();
+    await expect(countrySelector(page)).toContainText(name);
+    await expect(countrySelector(page)).toContainText(room);
   });
 }
 
@@ -35,14 +38,12 @@ test("a failed suggestion leaves Brazil editable and a saved choice takes preced
   const request = page.waitForResponse(suggestion);
   await page.goto("/en");
   expect((await request).status()).toBe(503);
-  await expect(page.getByRole("radio", { name: "Brazil" })).toBeChecked();
-  const unitedStates = page.getByRole("radio", { name: "United States" });
-  await unitedStates.click();
-  await expect(unitedStates).toBeChecked();
+  await expect(countrySelector(page)).toContainText("Brazil");
+  await chooseCountry(page, "United States");
 
   await page.unroute(suggestion);
   await page.reload();
-  await expect(unitedStates).toBeChecked();
+  await expect(countrySelector(page)).toContainText("United States");
 });
 
 test("confirming the default room takes precedence over a late suggestion", async ({ page }) => {
@@ -58,12 +59,11 @@ test("confirming the default room takes precedence over a late suggestion", asyn
   const request = page.waitForRequest(suggestion);
   await page.goto("/en");
   await request;
-  const brazil = page.getByRole("radio", { name: "Brazil" });
-  await brazil.click();
+  await chooseCountry(page, "Brazil");
   response.resolve();
-  await expect(brazil).toBeChecked();
+  await expect(countrySelector(page)).toContainText("Brazil");
   await page.reload();
-  await expect(brazil).toBeChecked();
+  await expect(countrySelector(page)).toContainText("Brazil");
   expect(await page.evaluate(() => localStorage.getItem("ollu.country-room"))).toBe("BR");
 });
 
@@ -83,7 +83,7 @@ test("a Mode choice keeps a late room suggestion editable through reconnect", as
   release.resolve();
   const status = page.getByRole("status", { name: "Online now" });
   await expect(status).toHaveText(/^\d+ online/);
-  await expect(page.getByRole("radio", { name: "United States" })).toBeChecked();
+  await expect(countrySelector(page)).toContainText("United States");
   await expect(page.getByRole("radio", { name: "Video" })).toBeChecked();
   await page.getByRole("radio", { name: "Voice" }).click();
   await expect(status).toHaveText(/^\d+ online/);
@@ -91,7 +91,7 @@ test("a Mode choice keeps a late room suggestion editable through reconnect", as
   await expect(status).toContainText("Reconnecting");
   await context.setOffline(false);
   await expect(status).toHaveText(/^\d+ online/, { timeout: 10_000 });
-  await expect(page.getByRole("radio", { name: "United States" })).toBeChecked();
+  await expect(countrySelector(page)).toContainText("United States");
   expect(await page.evaluate(() => [
     localStorage.getItem("ollu.country-room"), localStorage.getItem("ollu.mode"),
   ])).toEqual([null, "voice"]);

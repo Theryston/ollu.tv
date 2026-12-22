@@ -22,6 +22,21 @@ export async function startApi(context: TestContext, namespace?: string) {
   return (await startApiInstance(context, namespace)).getUrl();
 }
 
+// Keep Brazil and the US available in selection tests without adding anyone
+// to the groups under observation (Brazil Text/Voice and US Video).
+export async function startApiWithTargets(context: TestContext, namespace?: string) {
+  const previous = process.env;
+  process.env = { ...previous, NODE_ENV: "test", LOCAL_GEOJS: "false", LOCAL_TEST_ORIGINS: "true" };
+  context.after(() => { process.env = previous; });
+  const url = await startApi(context, namespace);
+  for (const country of ["BR", "US"]) {
+    const visitor = await connect(context, url, `${await guest(url)}; ollu.origin=${country}`);
+    visitor.emit("presence:resume", { countryRoom: "BR", mode: "video" });
+    await nextActivity(visitor);
+  }
+  return url;
+}
+
 export async function guest(url: string) {
   const response = await fetch(new URL("/guest/session", url), { method: "POST" });
   assert.equal(response.status, 200);

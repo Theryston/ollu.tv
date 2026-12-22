@@ -1,4 +1,5 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, type Locator } from "@playwright/test";
+import { chooseCountry, test } from "./country-selector";
 
 // Compare the curve's tip to the rendered marker, independently of the label.
 async function endpoint(globe: Locator) {
@@ -55,7 +56,7 @@ test("the arc cycles through occupied cities only in the selected country", asyn
   await page.getByRole("option", { name: "Porto Alegre · BR" }).click();
   await dialog.getByRole("button", { name: "View globe" }).click();
   await page.getByRole("radio", { name: "Text" }).click();
-  await page.getByRole("radio", { name: "United States" }).click();
+  await chooseCountry(page, "United States");
   await expect(globe.getByText("US · 0", { exact: true })).toBeVisible();
   await expect(globe.getByRole("img", { name: "You · Porto Alegre, Brazil" })).toBeVisible();
   await add(["Brasília · BR", "Austin · US", "Miami · US"]);

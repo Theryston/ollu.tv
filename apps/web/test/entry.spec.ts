@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { countrySelector, test } from "./country-selector";
 
 for (const [path, locale, headline, start] of [
   ["/en", "en", "One room. One conversation.", "Start chatting"],
@@ -14,8 +15,9 @@ for (const [path, locale, headline, start] of [
     await expect(page.locator("html")).toHaveAttribute("lang", locale);
     await expect(page.getByRole("heading", { level: 1, name: headline })).toBeVisible();
     await expect(page.getByRole("button", { name: start })).toBeVisible();
-    await expect(page.getByRole("radiogroup")).toHaveCount(2);
-    await expect(page.getByRole("radio", { checked: true })).toHaveCount(2);
+    await expect(countrySelector(page)).toBeVisible();
+    await expect(page.getByRole("radiogroup")).toHaveCount(1);
+    await expect(page.getByRole("radio", { checked: true })).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
@@ -26,7 +28,11 @@ test("keyboard selection, age confirmation and recording disclosure precede vide
   page,
 }) => {
   await page.goto("/en");
-  await page.getByRole("radio", { name: "United States" }).click();
+  const country = countrySelector(page);
+  await expect(country).toBeEnabled();
+  await country.press("Enter");
+  await page.getByRole("option", { name: "United States", exact: true }).press("Enter");
+  await expect(country).toContainText("United States");
   await page.getByRole("radio", { name: "Text" }).focus();
   // Radix moves focus on the next task and selects while the arrow key is down.
   for (const name of ["Voice", "Video"]) {

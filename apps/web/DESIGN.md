@@ -49,9 +49,11 @@ Use thin borders, compact controls, and generous space around major sections. Us
 
 Keep the online count on the left of the globe header and the Country Room and Mode on the right. Include the viewer once and count only [compatible Guests](../../docs/adr/0001-matchmaking-by-country-room.md) from the selected country who chose the viewer's country and the same Mode. When the viewer's origin is unknown, show aggregate activity for the selected Country Room and Mode without a viewer marker or arc.
 
+Highlight [available countries](../../docs/adr/0001-matchmaking-by-country-room.md#country-availability) on both the globe and 2D map. A click or tap on active land selects that country in the form and moves the camera there. Keep the current selection on inactive land, water, the viewer's own marker, drags and pinches. Preserve the Mode and Origin when switching countries.
+
 The **You** marker represents the viewer's entire city. Hovering or tapping it shows only **You**. Visitors in other cities see the count of compatible Guests there. Separate nearby markers enough to tap each one. The **Safety** dialog explains that IP estimates can be inaccurate and public even for a single visitor. In local development, keep simulation controls below the entry panel.
 
-Draw one arc from the viewer to a different visible city with compatible Guests. Keep the arc on a single eligible city or cycle through several every 1.8 seconds. Retract the line to the origin before drawing the next route. With no eligible city, hide the arc. When targeting another country, show its total when it differs from the destination count, including a plain zero when nobody there is compatible.
+Draw one arc from the viewer to a different visible city with compatible Guests. When the viewer is on the far side of the globe, draw the visible part of the arc from the horizon and keep the viewer's marker hidden. Keep the arc on a single eligible city or cycle through several every 1.8 seconds. Retract the line to the origin before drawing the next route. With no eligible city, hide the arc. When targeting another country, show its total when it differs from the destination count, including a plain zero when nobody there is compatible.
 
 ### Responsive layout
 
@@ -67,7 +69,8 @@ Start the compact layout around 760 px and adjust where the content needs more r
 | Pattern | Guidance |
 | --- | --- |
 | Primary action | Pair the theme's primary color and primary foreground for the next step. Keep the label visible when adding an icon. |
-| Country Room and Mode | Use single-choice groups with visible labels, keyboard navigation, and a clear selected state. Treat a room suggestion as an editable selection. Keep the Interface Language independent of the Country Room. |
+| Country Room | Use a compact shadcn/ui Select with a visible label, localized country names sorted by Interface Language, and two-letter codes in monospace. Offer only active countries. Keep a saved or suggested country visible with **0 online** if it becomes inactive. Disable the menu when there are no choices. |
+| Mode | Use a single-choice radio group with a visible label, keyboard navigation and a clear selected state. Changing Mode preserves the Country Room. |
 | Entry confirmation | Before joining a queue, show the selected Country Room and Mode and present the applicable age check and disclosures. Preserve selections when the visitor closes the confirmation or returns to edit them. Use the [product overview](../../docs/product-overview.md#before-testing-with-real-participants) for the age assurance scope and the [recording ADR](../../docs/adr/0002-conversation-history-for-moderation.md) for recording behavior. |
 | Feedback | Put validation and retry feedback next to the affected control or action. Use a short state label and make the next available action clear. |
 | Dialogs | Give each dialog a heading and an explicit way to close it. Move focus into the dialog when it opens and return it to the trigger when it closes. |
@@ -83,7 +86,13 @@ Start the compact layout around 760 px and adjust where the content needs more r
 
 Map the palette to the existing semantic theme variables in [the web stylesheet](src/app/globals.css). Reuse the web app's shared UI primitives, locale routes, and theme provider. A saved Country Room choice takes precedence over the [suggestion](src/features/country-room/suggestion.ts). When displaying IPinfo-backed suggestions, include [country data attribution](../../README.md#country-room-suggestions).
 
-The [local Earth texture](public/maps/earth.png) uses [Natural Earth 1:50m map units, v5.1.2](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_50m_admin_0_map_units.geojson) under [Natural Earth's public domain terms](https://www.naturalearthdata.com/about/terms-of-use/). The 3072 × 1536 equirectangular image encodes land in red, boundaries in green and Country Room masks in blue (0 for Brazil, 255 for the United States, 128 elsewhere). Both the WebGL globe and the Canvas 2D map apply the active theme locally. If WebGL cannot start or loses its context, keep the same orthographic view, zoom, controls and live activity on the 2D map.
+The [local Earth texture](public/maps/earth.png) uses [Natural Earth 1:50m map units, v5.1.2](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_50m_admin_0_map_units.geojson) under [Natural Earth's public domain terms](https://www.naturalearthdata.com/about/terms-of-use/). The 3328 × 1664 equirectangular image encodes land in red and boundaries in green. Blue stores the one-based index in the sorted list of 249 ISO 3166-1 alpha-2 codes. Zero is neutral. Both renderers use these IDs to highlight and select countries. If WebGL cannot start or loses its context, keep the same orthographic view, zoom, controls and live activity on the Canvas 2D map.
+
+To [regenerate the texture](scripts/generate-earth.mjs), install Node.js, librsvg (`rsvg-convert`) and ImageMagick (`magick`). Run this from the repository root with the downloaded GeoJSON file.
+
+```sh
+node apps/web/scripts/generate-earth.mjs /path/to/ne_50m_admin_0_map_units.geojson
+```
 
 Both projections use the same approximate city markers. Keep one [country point](src/features/home/globe/country-points.json) per country for country-only estimates and activity beyond the city limit. These references never serve as arc destinations. The coordinates are longitude and latitude pairs sampled inside Natural Earth map units, using the same 1:50m data and [1:10m v5.1.1](https://naturalearth.s3.amazonaws.com/10m_cultural/ne_10m_admin_0_map_units.zip) for small territories and boundary checks.
 

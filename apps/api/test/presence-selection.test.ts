@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { presenceRevisionSchema, presenceViewSchema } from "@ollu/contracts";
-import { connect, guest, nextActivity, nextEvent, startApi } from "./presence-client.js";
+import { connect, guest, nextActivity, nextEvent, startApi, startApiWithTargets } from "./presence-client.js";
 
 const brazil = { countryRoom: "BR", mode: "text" };
 const video = { countryRoom: "US", mode: "video" };
@@ -10,7 +10,7 @@ const local = { countries: {}, origin: { precision: "unknown" } };
 
 test("a Guest moves once across instances and all tabs follow the accepted group", async (context) => {
   const namespace = randomUUID();
-  const first = await startApi(context, namespace);
+  const first = await startApiWithTargets(context, namespace);
   const second = await startApi(context, namespace);
   const cookie = await guest(first);
   const page = await connect(context, first, cookie);
@@ -35,7 +35,7 @@ test("a Guest moves once across instances and all tabs follow the accepted group
 });
 
 test("a stale reconnect cannot undo a newer choice even after returning to the same room", async (context) => {
-  const url = await startApi(context);
+  const url = await startApiWithTargets(context);
   const cookie = await guest(url);
   const page = await connect(context, url, cookie);
   page.emit("presence:resume", brazil);
@@ -59,7 +59,7 @@ test("a stale reconnect cannot undo a newer choice even after returning to the s
 
 test("concurrent choices converge on the last accepted pair and invalid edits leave it intact", async (context) => {
   const namespace = randomUUID();
-  const first = await startApi(context, namespace);
+  const first = await startApiWithTargets(context, namespace);
   const second = await startApi(context, namespace);
   const cookie = await guest(first);
   const page = await connect(context, first, cookie);
@@ -89,7 +89,7 @@ test("concurrent choices converge on the last accepted pair and invalid edits le
   assert.deepEqual(await Promise.all(views.map((read) => read(revision))), [final, final]);
 
   for (const invalid of [
-    { ...voice, countryRoom: "PT" }, { ...video, mode: "audio" }, { ...brazil, id: "fake" },
+    { ...voice, countryRoom: "ZZ" }, { ...video, mode: "audio" }, { ...brazil, id: "fake" },
   ]) {
     tab.emit("presence:select", invalid);
     assert.deepEqual(await nextEvent(tab, "presence:error"), { reason: "invalid-selection" });

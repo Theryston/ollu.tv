@@ -125,7 +125,7 @@ test("the city limit preserves the room's destination and complete group totals"
   await add("US", "New York");
   await add("BR", "Salvador");
   await add("BR", "Salvador");
-  const [snapshot] = await repository.snapshot([observer]);
+  const { views: [snapshot] } = await repository.snapshot([observer]);
   assert.ok(snapshot);
   const { online, countries, cities } = snapshot.summary;
   assert.equal(online, presenceCityLimit + 4);

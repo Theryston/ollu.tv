@@ -1,10 +1,11 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { chooseCountry, countrySelector, test } from "./country-selector";
 import { exploreMap } from "./explore-map";
 
 test("switching Country Rooms moves the Earth to the new room", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
   await page.goto("/en");
-  await page.getByRole("radio", { name: "Brazil" }).click();
+  await chooseCountry(page, "Brazil");
   const globe = page.getByRole("application", { name: "Explore the globe" });
   await expect(globe).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
   await expect(globe).toHaveAccessibleDescription(/4°S 53°W.*150%/);
@@ -21,14 +22,14 @@ test("switching Country Rooms moves the Earth to the new room", async ({ page })
   }
   const brazil = await centerImage();
 
-  await page.getByRole("radio", { name: "United States" }).click();
+  await chooseCountry(page, "United States");
   await expect(globe).toHaveAccessibleDescription(/34°N 84°W.*150%/);
   await expect.poll(centerImage).not.toEqual(brazil);
 });
 
 test("keyboard exploration and zoom survive Mode changes until reset", async ({ page }) => {
   await page.goto("/pt-br");
-  await page.getByRole("radio", { name: "Brasil" }).click();
+  await chooseCountry(page, "Brasil");
   const globe = page.getByRole("application", { name: "Explorar o globo" });
   await globe.press("ArrowRight");
   await globe.press("ArrowUp");
@@ -39,7 +40,7 @@ test("keyboard exploration and zoom survive Mode changes until reset", async ({ 
   await expect(globe).toHaveAccessibleDescription(/6°N 43°O.*175%/);
   await page.getByRole("button", { name: "Centralizar no Brasil" }).press("Enter");
   await expect(globe).toHaveAccessibleDescription(/4°S 53°O.*150%/);
-  await expect(page.getByRole("radio", { name: "Brasil" })).toBeChecked();
+  await expect(countrySelector(page)).toContainText("Brasil");
   await expect(page.getByRole("radio", { name: "Vídeo" })).toBeChecked();
 });
 
