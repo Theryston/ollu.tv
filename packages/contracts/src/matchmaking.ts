@@ -36,6 +36,7 @@ const pairViewSchema = z.strictObject({
 export const matchViewSchema = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("idle"), version }),
   searchViewSchema,
+  searchViewSchema.extend({ status: z.literal("waiting-for-new") }),
   pairViewSchema,
   pairViewSchema.omit({ partner: true }).extend({ status: z.literal("departed") }),
   searchViewSchema.extend({ status: z.literal("connecting"), attemptId: z.uuid() }),
