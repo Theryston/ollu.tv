@@ -1,0 +1,69 @@
+.home {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+  background: radial-gradient(ellipse 750px 440px at 53% 0, var(--secondary), transparent 93%);
+}
+
+.wrap {
+  width: min(1160px, 100% - 80px);
+  margin-inline: auto;
+}
+
+.hero {
+  display: grid;
+  justify-items: center;
+  padding: 63px 0 43px;
+  text-align: center;
+}
+
+.hero h1 {
+  font-size: clamp(49px, 6.8vw, 92px);
+  letter-spacing: -0.075em;
+  word-spacing: 0.035em;
+  line-height: 0.98;
+  font-weight: 640;
+}
+
+@media (width < 370px) {
+  .hero h1:lang(en) span {
+    display: inline;
+  }
+}
+
+.hero h1 span {
+  color: color-mix(in srgb, var(--muted-foreground) 85%, var(--foreground));
+}
+
+.hero p {
+  color: var(--muted-foreground);
+  margin-top: 18px;
+  font-size: 17px;
+  max-width: 530px;
+  text-wrap: balance;
+}
+
+@media (width < 761px) {
+  .wrap {
+    width: calc(100% - 36px);
+  }
+
+  .hero {
+    padding: 40px 0 25px;
+  }
+
+  .hero h1 {
+    font-size: clamp(41px, 10.5vw, 66px);
+    max-width: 520px;
+  }
+
+  .hero h1 span {
+    display: block;
+  }
+
+  .hero p {
+    margin-top: 12px;
+    font-size: 15px;
+    max-width: 360px;
+  }
+}

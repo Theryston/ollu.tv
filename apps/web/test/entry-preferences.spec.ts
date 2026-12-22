@@ -9,22 +9,33 @@ test("the root redirects to the preferred supported language", async ({ request 
   expect(new URL(response.url()).pathname).toBe("/pt-br");
   const html = await response.text();
   expect(html).toContain('<html lang="pt-BR"');
-  expect(html).toContain("<h1>Bem-vindo ao Ollu.tv.</h1>");
+  expect(html).toContain("Uma sala.");
 });
 
 test("a language prefix takes precedence over a previously selected locale", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("ollu.interface-language", "pt-BR"));
   await page.goto("/pt-br");
   await page.goto("/en");
 
   expect(new URL(page.url()).pathname).toBe("/en");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  await expect(page.getByRole("heading")).toHaveText("Welcome to Ollu.tv.");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("One room.");
 });
 
-test("the root remembers the last selected language", async ({ page }) => {
-  await page.goto("/pt-br");
-  await page.goto("/");
+test("changing Interface Language preserves the Country Room and Mode across visits", async ({
+  page,
+}) => {
+  await page.goto("/en");
+  await page.getByRole("radio", { name: "United States" }).click();
+  await page.getByRole("radio", { name: "Voice" }).click();
+  await page.getByRole("combobox", { name: "Interface language" }).click();
+  await page.getByRole("option", { name: "Português" }).click();
 
-  expect(new URL(page.url()).pathname).toBe("/pt-br");
+  await expect(page).toHaveURL(/\/pt-br$/);
+  await expect(page.getByRole("radio", { name: "Estados Unidos" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Voz" })).toBeChecked();
+
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/pt-br$/);
+  await expect(page.getByRole("radio", { name: "Estados Unidos" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Voz" })).toBeChecked();
 });

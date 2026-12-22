@@ -2,31 +2,67 @@ import { expect, test } from "@playwright/test";
 
 const suggestion = "http://127.0.0.1:3411/country-room/suggestion";
 
-for (const [country, room] of [
-  ["US", "US"],
-  ["XX", "BR"],
+for (const [country, room, name] of [
+  ["US", "US", "United States"],
+  ["XX", "BR", "Brazil"],
 ] as const) {
-  test(`the browser can read the ${room} suggestion from the running API`, async ({ page }) => {
+  test(`the form selects ${name} based on the running API's suggestion`, async ({ page }) => {
     await page.route(suggestion, (route) =>
       route.continue({
         headers: { ...route.request().headers(), "cf-ipcountry": country },
       }),
     );
-    await page.goto("/");
+    const request = page.waitForResponse(suggestion);
+    await page.goto("/en");
 
-    const result = await page.evaluate(async (url) => {
-      const response = await fetch(url);
-      return {
-        status: response.status,
-        body: await response.json(),
-        cacheControl: response.headers.get("cache-control"),
-      };
-    }, suggestion);
-
-    expect(result).toEqual({
-      status: 200,
-      body: { countryRoom: room },
-      cacheControl: "private, no-store",
-    });
+    const response = await request;
+    expect(response.status()).toBe(200);
+    expect(await response.headerValue("cache-control")).toBe("private, no-store");
+    expect(await response.json()).toEqual({ countryRoom: room });
+    await expect(page.getByRole("radio", { name })).toBeChecked();
   });
 }
+
+test("a failed suggestion leaves Brazil editable and a saved choice takes precedence", async ({
+  page,
+}) => {
+  await page.route(suggestion, (route) =>
+    route.fulfill({
+      status: 503,
+      headers: { "access-control-allow-origin": "*" },
+    }),
+  );
+  const request = page.waitForResponse(suggestion);
+  await page.goto("/en");
+  expect((await request).status()).toBe(503);
+  await expect(page.getByRole("radio", { name: "Brazil" })).toBeChecked();
+  const unitedStates = page.getByRole("radio", { name: "United States" });
+  await unitedStates.click();
+  await expect(unitedStates).toBeChecked();
+
+  await page.unroute(suggestion);
+  await page.reload();
+  await expect(unitedStates).toBeChecked();
+});
+
+test("confirming the default room takes precedence over a late suggestion", async ({ page }) => {
+  const response = Promise.withResolvers<void>();
+  await page.route(suggestion, async (route) => {
+    await response.promise;
+    await route.fulfill({
+      json: { countryRoom: "US" },
+      headers: { "access-control-allow-origin": "*" },
+    });
+  });
+
+  const request = page.waitForRequest(suggestion);
+  await page.goto("/en");
+  await request;
+  const brazil = page.getByRole("radio", { name: "Brazil" });
+  await brazil.click();
+  response.resolve();
+  await expect(brazil).toBeChecked();
+  await page.reload();
+  await expect(brazil).toBeChecked();
+  expect(await page.evaluate(() => localStorage.getItem("ollu.country-room"))).toBe("BR");
+});

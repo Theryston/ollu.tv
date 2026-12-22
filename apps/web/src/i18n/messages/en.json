@@ -1,5 +1,44 @@
 {
+  "common": {
+    "close": "Close",
+    "language": "Interface language",
+    "languages": { "en": "English", "pt-br": "Português" },
+    "theme": "Theme",
+    "themes": { "system": "System", "light": "Light", "dark": "Dark" }
+  },
   "home": {
-    "welcome": "Welcome to Ollu.tv."
+    "navigation": "Homepage",
+    "how": "How it works",
+    "headline": "One room.",
+    "accent": "One conversation.",
+    "intro": "Pick a country room for a one-on-one conversation by text, voice, or video.",
+    "join": "Join a conversation",
+    "guest": "Join as a guest",
+    "guestShort": "Guest",
+    "room": "Country room",
+    "rooms": { "BR": "Brazil", "US": "United States" },
+    "mode": "Conversation mode",
+    "modes": { "text": "Text", "voice": "Voice", "video": "Video" },
+    "start": "Start chatting",
+    "preview": "Match preview",
+    "you": "You",
+    "match": "Match",
+    "selection": "Your selection",
+    "roomStep": "Choose a country room",
+    "roomDescription": "Meet someone who picked the same room.",
+    "guestDescription": "Start without an account or email address.",
+    "controlStep": "Leave or report anytime",
+    "controlDescription": "You decide when to end a conversation.",
+    "attribution": "Country data by IPinfo",
+    "safety": "Safety",
+    "safetyTitle": "Conversation safety",
+    "safetyBody": "Ollu.tv is for adults aged 18 and over. Keep your personal details private. You can leave a conversation at any time and report the other person during the chat or within ten minutes of ending it.",
+    "history": "Ollu.tv keeps conversation history for moderation. This includes messages, shared media and recordings of voice and video calls.",
+    "beforeJoining": "Before you join",
+    "ageCheck": "I confirm that I am 18 or older.",
+    "continue": "Continue",
+    "unavailable": "Chat is not available yet",
+    "unavailableBody": "This room isn’t accepting connections yet. You haven’t joined a queue.",
+    "back": "Back to homepage"
   }
 }

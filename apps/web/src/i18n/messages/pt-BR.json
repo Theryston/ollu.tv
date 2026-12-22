@@ -1,5 +1,44 @@
 {
+  "common": {
+    "close": "Fechar",
+    "language": "Idioma da interface",
+    "languages": { "en": "English", "pt-br": "Português" },
+    "theme": "Tema",
+    "themes": { "system": "Sistema", "light": "Claro", "dark": "Escuro" }
+  },
   "home": {
-    "welcome": "Bem-vindo ao Ollu.tv."
+    "navigation": "Página inicial",
+    "how": "Como funciona",
+    "headline": "Uma sala.",
+    "accent": "Uma conversa.",
+    "intro": "Escolha uma sala por país e conheça alguém em uma conversa a dois por texto, voz ou vídeo.",
+    "join": "Entre em uma conversa",
+    "guest": "Entre como visitante",
+    "guestShort": "Visitante",
+    "room": "Sala por país",
+    "rooms": { "BR": "Brasil", "US": "Estados Unidos" },
+    "mode": "Modo de conversa",
+    "modes": { "text": "Texto", "voice": "Voz", "video": "Vídeo" },
+    "start": "Começar a conversar",
+    "preview": "Prévia da conexão",
+    "you": "Você",
+    "match": "Par",
+    "selection": "Sua seleção",
+    "roomStep": "Escolha uma sala por país",
+    "roomDescription": "Conheça alguém que escolheu a mesma sala.",
+    "guestDescription": "Comece sem conta ou e-mail.",
+    "controlStep": "Saia ou denuncie quando quiser",
+    "controlDescription": "Você decide quando encerrar a conversa.",
+    "attribution": "Dados de localização fornecidos pela IPinfo",
+    "safety": "Segurança",
+    "safetyTitle": "Segurança nas conversas",
+    "safetyBody": "O Ollu.tv é exclusivo para quem tem 18 anos ou mais. Preserve seus dados pessoais. Você pode sair a qualquer momento e denunciar a outra pessoa durante a conversa ou até dez minutos depois de encerrá-la.",
+    "history": "O Ollu.tv guarda o histórico das conversas para moderação. Isso inclui mensagens, arquivos compartilhados e gravações das chamadas de voz e vídeo.",
+    "beforeJoining": "Antes de entrar",
+    "ageCheck": "Confirmo que tenho 18 anos ou mais.",
+    "continue": "Continuar",
+    "unavailable": "O chat ainda não está disponível",
+    "unavailableBody": "Esta sala ainda não aceita conexões. Você não entrou em nenhuma fila.",
+    "back": "Voltar à página inicial"
   }
 }

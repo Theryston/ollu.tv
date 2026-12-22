@@ -1,16 +1,70 @@
 import { expect, test } from "@playwright/test";
 
-for (const [path, locale, welcome] of [
-  ["/en", "en", "Welcome to Ollu.tv."],
-  ["/pt-br", "pt-BR", "Bem-vindo ao Ollu.tv."],
+for (const [path, locale, headline, start] of [
+  ["/en", "en", "One room. One conversation.", "Start chatting"],
+  ["/pt-br", "pt-BR", "Uma sala. Uma conversa.", "Começar a conversar"],
 ] as const) {
-  test(`${path} displays the welcome message in ${locale}`, async ({ page }) => {
+  test(`${path} shows the entry panel in ${locale} without horizontal scrolling`, async ({
+    page,
+  }) => {
     const response = await page.goto(path);
 
     expect(response?.status()).toBe(200);
     expect(new URL(page.url()).pathname).toBe(path);
     await expect(page.locator("html")).toHaveAttribute("lang", locale);
-    await expect(page.getByRole("main")).toHaveText(welcome);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expect(page.getByRole("heading", { level: 1, name: headline })).toBeVisible();
+    await expect(page.getByRole("button", { name: start })).toBeVisible();
+    await expect(page.getByRole("radiogroup")).toHaveCount(2);
+    await expect(page.getByRole("radio", { checked: true })).toHaveCount(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
   });
 }
+
+test("keyboard selection, age confirmation and recording disclosure precede video entry", async ({
+  page,
+}) => {
+  await page.goto("/en");
+  await page.getByRole("radio", { name: "United States" }).click();
+  await page.getByRole("radio", { name: "Text" }).focus();
+  // Radix moves focus on the next task and selects while the arrow key is down.
+  for (const name of ["Voice", "Video"]) {
+    await page.keyboard.down("ArrowRight");
+    const radio = page.getByRole("radio", { name });
+    await expect(radio).toBeFocused();
+    await page.keyboard.up("ArrowRight");
+    await expect(radio).toBeChecked();
+  }
+  const video = page.getByRole("radio", { name: "Video" });
+
+  const start = page.getByRole("button", { name: "Start chatting" });
+  await start.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toHaveAccessibleName("Before you join");
+  await expect(dialog).toContainText("United States");
+  await expect(dialog).toContainText("Video");
+  await expect(dialog).toContainText(/record/i);
+  const next = dialog.getByRole("button", { name: "Continue" });
+  await expect(next).toBeDisabled();
+  await dialog.getByRole("checkbox", { name: /18/ }).press("Space");
+  await next.click();
+  await dialog.getByRole("button", { name: "Back to homepage" }).click();
+  await expect(start).toBeFocused();
+  await expect(video).toBeChecked();
+
+  await start.click();
+  await expect(dialog.getByRole("checkbox")).not.toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(start).toBeFocused();
+});
+
+test("the footer opens safety information and restores focus on dismissal", async ({ page }) => {
+  await page.goto("/en");
+  const safety = page.getByRole("contentinfo").getByRole("button", { name: "Safety" });
+  await safety.click();
+  const dialog = page.getByRole("dialog", { name: "Conversation safety" });
+  await expect(dialog).toContainText(/report/i);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(safety).toBeFocused();
+});
