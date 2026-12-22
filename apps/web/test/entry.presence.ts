@@ -119,7 +119,7 @@ test("a private city and public country totals stay independent of a saved US Vi
     await expect(arc).toHaveCount(0);
     await expect(globe.getByRole("img", { name: /Brazil · .* online/ })).toHaveCount(0);
     await origin.hover();
-    await expect(globe.getByRole("tooltip")).toHaveText("Brazil · 1 online");
+    await expect(globe.getByRole("tooltip")).toHaveText("You");
     const details = first.getByRole("button", { name: "By country" });
     await expect(details).toBeVisible();
     await expect(first.getByRole("figure")).toContainText("Test location");
@@ -143,7 +143,7 @@ test("a private city and public country totals stay independent of a saved US Vi
     const mobileGlobe = second.getByRole("application");
     await expect(mobileGlobe.getByText("Você · BR", { exact: true })).toBeVisible();
     await mobileGlobe.getByRole("img", { name: "Você · Brasil" }).tap();
-    await expect(mobileGlobe.getByRole("tooltip")).toHaveText("Brasil · 2 online");
+    await expect(mobileGlobe.getByRole("tooltip")).toHaveText("Você");
     await expect(mobileGlobe.getByRole("img", { name: "Arco ilustrativo · Brasil" })).toBeVisible();
     await second.getByRole("button", { name: "Por país" }).tap();
     const mobile = second.getByRole("dialog", { name: "Online por país" });

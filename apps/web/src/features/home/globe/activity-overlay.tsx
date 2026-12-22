@@ -123,9 +123,9 @@ export function ActivityOverlay({ view, presence, animated, simplified }: Props)
           role="tooltip"
           className={styles.label}
           data-below={selected.y < 64}
-          style={{ left: left(selected.x, 108), top: selected.y }}
+          style={{ left: left(selected.x, selected === viewer ? 32 : 108), top: selected.y }}
         >
-          {labels[selected.country]}
+          {selected === viewer ? you : labels[selected.country]}
         </span>
       )}
     </div>
