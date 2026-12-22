@@ -19,7 +19,8 @@
   margin-inline: 68px;
   overflow: hidden;
   user-select: none;
-  touch-action: pan-y pinch-zoom;
+  touch-action: none;
+  -webkit-touch-callout: none;
   cursor: grab;
   container-type: size;
 }

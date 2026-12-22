@@ -58,7 +58,7 @@
       "exploreMap": "Explore the 2D map",
       "explore": "Explore the globe",
       "position": "View centered at {coordinates}",
-      "instructions": "Use the arrow keys to rotate, the mouse wheel or plus and minus to zoom, and Home to return to the selected room.",
+      "instructions": "Drag in any direction to rotate. Pinch or spread two fingers to zoom, or use the mouse wheel. On a keyboard, use the arrow keys to rotate, plus and minus to zoom, and Home to return to the selected country.",
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out",
       "reset": { "BR": "Center on Brazil", "US": "Center on the United States" },

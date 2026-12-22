@@ -44,7 +44,7 @@ Use thin borders, compact controls, and generous space around major sections. Us
 1. **Header.** Keep the wordmark on the left and the Interface Language control in reach. Secondary navigation can move out of the compact header when its destinations remain available on the page.
 2. **Introduction.** Center a short headline and one supporting sentence. Explain that people choose where they want to meet someone for a one-to-one conversation over text, voice, or video.
 3. **Entry panel.** Put the Country Room selector first, then the Mode selector, then the full-width **Start chatting** button. Keep Guest access and the 18+ requirement visible near the panel heading.
-4. **Room preview.** Frame the selected Country Room at 150% on entry, room changes and reset. Zoom out just enough to keep the visitor's origin visible near the edge of the globe when needed. Preserve manual exploration during presence updates. Use fine curved grid lines, translucent green land and a stronger tint for the selected country. Keep the Room and Mode visible outside the graphics surface. The mouse wheel zooms over the map. Vertical touch swipes scroll the page. Dragging, zooming and returning to the selected country leave the form unchanged. Display activity only when backed by service data.
+4. **Room preview.** Frame the selected Country Room at 150% on entry, room changes and reset. Zoom out just enough to keep the visitor's origin visible near the edge of the globe when needed. Preserve manual exploration during presence updates. Use fine curved grid lines, translucent green land and a stronger tint for the selected country. Keep the Room and Mode visible outside the graphics surface. The mouse wheel zooms over the map. Drag with one finger in any direction to rotate, or pinch with two fingers to zoom. Keep the page steady during both gestures. Dragging, zooming and returning to the selected country leave the form unchanged. Display activity only when backed by service data.
 5. **Supporting information.** Use a compact strip below the panel for how Country Rooms work, Guest access, and leaving or reporting a Conversation. Keep safety information reachable from the footer.
 
 Keep the online count on the left of the globe header and the Country Room and Mode on the right. Include the viewer once and count only [compatible Guests](../../docs/adr/0001-matchmaking-by-country-room.md) from the selected country who chose the viewer's country and the same Mode. When the viewer's origin is unknown, show aggregate activity for the selected Country Room and Mode without a viewer marker or arc.
@@ -77,7 +77,7 @@ Start the compact layout around 760 px and adjust where the content needs more r
 - Give interactive controls a visible focus indicator and prefer touch targets of at least 44 × 44 px on compact layouts.
 - Use text, shape, or an indicator alongside color for selection, errors, and status. Keep decorative grids and glow out of the text and control surfaces.
 - Keep page copy, form labels, accessible names, and feedback in English and Brazilian Portuguese. Test both languages with keyboard navigation and at narrow widths.
-- Respect reduced-motion preferences. Change the globe focus immediately and keep manual controls available. Allow vertical page scrolling over the map on touch screens.
+- Respect reduced-motion preferences. Change the globe focus immediately and keep manual controls available. Keep page scrolling and browser zoom available outside the map surface.
 
 ## Implementation
 

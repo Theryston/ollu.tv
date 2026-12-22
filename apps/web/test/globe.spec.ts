@@ -43,7 +43,7 @@ test("keyboard exploration and zoom survive Mode changes until reset", async ({ 
   await expect(page.getByRole("radio", { name: "Vídeo" })).toBeChecked();
 });
 
-test("the wheel zooms and dragging explores without changing the form or blocking touch scrolling", async ({
+test("dragging rotates the globe and a pinch or wheel zooms without changing the form", async ({
   page, isMobile,
 }) => {
   await exploreMap(page, isMobile, "Explore the globe");

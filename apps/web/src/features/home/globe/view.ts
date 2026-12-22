@@ -10,6 +10,7 @@ import {
 } from "react";
 
 export type View = { latitude: number; longitude: number; zoom: number };
+type Contact = { id: number; type: string; x: number; y: number };
 
 export function radius(view: View, width: number, height: number) {
   return 0.435 * Math.min(width, height) * view.zoom;
@@ -124,12 +125,13 @@ export function useGlobeView(room: CountryRoom, origin?: VisitorOrigin) {
     }
   }, [animated]);
 
-  const zoom = useCallback((delta: number) => {
+  const zoom = useCallback((change: number | { scale: number }) => {
     exploring.current = room;
     cancelAnimationFrame(frame.current);
     frame.current = 0;
     setView((current) => {
-      const next = Math.max(minZoom, Math.min(maxZoom, current.zoom + delta));
+      const value = typeof change === "number" ? current.zoom + change : current.zoom * change.scale;
+      const next = Math.max(minZoom, Math.min(maxZoom, value));
       return next === current.zoom ? current : { ...current, zoom: next };
     });
   }, [room]);
@@ -160,32 +162,42 @@ export function useGlobeView(room: CountryRoom, origin?: VisitorOrigin) {
     }));
   }
 
-  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
+  const contacts = useRef<Contact[]>([]);
 
   function onPointerDown(event: PointerEvent<HTMLElement>) {
-    if (event.button !== 0 || !event.isPrimary) return;
-    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    const active = contacts.current;
+    if (event.button !== 0 || active.length >= 2) return;
+    if (active[0] && (active[0].type !== "touch" || event.pointerType !== "touch")) return;
+    active.push({ id: event.pointerId, type: event.pointerType, x: event.clientX, y: event.clientY });
   }
 
   function onPointerMove(event: PointerEvent<HTMLElement>) {
-    const start = drag.current;
-    if (!start || start.id !== event.pointerId) return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
+    const point = contacts.current.find(({ id }) => id === event.pointerId);
+    if (!point) return;
+    const other = contacts.current.find((contact) => contact !== point);
+    const dx = event.clientX - point.x;
+    const dy = event.clientY - point.y;
     const surface = event.currentTarget;
     if (!surface.hasPointerCapture(event.pointerId)) {
-      if (Math.hypot(dx, dy) < 4) return;
-      if (event.pointerType === "touch" && Math.abs(dy) > Math.abs(dx)) return;
+      // Leave taps on city markers alone until the gesture becomes a drag.
+      if (!other && Math.hypot(dx, dy) < 4) return;
       surface.setPointerCapture(event.pointerId);
     }
-    start.x = event.clientX;
-    start.y = event.clientY;
+    const previous = other && Math.hypot(point.x - other.x, point.y - other.y);
+    point.x = event.clientX;
+    point.y = event.clientY;
+    if (other) {
+      // Keep both positions current so the remaining finger can resume dragging.
+      const distance = Math.hypot(point.x - other.x, point.y - other.y);
+      if (previous && distance) zoom({ scale: distance / previous });
+      return;
+    }
     const degrees = 140 / (Math.min(surface.clientWidth, surface.clientHeight) * view.zoom);
     rotate(-dx * degrees, dy * degrees);
   }
 
-  function stopDrag() {
-    drag.current = null;
+  function release(event: PointerEvent<HTMLElement>) {
+    contacts.current = contacts.current.filter(({ id }) => id !== event.pointerId);
   }
 
   function onKeyDown(event: KeyboardEvent) {
@@ -211,9 +223,9 @@ export function useGlobeView(room: CountryRoom, origin?: VisitorOrigin) {
       onKeyDown,
       onPointerDown,
       onPointerMove,
-      onPointerCancel: stopDrag,
-      onPointerUp: stopDrag,
-      onPointerLeave: stopDrag,
+      onPointerCancel: release,
+      onPointerUp: release,
+      onPointerLeave: release,
     },
     canZoomIn: view.zoom < maxZoom,
     canZoomOut: view.zoom > minZoom,

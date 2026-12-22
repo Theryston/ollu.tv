@@ -29,7 +29,7 @@ test("a 2D map, entry and safety remain available when 3D cannot start", async (
   await expect(page.getByRole("radio", { name: "Voice" })).toBeChecked();
 });
 
-test("the wheel zooms and dragging explores without changing the form or blocking touch scrolling", async ({
+test("dragging rotates the 2D map and a pinch or wheel zooms without changing the form", async ({
   page, isMobile,
 }) => {
   await exploreMap(page, isMobile, "Explore the 2D map");
