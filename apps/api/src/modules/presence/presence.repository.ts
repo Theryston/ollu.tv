@@ -85,7 +85,7 @@ local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
 // Origins are empty, a country, or a normalized country:city:region key. One Guest
 // contributes to each applicable total once, regardless of their open tabs.
 const counts = `
-local groups, totals, departures, origins, revisions, markers, countries = unpack(KEYS)
+local groups, totals, departures, origins, revisions, markers, countries, matchPrefix = unpack(KEYS)
 -- A target change can check country availability in the same atomic operation.
 local function countCountry(code, delta)
   if redis.call("HINCRBY", countries, code, delta) == 0 then redis.call("HDEL", countries, code) end
@@ -128,6 +128,9 @@ local function remove(id)
   redis.call("HDEL", origins, id)
   redis.call("HDEL", groups, id)
   redis.call("HDEL", revisions, id)
+  if redis.call("HEXISTS", matchPrefix .. "states", id) == 0 then
+    redis.call("HDEL", matchPrefix .. "versions", id)
+  end
   redis.call("ZREM", departures, id)
 end
 
@@ -140,7 +143,7 @@ end
 // Only an accepted selection may move an identity. Heartbeats extend the
 // connection's lease without re-applying a tab's earlier selection.
 const updateMembership = clock + counts + `
-local tabs = KEYS[8]
+local tabs = KEYS[9]
 local id, tab, operation, group, origin, marker, expected, override = unpack(ARGV)
 local previous = redis.call("HGET", groups, id)
 local revision = 1
@@ -184,7 +187,10 @@ if operation == "select" or operation == "resume" or operation == "origin" then
     if #origin > 2 then marker = redis.call("HGET", markers, previous .. ":" .. origin) end
   end
   local current = redis.call("HGET", revisions, id)
-  local preserve = operation == "origin" or (operation == "resume" and previous and current ~= expected)
+  -- Serialize edits and starts across tabs. An ignored edit must still acknowledge
+  -- the accepted revision so its client can reconcile without reconnecting.
+  local locked = previous and redis.call("HEXISTS", matchPrefix .. "states", id) == 1
+  local preserve = locked or operation == "origin" or (operation == "resume" and previous and current ~= expected)
   local target, source = string.sub(group, 1, 2), string.sub(origin, 1, 2)
   local explicit = operation == "select" or expected ~= ""
   if explicit and not preserve and target ~= string.sub(previous or "", 1, 2) and target ~= source then
@@ -251,6 +257,7 @@ export class PresenceRepository implements OnModuleDestroy {
     this.prefix = `${config.presenceNamespace}:presence:`;
     this.keys = ["groups", "totals", "departures", "origins", "revisions", "markers", "countries"]
       .map((name) => this.prefix + name);
+    this.keys.push(`${config.presenceNamespace}:match:`);
     this.redis = new Redis(config.redisUrl, {
       commandTimeout: 2_000,
       maxRetriesPerRequest: 1,

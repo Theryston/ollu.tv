@@ -3,9 +3,10 @@ import { ConfigModule } from "./config/config.module.js";
 import { CountryRoomModule } from "./modules/country-room/country-room.module.js";
 import { DatabaseModule } from "./modules/database/database.module.js";
 import { HealthModule } from "./modules/health/health.module.js";
+import { MatchmakingModule } from "./modules/matchmaking/matchmaking.module.js";
 import { PresenceModule } from "./modules/presence/presence.module.js";
 
 @Module({
-  imports: [ConfigModule, DatabaseModule, CountryRoomModule, HealthModule, PresenceModule],
+  imports: [ConfigModule, DatabaseModule, CountryRoomModule, HealthModule, MatchmakingModule, PresenceModule],
 })
 export class AppModule {}

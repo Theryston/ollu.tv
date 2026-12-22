@@ -1,0 +1,38 @@
+import { z } from "zod";
+import { presenceGroupSchema } from "./presence.ts";
+
+const version = z.int().nonnegative();
+
+export const matchCommandSchema = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("start"), version, group: presenceGroupSchema }),
+  z.strictObject({ action: z.literal("cancel"), searchId: z.uuid() }),
+]);
+export type MatchCommand = z.infer<typeof matchCommandSchema>;
+
+export type StartCommand = Extract<MatchCommand, { action: "start" }>;
+
+export const searchViewSchema = z.strictObject({
+  status: z.literal("searching"),
+  version,
+  group: presenceGroupSchema,
+  startedAt: z.int().positive(),
+  searchId: z.uuid(),
+  controls: z.boolean(),
+});
+export const matchViewSchema = z.discriminatedUnion("status", [
+  z.strictObject({ status: z.literal("idle"), version }),
+  searchViewSchema,
+]);
+export type MatchView = z.infer<typeof matchViewSchema>;
+
+export const matchReplySchema = z.discriminatedUnion("ok", [
+  z.strictObject({ ok: z.literal(true), view: matchViewSchema }),
+  z.strictObject({
+    ok: z.literal(false),
+    reason: z.enum([
+      "invalid-command", "age-required", "forbidden", "unavailable", "unknown-origin", "selection-changed",
+      "stale", "not-controller",
+    ]),
+  }),
+]);
+export type MatchReply = z.infer<typeof matchReplySchema>;

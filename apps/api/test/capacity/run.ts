@@ -49,7 +49,10 @@ async function subscribe(person: Guest, node: number, saved = person.group) {
   });
   const tab: Tab = { socket, node, received: 0 };
   person.tabs.push(tab);
-  socket.onAny((name) => assert.ok(name === "presence:view" || name === "presence:countries"));
+  socket.onAny((name, message: unknown) => {
+    if (name === "match:view") assert.deepEqual(message, { status: "idle", version: 0 });
+    else assert.ok(name === "presence:view" || name === "presence:countries");
+  });
   socket.on("presence:countries", (data: unknown) => {
     const countries = availableCountriesSchema.parse(data);
     assert.notDeepEqual(countries, tab.countries, "Unchanged countries were sent twice");

@@ -1,10 +1,13 @@
 import { ForbiddenException, type OnModuleDestroy } from "@nestjs/common";
 import { type OnGatewayInit, SubscribeMessage, WebSocketGateway } from "@nestjs/websockets";
-import { presenceCityKey, type PresenceCity, type VisitorOrigin } from "@ollu/contracts";
+import { matchCommandSchema, type MatchReply, presenceCityKey, type PresenceCity, type VisitorOrigin } from "@ollu/contracts";
 import type { Server, Socket } from "socket.io";
 import { ResolveVisitorOriginService } from "../geolocation/services/resolve-visitor-origin.service.js";
 import { CheckGuestAccessService } from "../guests/services/check-guest-access.service.js";
 import { ResolveGuestService } from "../guests/services/resolve-guest.service.js";
+import { CancelSearchService } from "../matchmaking/services/cancel-search.service.js";
+import { PublishMatchesService } from "../matchmaking/services/publish-matches.service.js";
+import { StartSearchService } from "../matchmaking/services/start-search.service.js";
 import { PresenceRepository } from "./presence.repository.js";
 import { EnableLocalSimulationService, type LocalSimulation } from "./services/enable-local-simulation.service.js";
 import { SelectGroupService } from "./services/select-group.service.js";
@@ -14,6 +17,7 @@ export type Visitor = Socket & {
     guestId: string;
     origin: VisitorOrigin;
     revision?: number;
+    matchVersion?: number;
     lastView?: string;
     lastCountries?: string;
     lastOrigin?: string;
@@ -35,6 +39,7 @@ function currentOrigin(origin: VisitorOrigin, country: string, city?: PresenceCi
 @WebSocketGateway({ transports: ["websocket"] })
 export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
+  private matchTimer?: NodeJS.Timeout;
   private heartbeat?: NodeJS.Timeout;
   private busy = false;
 
@@ -42,6 +47,9 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
     private readonly resolveGuest: ResolveGuestService,
     private readonly checkAccess: CheckGuestAccessService,
     private readonly resolveOrigin: ResolveVisitorOriginService,
+    private readonly startSearch: StartSearchService,
+    private readonly cancelSearch: CancelSearchService,
+    private readonly publishMatches: PublishMatchesService,
     private readonly selectGroup: SelectGroupService,
     private readonly presence: PresenceRepository,
     private readonly enableSimulation: EnableLocalSimulationService,
@@ -60,6 +68,7 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
       }
     });
     this.timer = setInterval(() => void this.broadcast(server), 250);
+    this.matchTimer = setInterval(() => void this.publishMatches.execute(server.sockets.sockets.values()), 100);
     this.heartbeat = setInterval(() => {
       for (const socket of server.sockets.sockets.values()) {
         if (socket.data.revision) void this.renew(socket);
@@ -104,11 +113,30 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
       const restore = simulation && origin !== simulation.original
         ? { original: simulation.original, override: origin } : undefined;
       await Promise.all([
+        this.cancelSearch.execute(guestId, socket.id),
         this.presence.disconnect(guestId, socket.id, restore),
         simulation?.clear(),
       ]);
     } catch {
       // The abandoned connection's lease still expires.
+    }
+  }
+
+  @SubscribeMessage("match:command")
+  async match(socket: Visitor, input: unknown): Promise<MatchReply> {
+    const command = matchCommandSchema.safeParse(input);
+    if (!command.success || !socket.data.revision) return { ok: false, reason: "invalid-command" };
+    try {
+      if (command.data.action === "cancel") {
+        return await this.cancelSearch.execute(socket.data.guestId, socket.id, command.data.searchId);
+      }
+      return await this.startSearch.execute(socket.data.guestId, socket.id, socket.request.headers, command.data);
+    } catch (error) {
+      if (error instanceof ForbiddenException) {
+        await this.forbid(socket);
+        return { ok: false, reason: "forbidden" };
+      }
+      return { ok: false, reason: "unavailable" };
     }
   }
 
@@ -133,6 +161,7 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
         return;
       }
       socket.data.revision = revision;
+      if (operation === "resume") socket.data.matchVersion = undefined;
       socket.data.lastView = undefined;
       return revision;
     } catch (error) {
@@ -181,5 +210,6 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
   onModuleDestroy() {
     clearInterval(this.timer);
     clearInterval(this.heartbeat);
+    clearInterval(this.matchTimer);
   }
 }

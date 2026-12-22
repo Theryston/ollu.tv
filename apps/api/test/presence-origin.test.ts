@@ -134,6 +134,7 @@ test("unlocated observers can browse totals but never become a reciprocal destin
   const received: unknown[] = [];
   second.onAny((event: string, message: unknown) => {
     if (event === "presence:countries") availableCountriesSchema.parse(message);
+    else if (event === "match:view") assert.deepEqual(message, { status: "idle", version: 0 });
     else received.push([event, activity(message)]);
   });
 
