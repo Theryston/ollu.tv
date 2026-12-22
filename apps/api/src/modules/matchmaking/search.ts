@@ -24,10 +24,21 @@ local function waiting(state)
   return prefix .. "waiting:" .. state.origin .. ":" .. state.group.countryRoom .. ":" .. state.group.mode
 end
 
+local function unqueue(state)
+  local pool = waiting(state)
+  redis.call("ZREM", pool, state.id)
+  redis.call("ZREM", pool .. ":priority", state.id)
+end
+
+local function available(state)
+  local pool = waiting(state)
+  redis.call("ZADD", pool, state.startedAt, state.id)
+  if state.losses == 2 then redis.call("ZADD", pool .. ":priority", state.startedAt, state.id) end
+end
+
 local function enqueue(state)
   state.status = "searching"
   state.peer, state.attemptId, state.deadline, state.acknowledged = nil, nil, nil, nil
-  redis.call("ZADD", waiting(state), state.startedAt, state.id)
   redis.call("ZADD", due, now, state.id)
   save(state)
 end
@@ -45,7 +56,7 @@ local function reachable(state)
 end
 
 local function remove(state)
-  redis.call("ZREM", waiting(state), state.id)
+  unqueue(state)
   redis.call("ZREM", due, state.id)
   redis.call("HDEL", states, state.id)
   return redis.call("HINCRBY", versions, state.id, 1)
