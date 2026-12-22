@@ -91,6 +91,7 @@ export function EntryPanel() {
               <div className="grid gap-2 text-sm">
                 <p role="alert" className="text-destructive">
                   {search.failure === "unknown-origin" ? t("search.unknown")
+                    : search.failure === "origin-changed" ? t("search.moved")
                     : search.failure === "selection-changed" ? t("search.changed", { summary })
                     : t("search.failed")}
                 </p>

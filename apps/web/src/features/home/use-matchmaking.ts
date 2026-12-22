@@ -24,6 +24,7 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
   const accept = useCallback((next: MatchView) => {
     if (latest.current && next.version <= latest.current.version) return;
     if (next.status === "idle" || !next.controls) resumeId.current = undefined;
+    if (next.status !== "idle") setFailure(null);
     latest.current = next;
     setView(next);
   }, []);
@@ -196,5 +197,11 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
     };
   }, [controls]);
 
-  return { bind, reset, recover, start, retry, change, cancel, next, leave, transfer, active, starting, failure };
+  const interrupted = view?.status === "idle" && view.reason === "origin-changed";
+  const feedback = interrupted && !failure
+    ? presence.view?.origin.precision === "unknown" ? "unknown-origin" : "origin-changed"
+    : failure;
+  return {
+    bind, reset, recover, start, retry, change, cancel, next, leave, transfer, active, starting, failure: feedback,
+  };
 }

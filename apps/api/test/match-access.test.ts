@@ -112,3 +112,20 @@ for (const action of ["cancel", "leave"] as const) {
     }
   });
 }
+
+test("a Ban between acknowledgments prevents disclosure and revokes even an already released reservation", async (context) => {
+  const { guest, peer, one, two, ban, denied, cleanup } = await participants(context);
+  try {
+    await guest.command({ action: "acknowledge", attemptId: one.attemptId });
+    const closed = denied();
+    await ban();
+    const [late] = await Promise.all([
+      peer.command({ action: "acknowledge", attemptId: two.attemptId }), closed,
+    ]);
+    assert.deepEqual(late, { ok: false, reason: "stale" });
+    assert.equal((await peer.wait("searching", two.version)).startedAt, two.startedAt);
+    assert.ok(!peer.views.some((view) => "partner" in view));
+  } finally {
+    await cleanup();
+  }
+});

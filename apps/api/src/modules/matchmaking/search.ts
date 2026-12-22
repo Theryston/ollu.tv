@@ -120,7 +120,13 @@ local function takeControl(state, tab, resumeId)
 end
 
 local function release(state, restore)
-  if not restore or country(state.id) ~= state.origin then remove(state)
+  if not restore then
+    -- Reservation or acknowledgment caught a denial before the access sweep.
+    -- Leave the identity due for revocation even after removing this attempt.
+    redis.call("SADD", prefix .. "denied", state.id)
+    redis.call("EXPIRE", prefix .. "denied", 30)
+    remove(state)
+  elseif country(state.id) ~= state.origin then remove(state)
   elseif reachable(state) then enqueue(state)
   else suspend(state, math.min(now, leaseEnd(state))) end
 end

@@ -77,3 +77,20 @@ test("a city change keeps the queue position and the confirmed location stays fi
   await newPeer.start();
   await Promise.all([guest.wait("connecting", pair.version), newPeer.wait("connecting")]);
 });
+
+test("a suspended search cannot resume in a different country", async (context) => {
+  const [first, second] = await workers(context);
+  const guest = await player(context, first, "salvador", "US");
+  const observer = await openTab(context, second, guest.cookie, guest.group);
+  const start = await guest.start();
+  assert.ok(start.ok && start.resumeId);
+  guest.socket.disconnect();
+  const paused = await observer.wait("suspended");
+  const tab = await move(context, second, guest, "CA");
+  const stopped = await observer.wait("idle", paused.version);
+  assert.equal(stopped.reason, "origin-changed");
+  assert.deepEqual(await tab.command({ action: "resume", resumeId: start.resumeId }), { ok: false, reason: "stale" });
+  const fresh = await tab.start(stopped.version);
+  assert.ok(fresh.ok && fresh.view.status === "searching");
+  assert.notEqual(fresh.view.searchId, paused.searchId);
+});

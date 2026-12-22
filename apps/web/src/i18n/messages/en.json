@@ -106,6 +106,7 @@
       "again": "Search again",
       "cancel": "Cancel",
       "unknown": "We couldn’t estimate your country. Try again to refresh your location.",
+      "moved": "Your estimated country changed, so we stopped the search. Start again when you’re ready.",
       "retry": "Try again",
       "changed": "Your selection changed to {summary}. Check it before starting again.",
       "failed": "We couldn’t start your search. Review your choices and try again.",

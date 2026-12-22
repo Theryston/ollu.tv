@@ -130,6 +130,7 @@ local function removeMembership(id)
   redis.call("HDEL", groups, id)
   redis.call("HDEL", revisions, id)
   redis.call("SREM", matchPrefix .. "interruptions", id)
+  redis.call("SREM", matchPrefix .. "denied", id)
   if redis.call("HEXISTS", matchPrefix .. "states", id) == 0 then
     redis.call("HDEL", matchPrefix .. "versions", id)
   end
@@ -288,10 +289,12 @@ export class PresenceRepository implements OnModuleDestroy {
 
   async participants() {
     // Check once per namespace, including Guests whose only worker stopped.
-    // Versions survive a revoked reservation until the membership is removed.
     if (!await this.redis.set(this.matchPrefix + "access-check", "1", "PX", 400, "NX")) return [];
-    const ids = await this.redis.hkeys(this.matchPrefix + "versions");
-    return ids.filter((id) => !id.startsWith("simulation:"));
+    const [active, denied] = await Promise.all([
+      this.redis.hkeys(this.matchPrefix + "states"),
+      this.redis.smembers(this.matchPrefix + "denied"),
+    ]);
+    return [...active, ...denied].filter((id) => !id.startsWith("simulation:"));
   }
 
   heartbeat(id: string, tab: string) {
