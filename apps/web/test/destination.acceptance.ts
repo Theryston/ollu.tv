@@ -236,7 +236,7 @@ test("adaptive detail preserves the matched city, total and controls through the
     await expect(globe).toBeVisible();
     await expect(status).toHaveText(before);
     await expect(next).toBeInViewport();
-    await slowMovement(globe, 3_000);
+    await slowMovement(page.getByRole("application"), 3_000);
     const map = page.getByRole("application", { name: "Explore the 2D map" });
     await expect(map).toHaveAttribute("aria-busy", "false");
     await page.getByRole("button", { name: "Show destination" }).click();

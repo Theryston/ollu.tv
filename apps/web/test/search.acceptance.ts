@@ -5,7 +5,7 @@ test("Start waits in the chosen Mode and Cancel, Escape and Back each end the se
   page, context, baseURL,
 }) => {
   await context.addCookies([{ name: "ollu.origin", value: "BR", url: baseURL! }]);
-  await page.addInitScript(() => localStorage.setItem("ollu.country-room", "JP"));
+  await page.addInitScript(() => localStorage.setItem("ollu.country-room", "DE"));
   await page.goto("/en");
   const start = page.getByRole("button", { name: "Start chatting" });
   for (const mode of ["Text", "Voice", "Video"]) {
@@ -18,13 +18,13 @@ test("Start waits in the chosen Mode and Cancel, Escape and Back each end the se
       await page.getByRole("button", { name: "Continue" }).click();
     }
     await expect(page.getByRole("heading", { name: "Searching" })).toBeVisible();
-    await expect(page.getByText(`Japan · ${mode}`, { exact: true })).toBeVisible();
+    await expect(page.getByText(`Germany · ${mode}`, { exact: true })).toBeVisible();
     await expect(page.getByRole("timer")).toHaveText(/00:0[1-9]/);
     if (mode === "Text") await page.getByRole("button", { name: "Cancel" }).click();
     else if (mode === "Voice") await page.keyboard.press("Escape");
     else await page.goBack();
     await expect(start).toBeFocused();
-    await expect(countrySelector(page)).toContainText("Japan");
+    await expect(countrySelector(page)).toContainText("Germany");
     await expect(radio).toBeChecked();
   }
 });
@@ -32,7 +32,7 @@ test("Start waits in the chosen Mode and Cancel, Escape and Back each end the se
 test("an unknown Origin can retry a fresh estimate without losing the target", async ({
   page, context, baseURL,
 }) => {
-  await page.addInitScript(() => localStorage.setItem("ollu.country-room", "JP"));
+  await page.addInitScript(() => localStorage.setItem("ollu.country-room", "DE"));
   await page.goto("/en");
   await expect(page.getByRole("status", { name: "Online now" })).toContainText("online");
   await page.getByRole("button", { name: "Start chatting" }).click();
@@ -42,28 +42,29 @@ test("an unknown Origin can retry a fresh estimate without losing the target", a
   await context.addCookies([{ name: "ollu.origin", value: "BR", url: baseURL! }]);
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("heading", { name: "Searching" })).toBeVisible();
-  await expect(page.getByText("Japan · Text")).toBeVisible();
+  await expect(page.getByText("Germany · Text")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(countrySelector(page)).toContainText("Japan");
+  await expect(countrySelector(page)).toContainText("Germany");
 });
 
 test("the visitor reviews changed choices and can keep waiting or restart in another Mode", async ({
   page, context, baseURL,
 }) => {
-  await context.addCookies([{ name: "ollu.origin", value: "BR", url: baseURL! }]);
+  await context.addCookies([{ name: "ollu.origin", value: "FI", url: baseURL! }]);
+  await page.addInitScript(() => localStorage.setItem("ollu.country-room", "FI"));
   await page.goto("/en");
   const start = page.getByRole("button", { name: "Start chatting" });
   await expect(page.getByRole("status", { name: "Online now" })).toContainText("online");
   await start.click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Brazil · Text");
+  await expect(dialog).toContainText("Finland · Text");
   const tab = await context.newPage();
   await tab.goto("/en");
   await tab.getByRole("radio", { name: "Voice" }).click();
-  await expect(tab.locator("figcaption")).toContainText("BR · Voice");
+  await expect(tab.locator("figcaption")).toContainText("FI · Voice");
   await dialog.getByRole("checkbox").check();
   await dialog.getByRole("button", { name: "Continue" }).click();
-  await expect(page.locator("#entry").getByRole("alert")).toContainText("Brazil · Voice");
+  await expect(page.locator("#entry").getByRole("alert")).toContainText("Finland · Voice");
   await expect(page.getByRole("timer")).toHaveCount(0);
   await start.click();
   await expect(page.getByRole("heading", { name: "Searching" })).toBeVisible();
@@ -79,8 +80,8 @@ test("the visitor reviews changed choices and can keep waiting or restart in ano
   await change.click();
   await dialog.getByRole("radio", { name: "Video" }).click();
   await dialog.getByRole("button", { name: "Start new search" }).click();
-  await expect(page.getByText("Brazil · Video", { exact: true })).toBeVisible();
-  await expect(tab.getByText("Brazil · Video", { exact: true })).toBeVisible();
+  await expect(page.getByText("Finland · Video", { exact: true })).toBeVisible();
+  await expect(tab.getByText("Finland · Video", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(tab.getByRole("radio", { name: "Video" })).toBeChecked();
   await expect(page.getByRole("radio", { name: "Video" })).toBeChecked();

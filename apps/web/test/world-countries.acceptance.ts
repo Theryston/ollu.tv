@@ -23,7 +23,7 @@ test("selecting online land updates the target and only draws reciprocal routes"
     const picker = countrySelector(page);
     await picker.click();
     await expect(page.getByRole("option", { name: "Argentina" })).toBeVisible();
-    await expect(page.getByRole("option", { name: "Peru" })).toHaveCount(0);
+    await expect(page.getByRole("option", { name: "Venezuela" })).toHaveCount(0);
     await page.keyboard.press("Escape");
 
     const globe = page.getByRole("application");
@@ -34,8 +34,8 @@ test("selecting online land updates the target and only draws reciprocal routes"
     const point = (x: number, y: number) => ({ x: width / 2 + x * side, y: height / 2 + y * side });
     const select = (position: { x: number; y: number }) =>
       isMobile ? globe.tap({ position }) : globe.click({ position });
-    // Peru (unoccupied), South Atlantic, then inland Argentina in the Brazil view.
-    await select(point(-0.23, 0.082));
+    // Venezuela (unoccupied), South Atlantic, then inland Argentina in the Brazil view.
+    await select(point(-0.126, -0.125));
     await select(point(0.089, 0.276));
     await expect(picker).toContainText("Brazil");
     const argentina = point(-0.112, 0.327);

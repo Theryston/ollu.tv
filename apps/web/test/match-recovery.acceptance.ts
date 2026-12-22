@@ -66,7 +66,7 @@ test("a partner can move on after 15 seconds while the queue position lasts 30 s
   const waiting = await browser.newPage(options);
   const peer = await browser.newPage(options);
   try {
-    await start(waiting, baseURL!, "en", "BR", "JP");
+    await start(waiting, baseURL!, "en", "BR", "DE");
     await expect(waiting.getByRole("heading", { name: "Searching" })).toBeVisible();
     const observer = await browser.newPage({ ...options, storageState: await waiting.context().storageState() });
     try {

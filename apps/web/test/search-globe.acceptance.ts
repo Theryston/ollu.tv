@@ -12,7 +12,7 @@ test("a search in an empty country fills the screen and keeps the live globe", a
 }) => {
   await context.addCookies([{ name: "ollu.origin", value: "manaus", url: baseURL! }]);
   await page.addInitScript(() => {
-    localStorage.setItem("ollu.country-room", "PE");
+    localStorage.setItem("ollu.country-room", "CL");
     localStorage.setItem("ollu.mode", "voice");
   });
   await page.emulateMedia({ colorScheme: isMobile ? "dark" : "light" });
@@ -38,7 +38,7 @@ test("a search in an empty country fills the screen and keeps the live globe", a
   await expect(cancel).toBeInViewport();
   await expect(cancel).toBeFocused();
   await expect(figure.getByRole("status", { name: /Online/ })).toContainText("1 online");
-  await expect(figure.getByText("PE · 0")).toBeVisible();
+  await expect(figure.getByText("CL · 0")).toBeVisible();
   await expect(viewer).toBeVisible();
   await expect(figure.getByRole("img", { name: /Illustrative arc|Arco ilustrativo/ })).toHaveCount(0);
   await expect(countrySelector(page)).toHaveCount(0);
@@ -46,7 +46,7 @@ test("a search in an empty country fills the screen and keeps the live globe", a
   await capture(page, "search-empty");
   await page.keyboard.press("Escape");
   await expect(start).toBeFocused();
-  await expect(countrySelector(page)).toContainText("Peru");
+  await expect(countrySelector(page)).toContainText("Chile");
   await expect(page.getByRole("radio", { name: /Voice|Voz/ })).toBeChecked();
   expect(connections).toEqual([]);
 });
