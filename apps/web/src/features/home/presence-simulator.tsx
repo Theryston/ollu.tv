@@ -1,6 +1,6 @@
 "use client";
 
-import type { PresenceGroup } from "@ollu/contracts";
+import { countryRoomSchema, type CountryRoom, type PresenceGroup, type VisitorOrigin } from "@ollu/contracts";
 import {
   simulationCities, simulationLimit, simulationResultSchema, type SimulationCommand,
 } from "@ollu/contracts/simulation";
@@ -44,18 +44,24 @@ function CountryOptions() {
     .map(({ code, name }) => <SelectItem key={code} value={code}>{name}</SelectItem>);
 }
 
-export default function PresenceSimulator({ socket, group, ready }: {
-  socket: Socket; group: PresenceGroup; ready: boolean;
+export default function PresenceSimulator({ socket, group, ready, viewer }: {
+  socket: Socket; group: PresenceGroup; ready: boolean; viewer?: VisitorOrigin;
 }) {
   const t = useTranslations("simulation");
   const home = useTranslations("home");
   const [origin, setOrigin] = useState("auto");
   const [count, setCount] = useState(0);
   const [city, setCity] = useState<string>();
+  const [target, setTarget] = useState<CountryRoom>();
   const [quantity, setQuantity] = useState("1");
   const localCities = cities.filter(([, city]) => city.country === group.countryRoom).map(([key]) => key);
   const destination = city ?? localCities[0]!;
   const countryOnly = Object.hasOwn(countries, origin);
+  const viewerCountry = viewer?.precision === "unknown" ? undefined : viewer?.country;
+  // The simulator can accept another command before the next presence batch.
+  const homeCountry = origin === "auto" ? viewerCountry : simulationCities[origin]?.country ?? origin;
+  const visitorTarget = target ?? countryRoomSchema.safeParse(homeCountry).data ?? group.countryRoom;
+  const visitorGroup = { countryRoom: visitorTarget, mode: group.mode };
   const { mutate, isPending, isError } = useMutation({
     mutationFn: async (command: SimulationCommand) => {
       const response: unknown = await socket.timeout(5000).emitWithAck("dev:presence", command);
@@ -65,7 +71,10 @@ export default function PresenceSimulator({ socket, group, ready }: {
     },
     onSuccess(total, command) {
       setCount(total);
-      if (command.action === "origin") setOrigin(command.location);
+      if (command.action === "origin") {
+        setOrigin(command.location);
+        setTarget(undefined);
+      }
     },
   });
   const busy = !ready || isPending;
@@ -108,7 +117,7 @@ export default function PresenceSimulator({ socket, group, ready }: {
         <div className="grid min-w-0 gap-2 border-t border-divider pt-4">
           <p className="flex items-center gap-2 text-sm font-semibold">
             <Users aria-hidden className="size-4 shrink-0 text-primary" />
-            {t("visitors", { room: home(`rooms.${group.countryRoom}`), mode: home(`modes.${group.mode}`) })}
+            {t("visitors", { mode: home(`modes.${group.mode}`) })}
           </p>
           <div className="grid grid-cols-[minmax(0,1fr)_4.5rem] gap-2">
             <Picker label={t("location")} disabled={busy} value={destination} change={setCity}>
@@ -120,13 +129,22 @@ export default function PresenceSimulator({ socket, group, ready }: {
               ))}
             </Picker>
           </div>
+          <p className="mt-1 text-xs text-muted-foreground">{t("target")}</p>
+          <Picker label={t("target")} disabled={busy} value={visitorTarget}
+            change={(value) => setTarget(countryRoomSchema.parse(value))}>
+            {countryRoomSchema.options.map((country) => (
+              <SelectItem key={country} value={country}>{home(`rooms.${country}`)}</SelectItem>
+            ))}
+          </Picker>
           <div className="grid gap-2 min-[460px]:grid-cols-[auto_1fr]">
             <Button className="min-h-11" disabled={busy || remaining < Number(quantity)}
-              onClick={() => mutate({ action: "add", group, locations: Array<string>(Number(quantity)).fill(destination) })}>
+              onClick={() => mutate({
+                action: "add", group: visitorGroup, locations: Array<string>(Number(quantity)).fill(destination),
+              })}>
               <Plus aria-hidden />{t("add")}
             </Button>
             <Button variant="outline" className="min-h-11" disabled={busy || remaining < localCities.length}
-              onClick={() => mutate({ action: "add", group, locations: localCities })}>
+              onClick={() => mutate({ action: "add", group: visitorGroup, locations: localCities })}>
               {t("distribute", { count: localCities.length })}
             </Button>
           </div>

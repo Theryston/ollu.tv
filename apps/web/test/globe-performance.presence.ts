@@ -52,13 +52,13 @@ test("slow movement lowers globe detail before switching to a live 2D map", asyn
 
   const peer = await browser.newPage();
   try {
-    await peer.context().addCookies([{ name: "ollu.origin", value: "UY", url: baseURL! }]);
+    await peer.context().addCookies([{ name: "ollu.origin", value: "rio-branco", url: baseURL! }]);
     await peer.goto("/pt-br");
     await peer.getByRole("radio", { name: "Brasil" }).click();
-    const marker = map.getByRole("img", { name: "Uruguay · 1 online" });
+    const marker = map.getByRole("img", { name: "Rio Branco, Brazil · 1 online" });
     await marker.tap();
-    await expect(map.getByRole("tooltip")).toHaveText("Uruguay · 1 online");
-    await peer.getByRole("radio", { name: "Voz" }).click();
+    await expect(map.getByRole("tooltip")).toHaveText("Rio Branco, Brazil · 1 online");
+    await peer.getByRole("radio", { name: "Estados Unidos" }).click();
     await expect(marker).toHaveCount(0);
     await expect(map.getByRole("tooltip")).toHaveCount(0);
     expect(connections).toEqual([]);

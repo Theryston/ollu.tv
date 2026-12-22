@@ -63,13 +63,13 @@ test("browsing counts people once across tabs, reloads and languages without joi
   }
 });
 
-test("city markers and country totals follow the selected US room and mode", async ({
+test("city markers and totals follow reciprocal targets and the selected mode", async ({
   browser, baseURL,
 }) => {
   test.setTimeout(90_000);
   const pages: Page[] = [];
   const locationRequests: string[] = [];
-  async function visit(origin?: string, mode = "video", mobile = false) {
+  async function visit(origin?: string, mode = "video", mobile = false, target = "US") {
     const page = await browser.newPage(mobile ? {
       viewport: { width: 320, height: 720 }, isMobile: true, hasTouch: true, colorScheme: "dark",
     } : { colorScheme: "light" });
@@ -77,8 +77,8 @@ test("city markers and country totals follow the selected US room and mode", asy
     if (origin) {
       await page.context().addCookies([{ name: "ollu.origin", value: origin, url: baseURL! }]);
     }
-    await page.addInitScript((mode) => {
-      localStorage.setItem("ollu.country-room", "US");
+    await page.addInitScript(({ target, mode }) => {
+      localStorage.setItem("ollu.country-room", target);
       localStorage.setItem("ollu.mode", mode);
       // Observe location requests without granting permission or changing the result.
       for (const method of ["getCurrentPosition", "watchPosition"] as const) {
@@ -90,7 +90,7 @@ test("city markers and country totals follow the selected US room and mode", asy
           },
         });
       }
-    }, mode);
+    }, { target, mode });
     page.on("console", (message) => {
       if (message.text().startsWith("geolocation.")) locationRequests.push(message.text());
     });
@@ -125,54 +125,54 @@ test("city markers and country totals follow the selected US room and mode", asy
     await expect(caption).toHaveText(/^(US · Video\s*1 online · Only you|1 online · Only you\s*US · Video)$/);
 
     const second = await visit("BR", "video", true);
-    await expect(status(first)).toHaveText("2 online");
+    await expect(status(first)).toHaveText("1 online · Only you");
     await expect(arc).toHaveCount(0);
-    const destination = globe.getByRole("img", { name: "Brazil · 2 online", exact: true });
-    await destination.hover();
-    await expect(globe.getByRole("tooltip")).toHaveText("Brazil · 2 online");
-    const initial = await destination.boundingBox();
+    await expect(globe.getByRole("img")).toHaveCount(1);
     const mobileGlobe = second.getByRole("application");
     await expect(mobileGlobe.getByText("Você · BR", { exact: true })).toBeVisible();
     await expect(mobileGlobe.getByText("US · 0", { exact: true })).toBeVisible();
     await expect(mobileGlobe.getByRole("img", { name: "Estados Unidos · 0 online" })).toHaveCount(0);
-    await mobileGlobe.getByRole("img", { name: "Salvador, Brasil · 1 online" }).tap();
-    await expect(mobileGlobe.getByRole("tooltip")).toHaveText("Salvador, Brasil · 1 online");
+    await expect(mobileGlobe.getByRole("img", { name: "Salvador, Brasil · 1 online" })).toHaveCount(0);
     await mobileGlobe.getByRole("img", { name: "Você · Brasil" }).tap();
     await expect(mobileGlobe.getByRole("tooltip")).toHaveText("Você");
     const mobileArc = mobileGlobe.getByRole("img", { name: /Arco ilustrativo/ });
     await expect(mobileArc).toHaveCount(0);
     const mobileCaption = second.locator("figcaption");
     await expect(mobileCaption.getByRole("button")).toHaveCount(0);
-    await expect(mobileCaption).toHaveText(/^(US · Vídeo\s*2 online|2 online\s*US · Vídeo)$/);
+    await expect(mobileCaption).toHaveText(/^(US · Vídeo\s*1 online · Só você|1 online · Só você\s*US · Vídeo)$/);
     expect(await mobileCaption.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 
-    const abroad = await visit("PT");
-    await expect(status(abroad)).toHaveText("3 online");
-    await expect(globe.getByRole("img", { name: "Portugal · 1 online" })).toBeVisible();
-    const voice = await visit("US", "voice");
+    const voice = await visit("US", "voice", false, "BR");
     await expect(status(voice)).toHaveText("1 online · Only you");
     const local = await visit();
-    await expect(status(local)).toHaveText("4 online");
+    await expect(status(local)).toHaveText("3 online");
     const unknown = local.getByRole("application");
-    await expect(unknown.getByRole("img", { name: "Portugal · 1 online" })).toBeVisible();
+    const brazil = unknown.getByRole("img", { name: "Brazil · 2 online", exact: true });
+    await brazil.hover();
+    await expect(unknown.getByRole("tooltip")).toHaveText("Brazil · 2 online");
+    const initial = await brazil.boundingBox();
+    const abroad = await visit("PT");
+    await expect(status(abroad)).toHaveText("1 online · Only you");
+    await expect(abroad.getByRole("application").getByRole("img", { name: /Illustrative arc/ })).toHaveCount(0);
+    await expect(status(local)).toHaveText("4 online");
+    await expect(globe.getByRole("img", { name: "Portugal · 1 online" })).toHaveCount(0);
     await expect(unknown.getByRole("img", { name: "Salvador, Brazil · 1 online" })).toBeVisible();
     await expect(unknown.getByRole("img", { name: /You|Illustrative arc/ })).toHaveCount(0);
-    await expect(unknown.getByRole("img", { name: "Brazil · 2 online", exact: true })).toBeVisible();
-    await expect(status(first)).toHaveText("4 online");
-    await expect(status(second)).toHaveText("4 online");
-    await expect(mobileGlobe.getByRole("img", { name: "Salvador, Brasil · 1 online" })).toBeVisible();
+    await expect(status(first)).toHaveText("1 online · Only you");
+    await expect(status(second)).toHaveText("1 online · Só você");
     const mobileNewYork = mobileGlobe.getByRole("img", { name: "New York, Estados Unidos · 1 online" });
     await expect(mobileNewYork).toHaveCount(0);
-    expect(await destination.boundingBox()).toEqual(initial);
+    expect(await brazil.boundingBox()).toEqual(initial);
     await expect(arc).toHaveCount(0);
-    await globe.getByRole("img", { name: "Portugal · 1 online" }).hover();
-    await expect(globe.getByRole("tooltip")).toHaveText("Portugal · 1 online");
+    await unknown.getByRole("img", { name: "Portugal · 1 online" }).hover();
+    await expect(unknown.getByRole("tooltip")).toHaveText("Portugal · 1 online");
     await expect(first.getByRole("radio", { name: "United States" })).toBeChecked();
     await expect(first.getByRole("radio", { name: "Video" })).toBeChecked();
 
     await first.getByRole("radio", { name: "Voice" }).click();
     const countryOnly = globe.getByRole("img", { name: "United States · 1 online", exact: true });
-    await expect(countryOnly).toBeVisible();
+    await countryOnly.hover();
+    await expect(globe.getByRole("tooltip")).toHaveText("United States · 1 online");
     await expect(arc).toHaveCount(0);
     await voice.context().addCookies([{ name: "ollu.origin", value: "new-york", url: baseURL! }]);
     await voice.reload();
@@ -180,30 +180,46 @@ test("city markers and country totals follow the selected US room and mode", asy
     await expect(countryOnly).toHaveCount(0);
     const newYork = globe.getByText("New York · 1", { exact: true });
     await expect(newYork).toBeVisible();
-    await expect(destination).toHaveCount(0);
+    await expect(brazil).toHaveCount(0);
     await expect(globe.getByRole("tooltip")).toHaveCount(0);
     await first.getByRole("radio", { name: "Video" }).click();
-    await expect(destination).toBeVisible();
+    await expect(brazil).toBeVisible();
     await expect(emptyTarget).toBeVisible();
     await expect(arc).toHaveCount(0);
     await voice.getByRole("radio", { name: "Video" }).click();
-    await expect(status(voice)).toHaveText("5 online");
-    await expect(status(second)).toHaveText("5 online");
+    await expect(status(voice)).toHaveText("3 online");
+    await expect(status(first)).toHaveText("2 online");
+    await expect(status(second)).toHaveText("2 online");
     await expect(mobileNewYork).toBeVisible();
     await expect(mobileArc).toHaveAccessibleName("Arco ilustrativo · Estados Unidos");
-    await expect(mobileGlobe.getByRole("img", { name: "Salvador, Brasil · 1 online" })).toBeVisible();
+    await mobileNewYork.tap();
+    await expect(mobileGlobe.getByRole("tooltip")).toHaveText("New York, Estados Unidos · 1 online");
+    await expect(mobileGlobe.getByRole("img", { name: "Salvador, Brasil · 1 online" })).toHaveCount(0);
+    await expect(voice.getByRole("application").getByRole("img", { name: "Salvador, Brazil · 1 online" })).toBeVisible();
     await expect(newYork).toBeVisible();
     await globe.getByRole("img", { name: "New York, United States · 1 online" }).hover();
     await expect(globe.getByRole("tooltip")).toHaveText("New York, United States · 1 online");
     await voice.getByRole("radio", { name: "Voice" }).click();
-    await expect(status(first)).toHaveText("4 online");
+    await expect(status(first)).toHaveText("1 online · Only you");
     await expect(emptyTarget).toBeVisible();
     await expect(mobileNewYork).toHaveCount(0);
     await expect(arc).toHaveCount(0);
     await expect(mobileArc).toHaveCount(0);
     await voice.getByRole("radio", { name: "Video" }).click();
-    await expect(status(first)).toHaveText("5 online");
+    await expect(status(first)).toHaveText("2 online");
     await expect(arc).toHaveAccessibleName("Illustrative arc · United States");
+
+    await voice.getByRole("radio", { name: "United States" }).click();
+    await expect(status(voice)).toHaveText("1 online · Only you");
+    await expect(arc).toHaveCount(0);
+    await expect(mobileArc).toHaveCount(0);
+    // A refreshed origin changes eligibility without changing either Guest's saved target.
+    await Promise.all([first, second].map(async (client) => {
+      await client.context().addCookies([{ name: "ollu.origin", value: "US", url: baseURL! }]);
+      await client.reload();
+      await expect(status(client)).toHaveText("3 online");
+    }));
+    await expect(status(voice)).toHaveText("3 online");
     expect(locationRequests).toEqual([]);
   } finally {
     await Promise.all(pages.map((page) => page.close()));

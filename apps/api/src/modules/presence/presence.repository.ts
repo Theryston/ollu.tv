@@ -17,6 +17,34 @@ function groupKey(group: PresenceGroup) {
   return `${group.countryRoom}:${group.mode}`;
 }
 
+type GroupTotals = {
+  group: PresenceGroup;
+  online: number;
+  countries: Record<string, number>;
+  cities: PresenceCity[];
+};
+
+function preview(
+  totals: Map<string, GroupTotals>, selected: GroupTotals, origin: string,
+): GroupTotals {
+  // An unlocated observer can browse the selection but cannot be a destination.
+  if (!origin) return { ...selected, cities: [...selected.cities] };
+
+  // A → B sees only B → A in the same mode. For A → A the aggregate
+  // already includes the viewer. For A → B their marker comes from origin.
+  const { group } = selected;
+  const target = group.countryRoom;
+  const reverse = totals.get(`${origin}:${group.mode}`);
+  const count = reverse?.countries[target] ?? 0;
+  const countries: Record<string, number> = { [origin]: 1 };
+  if (count) countries[target] = count;
+  return {
+    group, countries,
+    online: origin === target ? count : count + 1,
+    cities: reverse?.cities.filter((city) => city.country === target) ?? [],
+  };
+}
+
 export type PresenceConnection = {
   guestId: string;
   tab: string;
@@ -243,9 +271,7 @@ export class PresenceRepository implements OnModuleDestroy {
       metadata.set(field, marker);
     }
     const cities = new Map<string, PresenceCity>();
-    const totals = new Map<string, {
-      group: PresenceGroup; online: number; countries: Record<string, number>; cities: PresenceCity[]; signature: string;
-    }>();
+    const totals = new Map<string, GroupTotals>();
     for (let i = 0; i < pairs.length; i += 2) {
       const field: unknown = pairs[i];
       const count = Number(pairs[i + 1]);
@@ -254,9 +280,9 @@ export class PresenceRepository implements OnModuleDestroy {
       }
       const [room, mode, country, city] = field.split(":");
       const key = `${room}:${mode}`;
-      const summary = totals.get(key) ?? {
+      const summary: GroupTotals = totals.get(key) ?? {
         group: presenceGroupSchema.parse({ countryRoom: room, mode }),
-        online: 0, countries: {}, cities: [], signature: "",
+        online: 0, countries: {}, cities: [],
       };
       if (city) {
         const raw = metadata.get(field);
@@ -268,11 +294,8 @@ export class PresenceRepository implements OnModuleDestroy {
       else summary.online = count;
       totals.set(key, summary);
     }
-    // Compare once per group, including changes where the total stayed the same.
-    for (const summary of totals.values()) {
-      prioritizeCities(summary.cities, summary.group.countryRoom);
-      summary.signature = JSON.stringify(summary);
-    }
+    // Share one projection per origin, target and mode across every local tab.
+    const previews = new Map<string, GroupTotals & { signature: string }>();
     return guests.map((_, index) => {
       const membership: unknown = memberships[index];
       if (!Array.isArray(membership)) return;
@@ -280,9 +303,17 @@ export class PresenceRepository implements OnModuleDestroy {
       const revision = Number(value);
       if (typeof key !== "string" || !Number.isSafeInteger(revision) || revision < 1 ||
         typeof origin !== "string") return;
-      const summary = totals.get(key);
+      const selected = totals.get(key);
       const country = origin.slice(0, 2);
-      if (summary && summary.online > 0 && (!country || summary.countries[country])) {
+      if (selected && selected.online > 0 && (!country || selected.countries[country])) {
+        const route = `${country}:${key}`;
+        let summary = previews.get(route);
+        if (!summary) {
+          const activity = preview(totals, selected, country);
+          prioritizeCities(activity.cities, activity.group.countryRoom);
+          summary = { ...activity, signature: JSON.stringify(activity) };
+          previews.set(route, summary);
+        }
         const city = origin.length > 2 ? cities.get(`${key}:${origin}`) : undefined;
         return { summary, revision, origin, country, city };
       }

@@ -14,7 +14,8 @@
     "unknown": "Unknown origin",
     "country": "Country only",
     "selectCountry": "Choose country",
-    "visitors": "Visitors in {room} · {mode}",
+    "visitors": "Visitors · {mode}",
+    "target": "Visitors’ target country",
     "location": "Visitor city",
     "quantity": "Quantity",
     "add": "Add",
@@ -30,7 +31,7 @@
     "how": "How it works",
     "headline": "One room.",
     "accent": "One conversation.",
-    "intro": "Pick a country room for a one-on-one conversation by text, voice, or video.",
+    "intro": "Meet someone in the country you choose for a one-on-one chat by text, voice, or video.",
     "join": "Join a conversation",
     "guest": "Join as a guest",
     "guestShort": "Guest",
@@ -44,9 +45,9 @@
     },
     "origins": {
       "you": "You",
-      "notice": "Everyone in this room and mode can see city and country totals, even for a single visitor. We estimate locations from the IP address. Points are illustrative and may reflect the location of a network provider or VPN."
+      "notice": "Other visitors can see city and country totals, even for a single visitor. We estimate locations from the IP address. Points are illustrative and may reflect the location of a network provider or VPN."
     },
-    "room": "Country room",
+    "room": "Other person’s country",
     "rooms": { "BR": "Brazil", "US": "United States" },
     "mode": "Conversation mode",
     "modes": { "text": "Text", "voice": "Voice", "video": "Video" },
@@ -66,8 +67,8 @@
       "loading": "Loading globe…",
       "unavailable": "Globe unavailable. You can still choose a room."
     },
-    "roomStep": "Choose a country room",
-    "roomDescription": "Meet someone who picked the same room.",
+    "roomStep": "Choose a country",
+    "roomDescription": "Meet someone there who chose your country and the same mode.",
     "guestDescription": "Start without an account or email address.",
     "controlStep": "Leave or report anytime",
     "controlDescription": "You decide when to end a conversation.",

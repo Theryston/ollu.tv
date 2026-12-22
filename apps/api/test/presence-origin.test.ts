@@ -45,7 +45,7 @@ test("test cities require an explicit fixture and never become the development d
   const peer = await connect(context, url, `${await guest(url)}; ollu.origin=salvador`);
   peer.emit("presence:select", video);
   assert.deepEqual(await nextActivity(peer), {
-    group: video, online: 2, countries: { BR: 1 }, origin: { ...salvador, simulated: true },
+    group: video, online: 1, countries: { BR: 1 }, origin: { ...salvador, simulated: true },
   });
 });
 
@@ -115,7 +115,7 @@ test("a second network replaces the Guest's country once, including in the origi
   for (const view of await views()) assert.deepEqual(view, { group: voice, ...current });
 });
 
-test("clients receive their own estimate and aggregates for their selected group", async (context) => {
+test("unlocated observers can browse totals but never become a reciprocal destination", async (context) => {
   configure(context, { NODE_ENV: "test", LOCAL_TEST_ORIGINS: "true" });
   const url = await startApi(context);
   async function join(location: string) {
@@ -125,29 +125,31 @@ test("clients receive their own estimate and aggregates for their selected group
   const second = await join("BR");
   const abroad = await join("PT");
   const unknown = await join("unknown");
-  const voice = { countryRoom: "US", mode: "voice" };
   const elsewhere = await join("new-york");
+  const voice = { countryRoom: "US", mode: "voice" };
   const received: unknown[] = [];
   second.onAny((event: string, view: unknown) => received.push([event, activity(view)]));
 
-  first.emit("presence:select", video);
-  const localCity = { ...salvador, simulated: true };
-  assert.deepEqual(await nextActivity(first), {
-    group: video, online: 1, countries: { BR: 1 }, origin: localCity,
-  });
+  unknown.emit("presence:select", video);
+  const observer = { group: video, origin: { precision: "unknown" } };
+  assert.deepEqual(await nextActivity(unknown), { ...observer, online: 1, countries: {} });
 
-  second.emit("presence:select", video);
-  const brazil = { precision: "country", country: "BR" };
-  const both = { group: video, online: 2, countries: { BR: 2 } };
-  assert.deepEqual(await Promise.all([first, second].map((client) => nextActivity(client))), [
-    { ...both, origin: localCity }, { ...both, origin: brazil },
+  first.emit("presence:select", video);
+  const alone = { group: video, online: 1, countries: { BR: 1 } };
+  assert.deepEqual(await Promise.all([nextActivity(first), nextActivity(unknown)]), [
+    { ...alone, origin: { ...salvador, simulated: true } },
+    { ...observer, online: 2, countries: { BR: 1 } },
   ]);
 
+  second.emit("presence:select", video);
+  const countryOnly = { ...alone, origin: { precision: "country", country: "BR" } };
+  const three = { ...observer, online: 3, countries: { BR: 2 } };
+  assert.deepEqual(await Promise.all([nextActivity(second), nextActivity(unknown)]), [countryOnly, three]);
+
   abroad.emit("presence:select", video);
-  const portugal = { precision: "country", country: "PT" };
-  const across = { group: video, online: 3, countries: { BR: 2, PT: 1 } };
-  assert.deepEqual(await Promise.all([first, second, abroad].map((client) => nextActivity(client))), [
-    { ...across, origin: localCity }, { ...across, origin: brazil }, { ...across, origin: portugal },
+  const portugal = { online: 1, countries: { PT: 1 }, origin: { precision: "country", country: "PT" } };
+  assert.deepEqual(await Promise.all([nextActivity(abroad), nextActivity(unknown)]), [
+    { ...portugal, group: video }, { ...observer, online: 4, countries: { BR: 2, PT: 1 } },
   ]);
 
   elsewhere.emit("presence:select", voice);
@@ -157,22 +159,10 @@ test("clients receive their own estimate and aggregates for their selected group
   assert.deepEqual(await nextActivity(elsewhere), {
     group: voice, online: 1, countries: { US: 1 }, origin: newYork,
   });
-  unknown.emit("presence:select", video);
-  const all = { ...across, online: 4 };
-  const clients = [first, second, abroad, unknown];
-  assert.deepEqual(await Promise.all(clients.map((client) => nextActivity(client))), [
-    { ...all, origin: localCity }, { ...all, origin: brazil },
-    { ...all, origin: portugal }, { ...all, origin: { precision: "unknown" } },
-  ]);
 
   abroad.emit("presence:select", voice);
-  const remaining = { group: video, online: 3, countries: { BR: 2 } };
-  const moved = { group: voice, online: 2, countries: { US: 1, PT: 1 } };
-  assert.deepEqual(await Promise.all([...clients, elsewhere].map((client) => nextActivity(client))), [
-    { ...remaining, origin: localCity }, { ...remaining, origin: brazil },
-    { ...moved, origin: portugal }, { ...remaining, origin: { precision: "unknown" } },
-    { ...moved, origin: newYork },
+  assert.deepEqual(await Promise.all([nextActivity(abroad), nextActivity(unknown)]), [
+    { ...portugal, group: voice }, three,
   ]);
-  assert.deepEqual(received, [both, across, all, remaining].map((view) =>
-    ["presence:view", { ...view, origin: brazil }]));
+  assert.deepEqual(received, [["presence:view", countryOnly]]);
 });

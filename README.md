@@ -40,13 +40,15 @@ The [API configuration](apps/api/src/config/config.module.ts) validates the data
 
 ## Guest presence
 
-Open [the English homepage](http://127.0.0.1:3000/en) twice in one browser profile. On an otherwise empty instance, both tabs show **1 online · Only you**. Open [the Portuguese homepage](http://127.0.0.1:3000/pt-br) in a private window and select the same Country Room and Mode to see **2 online**. Changing either choice in the private window separates the groups. Browsing includes the viewer in the total. It does not join a queue or request media access.
+Open [the English homepage](http://127.0.0.1:3000/en) twice in one browser profile. On an otherwise empty instance, both tabs show **1 online · Only you**. Use a private window for a second Guest. The globe previews [reciprocal country choices](docs/adr/0001-matchmaking-by-country-room.md) without joining a queue or requesting media access.
+
+To test with [local simulation](#simulate-presence-locally), choose Video in both windows. Set **My location** to Salvador in one window and New York in the other. Select the United States in Salvador and Brazil in New York. Both windows should show **2 online** and an arc to the other city. Switch Salvador's target to Brazil. Both arcs disappear and each window counts only its own Guest.
 
 The browser calls `POST /guest/session` with credentials and connects to Socket.IO over WebSocket. Use same-site web and API hosts. The API sets a host-only, HttpOnly, SameSite=Strict cookie for one year, with Secure enabled for HTTPS web origins. PostgreSQL stores a unique digest on the User.
 
 The API checks access when opening a session, connecting, selecting a group and renewing a lease every five seconds. Concurrent checks share batches of up to 1,000 Guests. An archived User or a Guest with an active Ban loses access and leaves the totals as soon as the restriction is detected. The `banned_until` column accepts a future timestamp for a temporary Ban or PostgreSQL `infinity` for an indefinite Ban.
 
-On connection or reconnection, send `presence:resume` with the saved or suggested [Country Room and Mode](packages/contracts/src/presence.ts). An existing membership takes precedence. For an explicit choice, send `presence:select` with both fields on the same connection. The server acknowledges each valid request with the current selection revision. All tabs for the Guest receive the accepted group and revision in complete `presence:view` snapshots.
+On connection or reconnection, send `presence:resume` with the saved or suggested [Country Room and Mode](packages/contracts/src/presence.ts). An existing membership takes precedence. For an explicit choice, send `presence:select` with both fields on the same connection. The server acknowledges each valid request with the current selection revision. All tabs for the Guest receive the accepted group and revision in complete `presence:view` snapshots. The `group.countryRoom` field holds the target. The server supplies the viewer's location in `origin`.
 
 Treat the revision as a positive integer supplied by the server. Each new membership starts with a fresh revision. An offline edit can include the last known `ifRevision` on resume so it applies to an existing membership only if the selection is still current. Invalid choices produce `presence:error` and leave the prior membership intact.
 
@@ -54,16 +56,20 @@ Redis holds temporary connections and distinct Guest totals under `PRESENCE_NAME
 
 ### City presence
 
-The globe header shows the live total, Country Room and Mode. Hover over or tap a point to see its location and count. The viewer's own point shows **You**. Public counts start with one Guest and include the viewer. A Guest with a country estimate alone contributes to that country. Unknown origins contribute only to the group total. Changing rooms leaves the estimate unchanged. The **Safety** dialog explains how location estimates work.
+The globe header counts the viewer once plus everyone in the selected country who chose the viewer's country and the same Mode. A country estimate alone counts, but arcs end only at an active city other than the viewer's. Hover over or tap a point to see its location and count. The viewer's own point represents their entire city and shows **You**. The **Safety** dialog explains how location estimates work.
 
-The API estimates origin on each connection without asking the browser for location access. The server groups Guests by country, normalized city name and region code when available. Cities with the same name in the same country can be grouped together when the provider omits the region. The public marker uses coordinates rounded to one decimal place and stays fixed while the city has active members. Each snapshot includes up to 192 cities, prioritizing those with more Guests and keeping a destination in the selected country when possible. Country and group totals include all Guests regardless of this limit. Redis holds current membership and coarse markers temporarily. The service stores no location history.
+For a known origin, `countries` includes the viewer and `cities` contains the compatible activity in the target country. When the target is the viewer's own country, that activity already includes the viewer. When the target is abroad, the viewer's city appears only in `origin`.
+
+When the viewer's origin is unknown, the globe shows aggregate activity for everyone who chose the same Country Room and Mode. It draws no arc. A Guest with an unknown origin cannot appear as a candidate. A Guest from a country outside the selector sees only themselves because nobody can select their country.
+
+The API estimates origin on each connection without asking the browser for location access. The server groups Guests by country, normalized city name and region code when available. Cities with the same name in the same country can be grouped together when the provider omits the region. The public marker uses coordinates rounded to one decimal place and stays fixed while the city has active members. Each snapshot includes up to 192 cities, prioritizing those with more Guests and keeping a destination in the selected country when possible. The city limit leaves country and online totals unchanged. Redis holds current membership and coarse markers temporarily. The service stores no location history.
 
 ### Simulate presence locally
 
 Run `nub run dev` and choose **Simulate presence** below the globe on [localhost](http://localhost:3000/en). With the default local setup, the simulator works without an external location provider.
 
 - **My location** changes your marker to a sample city, a country, or an unknown origin. **Automatic by IP** restores the estimate from the current connection. Your room, mode and identity stay the same.
-- Select a city and quantity, then choose **Add**. Alternatively, **Spread across cities** adds one person per sample city in the selected country. Each simulated visitor stays in the room and mode selected at creation. Switch groups or open a private window to compare totals.
+- Select a visitor city, quantity and target country, then choose **Add**. The target defaults to your estimated country when available in the selector, otherwise to your selected Country Room. **Spread across cities** adds one person per sample city in your selected country. Each simulated visitor keeps their target and the Mode in use when you added them.
 - **Remove all** clears every simulated visitor created by this tab across groups. Each tab can create up to 50 temporary visitors. They use the same Redis presence counters as regular visitors and disappear on disconnection. No account or Guest session is created for them.
 
 The web simulator requires a development build and direct loopback access to both applications. The API requires a local allowed Origin, a Guest connection, and development mode with no trusted proxies. Isolated integration tests can enable the same controls with `NODE_ENV=test` and `LOCAL_TEST_ORIGINS=true`. Production ignores simulation commands.
@@ -78,7 +84,7 @@ NODE_ENV=development LOCAL_GEOJS=true nub run dev
 
 GeoJS sees the development machine's public outbound IP. The API sends no browser cookies or identifiers. It caches the estimate in memory for 60 seconds and gives the lookup two seconds to respond. An estimate may reflect an ISP or VPN. Only a local web origin, a loopback API listener and peer, and empty proxy settings allow this lookup. It is disabled by default and unavailable in production.
 
-Open [the homepage](http://localhost:3000/en) in a regular window and a private window. Choose Brazil and Video in both. On an otherwise empty instance, each shows **2 online**. If GeoJS resolves a city, both visitors count toward the same city.
+Open [the homepage](http://localhost:3000/en) in a regular window and a private window. If GeoJS places both visitors in Brazil, choose Brazil and Video in both. On an otherwise empty instance, each shows **2 online**. If GeoJS resolves the same city for both visitors, each sees one **You** marker and no arc.
 
 For repeatable local tests, run `NODE_ENV=development LOCAL_GEOJS=false LOCAL_TEST_ORIGINS=true nub run dev`. Set a session cookie in each profile's browser console, then reload both pages.
 
@@ -86,10 +92,10 @@ For repeatable local tests, run `NODE_ENV=development LOCAL_GEOJS=false LOCAL_TE
 // First profile
 document.cookie = "ollu.origin=salvador; Path=/; SameSite=Strict"
 // Second profile
-document.cookie = "ollu.origin=PT; Path=/; SameSite=Strict"
+document.cookie = "ollu.origin=new-york; Path=/; SameSite=Strict"
 ```
 
-The visitors see each other's markers when both points are in view. The cookie accepts a [sample city key](packages/contracts/src/simulation.ts), `unknown`, or an ISO 3166-1 alpha-2 country code. Clear it with `document.cookie = "ollu.origin=; Path=/; Max-Age=0"` and reload. No city is simulated by default. The fixture requires a loopback listener and peer and an explicit `development` or `test` environment. Guest Identity, Socket.IO and Redis remain active throughout.
+Choose the United States in the first profile and Brazil in the second, with the same Mode in both. The visitors see each other's markers when both points are in view. The cookie accepts a [sample city key](packages/contracts/src/simulation.ts), `unknown`, or an ISO 3166-1 alpha-2 country code. Clear it with `document.cookie = "ollu.origin=; Path=/; Max-Age=0"` and reload. No city is simulated by default. The fixture requires a loopback listener and peer and an explicit `development` or `test` environment. Guest Identity, Socket.IO and Redis remain active throughout.
 
 ### Recover presence across two API instances
 

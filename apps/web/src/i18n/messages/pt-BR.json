@@ -14,7 +14,8 @@
     "unknown": "Origem desconhecida",
     "country": "Só o país",
     "selectCountry": "Escolha o país",
-    "visitors": "Visitantes · {room} · {mode}",
+    "visitors": "Visitantes · {mode}",
+    "target": "País que os visitantes procuram",
     "location": "Cidade dos visitantes",
     "quantity": "Quantidade",
     "add": "Adicionar",
@@ -30,7 +31,7 @@
     "how": "Como funciona",
     "headline": "Uma sala.",
     "accent": "Uma conversa.",
-    "intro": "Escolha uma sala por país e conheça alguém em uma conversa a dois por texto, voz ou vídeo.",
+    "intro": "Escolha o país da outra pessoa e converse a dois por texto, voz ou vídeo.",
     "join": "Entre em uma conversa",
     "guest": "Entre como visitante",
     "guestShort": "Visitante",
@@ -44,9 +45,9 @@
     },
     "origins": {
       "you": "Você",
-      "notice": "Todos nesta sala e neste modo podem ver os totais por cidade e país, mesmo com um único visitante. Estimamos a localização pelo endereço IP. Os pontos são ilustrativos e podem indicar a cidade da operadora ou da VPN."
+      "notice": "Outros visitantes podem ver os totais por cidade e país, mesmo com um único visitante. Estimamos a localização pelo endereço IP. Os pontos são ilustrativos e podem indicar a cidade da operadora ou da VPN."
     },
-    "room": "Sala por país",
+    "room": "País da outra pessoa",
     "rooms": { "BR": "Brasil", "US": "Estados Unidos" },
     "mode": "Modo de conversa",
     "modes": { "text": "Texto", "voice": "Voz", "video": "Vídeo" },
@@ -66,8 +67,8 @@
       "loading": "Carregando globo…",
       "unavailable": "Globo indisponível. Você ainda pode escolher uma sala."
     },
-    "roomStep": "Escolha uma sala por país",
-    "roomDescription": "Conheça alguém que escolheu a mesma sala.",
+    "roomStep": "Escolha um país",
+    "roomDescription": "Conheça alguém de lá que escolheu o seu país e o mesmo modo.",
     "guestDescription": "Comece sem conta ou e-mail.",
     "controlStep": "Saia ou denuncie quando quiser",
     "controlDescription": "Você decide quando encerrar a conversa.",

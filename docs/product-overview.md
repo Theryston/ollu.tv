@@ -4,7 +4,7 @@ Approved product direction for the first public release. The work areas below gu
 
 ## User experience
 
-Starting a conversation with a stranger should take only a few choices. A person selects a country room and a mode and is matched with someone in the same room and mode. They can leave and look for another conversation at any time. The interface should feel familiar to people who use random chat services, with a light, polished visual identity.
+Starting a conversation with a stranger should take only a few choices. A person selects a country where they want to meet someone and a mode. Both people must choose each other's estimated country and the same mode. They can leave and look for another conversation at any time. The interface should feel familiar to people who use random chat services, with a light, polished visual identity.
 
 - **Text** lets participants exchange messages, photos, and videos. Photos and videos can be regular or view-once.
 - **Voice** provides an audio call with the same chat alongside it.
@@ -46,7 +46,7 @@ All work areas are part of the first public release. The [roadmap](roadmap.md) s
 | --- | --- |
 | Foundation and interface | A locally runnable monorepo, responsive web application, backend, Brazilian Portuguese and English interface, and independent language and country selection. |
 | Identity and entry | Guest sessions, optional recoverable accounts, age confirmation in all three modes, and authorized administrative access. |
-| Matchmaking and chat | Queues by country and mode, one-to-one conversations, a Next button, shared chat, and regular or view-once photos and videos. |
+| Matchmaking and chat | Queues that respect reciprocal country choices and mode, one-to-one conversations, a Next button, shared chat, and regular or view-once photos and videos. |
 | Voice, video, and recording | Calls with chat, complete audio and video as applicable to the mode, compressed HD video recordings, and upload to S3. |
 | Moderation and review | Reporting during the conversation and for ten minutes after it ends, history review, access logs, and progressive global bans with reversal and early unbanning. |
 | Installation and launch | Reproducible self-hosting, queues and recording under concurrent use, privacy and age assurance validation, and preparation for the first public release. |

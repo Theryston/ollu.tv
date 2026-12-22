@@ -69,7 +69,7 @@ test("simulating an origin preserves the Guest, room and selection across tabs a
       assert.equal(current.revision, initial.revision);
       assert.equal(current.online, 1);
       assert.deepEqual(current.countries, { [country]: 1 });
-      assert.deepEqual(current.cities.map((item) => item.city), city ? [city] : []);
+      assert.deepEqual(current.cities.map((item) => item.city), country === "US" ? [city] : []);
       if (city) assert.equal(current.origin.precision === "city" && current.origin.city, city);
       else assert.deepEqual(current.origin, { precision: "country", country });
     }

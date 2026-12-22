@@ -11,9 +11,9 @@ test("interrupted counts stay with their group and recover automatically in both
   const peerStatus = peer.getByRole("status", { name: "Online agora" });
   try {
     await context.addCookies([{ name: "ollu.origin", value: "new-york", url: baseURL! }]);
-    await peer.context().addCookies([{ name: "ollu.origin", value: "PT", url: baseURL! }]);
+    await peer.context().addCookies([{ name: "ollu.origin", value: "salvador", url: baseURL! }]);
     await Promise.all([page.goto("/en"), peer.goto("/pt-br")]);
-    await page.getByRole("radio", { name: "United States" }).click();
+    await page.getByRole("radio", { name: "Brazil" }).click();
     await page.getByRole("radio", { name: "Voice" }).click();
     await peer.getByRole("radio", { name: "Estados Unidos" }).click();
     await peer.getByRole("radio", { name: "Voz" }).click();
@@ -38,7 +38,7 @@ test("interrupted counts stay with their group and recover automatically in both
     await expect(status).toHaveText(/^[1-9]\d* online/);
     await expect(peerStatus).toHaveText("Última contagem: 2 online · Reconectando…");
     const marker = globe.getByRole("img", { name: "New York, Estados Unidos · 1 online" });
-    const viewer = globe.getByRole("img", { name: "Você · Portugal" });
+    const viewer = globe.getByRole("img", { name: "Você · Salvador, Brasil" });
     await expect(marker).toBeVisible();
     await expect(viewer).toBeVisible();
     await peer.context().setOffline(false);
@@ -59,15 +59,15 @@ test("interrupted counts stay with their group and recover automatically in both
     await expect(marker).toBeVisible();
     await context.setOffline(true);
     await expect(status).toHaveText("Last count: 2 online · Reconnecting…");
-    await page.getByRole("radio", { name: "Brazil" }).click();
+    await page.getByRole("radio", { name: "United States" }).click();
     await expect(status).toHaveText("Reconnecting…");
     await page.getByRole("button", { name: "Start chatting" }).click();
-    await expect(page.getByRole("dialog")).toContainText("Brazil · Voice");
+    await expect(page.getByRole("dialog")).toContainText("United States · Voice");
     await page.keyboard.press("Escape");
 
     await context.setOffline(false);
     await expect(status).toHaveText(/^[1-9]\d* online/, { timeout: 10_000 });
-    await expect(page.getByRole("radio", { name: "Brazil" })).toBeChecked();
+    await expect(page.getByRole("radio", { name: "United States" })).toBeChecked();
     await expect(peerStatus).toHaveText("1 online · Só você");
     await expect(arc).toHaveCount(0);
     await expect(empty).toBeVisible();

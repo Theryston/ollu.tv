@@ -16,9 +16,9 @@ This stage is complete when a guest can start a session without an email address
 
 ## 3. Matchmaking and text chat
 
-Deliver the first complete flow between two people. Matchmaking respects the country room and mode, and each conversation keeps a history of messages and attachments. The chat supports regular and view-once photos and videos and will also be used during calls. The **Next** button ends the current conversation and starts a new search.
+Deliver the first complete flow between two people. Apply the globe preview's [reciprocal country rule](adr/0001-matchmaking-by-country-room.md) to matchmaking and keep a history of messages and attachments for each conversation. The chat supports regular and view-once photos and videos and will also be used during calls. The **Next** button ends the current conversation and starts a new search.
 
-This stage is complete when two people in the same room can match, exchange messages and attachments, and look for another conversation. People in different rooms must enter separate queues. The recipient can open view-once media once.
+This stage is complete when people who select each other's country and the same mode can match, exchange messages and attachments, and look for another conversation. Verify domestic and international matches. A one-sided choice or a different mode must prevent a match. The recipient can open view-once media once.
 
 ## 4. Moderation and review
 

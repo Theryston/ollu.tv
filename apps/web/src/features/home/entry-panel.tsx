@@ -139,7 +139,8 @@ export function EntryPanel() {
         </CardContent>
       </Card>
       {PresenceSimulator && simulator && (
-        <PresenceSimulator socket={simulator} group={group} ready={presence.status === "live"} />
+        <PresenceSimulator socket={simulator} group={group} ready={presence.status === "live"}
+          viewer={presence.view?.origin} />
       )}
     </section>
   );

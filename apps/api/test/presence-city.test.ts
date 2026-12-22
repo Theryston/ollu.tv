@@ -6,8 +6,8 @@ import type { Socket } from "socket.io-client";
 import { PresenceRepository } from "../src/modules/presence/presence.repository.js";
 import { connect, guest, nextEvent, startApi, startApiInstance } from "./presence-client.js";
 
-const video = { countryRoom: "US", mode: "video" } as const;
-const voice = { countryRoom: "US", mode: "voice" };
+const video = { countryRoom: "BR", mode: "video" } as const;
+const voice = { countryRoom: "BR", mode: "voice" };
 
 function location(city: string, latitude: string, longitude: string) {
   return {
@@ -111,13 +111,14 @@ test("cities with the same name in different regions keep separate markers", asy
 test("the city limit preserves the room's destination and complete group totals", async (context) => {
   const app = await startApiInstance(context);
   const repository = app.get(PresenceRepository);
+  const target = { countryRoom: "US", mode: "video" } as const;
   const observer = randomUUID();
-  await repository.select({ guestId: observer, tab: randomUUID() }, "resume", video);
+  await repository.select({ guestId: observer, tab: randomUUID() }, "resume", target);
   async function add(country: string, city: string) {
     await repository.select({
       guestId: randomUUID(), tab: randomUUID(),
       origin: { precision: "city", country, city, latitude: 1, longitude: 1 },
-    }, "resume", video);
+    }, "resume", target);
   }
 
   await Promise.all(Array.from({ length: presenceCityLimit }, (_, index) => add("BR", `City ${index}`)));

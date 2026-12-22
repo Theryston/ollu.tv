@@ -109,23 +109,40 @@ function expected() {
   return totals;
 }
 
+function expectedView({ group, country }: Guest, totals: ReturnType<typeof expected>) {
+  // Observers without an origin still measure the whole selected group.
+  let { online, countries } = totals[group]!;
+  const { countryRoom, mode } = groups[group]!;
+  if (country) {
+    const reverse = groups.findIndex((other) => other.countryRoom === country && other.mode === mode);
+    const count = totals[reverse]?.countries[countryRoom] ?? 0;
+    // Domestic totals already include the viewer.
+    online = country === countryRoom ? count : count + 1;
+    countries = { [country]: 1 };
+    if (count) countries[countryRoom] = count;
+  }
+  // Each supported country has one fixture city. A foreign viewer sees their own city only in origin.
+  const cities = (["BR", "US"] as const)
+    .filter((code) => countries[code] && (!country || code === countryRoom))
+    .map((code) => ({ country: code, city: code === "BR" ? "Salvador" : "New York", count: countries[code] }));
+  return { online, countries, cities };
+}
+
 async function settle(people = observers, timeout = 10_000) {
   const totals = expected();
+  const checks = people.map((person) => ({ person, total: expectedView(person, totals) }));
   const deadline = performance.now() + timeout;
   for (;;) {
-    const pending = people.find(({ group, revision, tabs }) => tabs.some(({ socket, view }) => {
+    const pending = checks.find(({ person, total }) => person.tabs.some(({ socket, view }) => {
       assert.ok(socket.connected, "Unexpected disconnection");
-      const total = totals[group]!;
-      // The two city fixtures are the only origins in Brazil and the US.
-      const expectedCities = Number(Boolean(total.countries.BR)) + Number(Boolean(total.countries.US));
-      return !view || view.revision !== revision || view.online !== total.online ||
-        view.cities.length !== expectedCities || view.cities.some(({ country, city, count }) =>
-          count !== total.countries[country] || city !== (country === "BR" ? "Salvador" : "New York")) ||
-        !isDeepStrictEqual(view.group, groups[group]) || !isDeepStrictEqual(view.countries, total.countries);
+      return !view || view.revision !== person.revision || view.online !== total.online ||
+        view.cities.length !== total.cities.length || total.cities.some(({ country, city, count }) =>
+          !view.cities.some((point) => point.country === country && point.city === city && point.count === count)) ||
+        !isDeepStrictEqual(view.group, groups[person.group]) || !isDeepStrictEqual(view.countries, total.countries);
     }));
     if (!pending) return;
     assert.ok(performance.now() < deadline,
-      `Group ${pending.group} did not converge to ${JSON.stringify(totals[pending.group])}`);
+      `Group ${pending.person.group} did not converge to ${JSON.stringify(pending.total)}`);
     await delay(25);
   }
 }

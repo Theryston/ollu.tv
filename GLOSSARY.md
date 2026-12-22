@@ -6,7 +6,11 @@ Ollu.tv connects strangers for text, voice, or video conversations in country ro
 
 **Country Room**
 
-The pool of participants available for matchmaking in the selected country. A person can select a room for a country other than their current location.
+The country a person wants their conversation partner to be in. For a match, each person must select the other's estimated country.
+
+**Origin**
+
+The server's estimate of a person's current location. Choosing a **Country Room** leaves the estimate unchanged.
 
 **Interface Language**
 
@@ -14,7 +18,7 @@ The language of the interface, chosen independently of the **Country Room**. The
 
 **Conversation**
 
-A one-to-one interaction between people matched in the same **Country Room** and **Mode**. Voice and video conversations include a text chat.
+A one-to-one interaction between people who chose each other's country and the same **Mode**. Voice and video conversations include a text chat.
 
 **Mode**
 

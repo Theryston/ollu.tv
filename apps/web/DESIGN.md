@@ -42,14 +42,16 @@ Use thin borders, compact controls, and generous space around major sections. Us
 ## Homepage
 
 1. **Header.** Keep the wordmark on the left and the Interface Language control in reach. Secondary navigation can move out of the compact header when its destinations remain available on the page.
-2. **Introduction.** Center a short headline and one supporting sentence. Explain that people meet one-to-one in a Country Room over text, voice, or video.
+2. **Introduction.** Center a short headline and one supporting sentence. Explain that people choose where they want to meet someone for a one-to-one conversation over text, voice, or video.
 3. **Entry panel.** Put the Country Room selector first, then the Mode selector, then the full-width **Start chatting** button. Keep Guest access and the 18+ requirement visible near the panel heading.
 4. **Room preview.** Frame the selected Country Room at 150% on entry, room changes and reset. Zoom out just enough to keep the visitor's origin visible near the edge of the globe when needed. Preserve manual exploration during presence updates. Use fine curved grid lines, translucent green land and a stronger tint for the selected country. Keep the Room and Mode visible outside the graphics surface. The mouse wheel zooms over the map. Vertical touch swipes scroll the page. Dragging, zooming and returning to the selected country leave the form unchanged. Display activity only when backed by service data.
 5. **Supporting information.** Use a compact strip below the panel for how Country Rooms work, Guest access, and leaving or reporting a Conversation. Keep safety information reachable from the footer.
 
-Keep the online count on the left of the globe header and the Country Room and Mode on the right. The **You** marker represents the viewer's entire city. Hovering or tapping it shows only **You**. Visitors in other cities see the full city count. Separate nearby markers enough to tap each one. The **Safety** dialog explains that IP estimates can be inaccurate and public even for a single visitor. In local development, keep simulation controls below the entry panel.
+Keep the online count on the left of the globe header and the Country Room and Mode on the right. Include the viewer once and count only [compatible Guests](../../docs/adr/0001-matchmaking-by-country-room.md) from the selected country who chose the viewer's country and the same Mode. When the viewer's origin is unknown, show aggregate activity for the selected Country Room and Mode without a viewer marker or arc.
 
-Draw one arc from the viewer to a different visible city with active Guests in the selected country and mode. Keep the arc on a single eligible city or cycle through several every 1.8 seconds. Retract the line to the origin before drawing the next route. With no eligible city, hide the arc. When visiting a foreign Country Room, show its country total when it differs from the destination count, including a plain zero for an empty country. The header counts everyone in the group, including the viewer.
+The **You** marker represents the viewer's entire city. Hovering or tapping it shows only **You**. Visitors in other cities see the count of compatible Guests there. Separate nearby markers enough to tap each one. The **Safety** dialog explains that IP estimates can be inaccurate and public even for a single visitor. In local development, keep simulation controls below the entry panel.
+
+Draw one arc from the viewer to a different visible city with compatible Guests. Keep the arc on a single eligible city or cycle through several every 1.8 seconds. Retract the line to the origin before drawing the next route. With no eligible city, hide the arc. When targeting another country, show its total when it differs from the destination count, including a plain zero when nobody there is compatible.
 
 ### Responsive layout
 

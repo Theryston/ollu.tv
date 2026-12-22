@@ -54,6 +54,20 @@ test("the local simulator changes the origin and shares temporary visitors with 
     await dialog.getByRole("button", { name: "Ver globo" }).tap();
     await expect(globe.getByRole("img", { name: "Você · Brasil" })).toBeVisible();
     await expect(peer.getByRole("img", { name: /Manaus/ })).toHaveCount(0);
+
+    await mobile.getByRole("radio", { name: "Estados Unidos" }).tap();
+    await trigger.tap();
+    const target = "País que os visitantes procuram";
+    await expect(dialog.getByRole("combobox", { name: target })).toHaveText("Brasil");
+    await picker("Cidade dos visitantes", "Miami · US");
+    await dialog.getByRole("button", { name: "Adicionar" }).tap();
+    await expect(dialog).toContainText("3 visitantes simulados");
+    await picker(target, "Estados Unidos");
+    await dialog.getByRole("button", { name: "Adicionar" }).tap();
+    await expect(dialog).toContainText("6 visitantes simulados");
+    await dialog.getByRole("button", { name: "Ver globo" }).tap();
+    await expect(globe.getByRole("img", { name: "Miami, Estados Unidos · 3 online" })).toBeVisible();
+    await expect(mobile.getByRole("status", { name: "Online agora" })).toHaveText("4 online");
   } finally {
     await mobile.close();
   }

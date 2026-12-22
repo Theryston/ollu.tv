@@ -1,6 +1,12 @@
 # Local presence capacity
 
-## City presence
+## Reciprocal country choices
+
+On December 22, 2026, the distributed profile reached **5,000 connections across 4,750 Guests** in 13.84 seconds. Each API handled 2,500 connections. At every checkpoint, the runner verified the [reciprocal country rule](adr/0001-matchmaking-by-country-room.md) for each visitor with a known origin and checked the selected group's totals for observers with unknown origins. The surviving API recovered in 38.27 seconds after the other process stopped.
+
+All 5,840 changes reached the group observers within three seconds. The p95 was 266 ms for arrivals, 246 ms for switches and 259 ms for departures after the grace period. These timings measure aggregate updates to observers. The checks for individual reciprocal views ran at checkpoints.
+
+## Earlier city presence results
 
 On December 22, 2026, the concentrated profile reached **5,000 connections across 4,750 Guests** in Brazil Text in 13.13 seconds. Each API handled 2,500 connections. The checks covered 948 Guests in Salvador, 948 in New York, two country-only origins and unknown origins. All 5,850 changes converged within three seconds. The runner checked group, country and city totals through room changes, reconnections, expiration and the loss of one API.
 
@@ -77,7 +83,7 @@ Exit, Ctrl+C and SIGTERM stop the created processes and containers. Docker remov
 ## Workload and timing
 
 - One Node process creates synthetic Guests with `POST /guest/session`. It opens Socket.IO WebSockets using the issued cookies and sends `presence:resume`. The first 250 load Guests at full scale have one tab per API. Twelve additional Guests serve as observers. The other 4,488 Guests have one tab each.
-- The distributed profile uses both APIs for all six groups, with two observers per group. The concentrated profile starts everyone in Brazil Text, then moves ten observers to cover the other five groups. Load origins cycle through Salvador, New York, Portugal, Japan and unknown. All observers have unknown origin. Every received view must pass the strict shared schema and report the expected private origin. Unknown origins increase only the online total.
+- The distributed profile uses both APIs for all six groups, with two observers per group. The concentrated profile starts everyone in Brazil Text, then moves ten observers to cover the other five groups. Load origins cycle through Salvador, New York, Portugal, Japan and unknown. All observers have unknown origin. Every received view must pass the strict shared schema and report the expected private origin. Unknown origins contribute only to the observers' online totals.
 - After each batch of up to 125 new Guests the runner waits for the observers to agree with a separate count of the synthetic population. After reaching the target it waits another 12 seconds. A two-tab Guest switches to United States Video and back while the other four groups stay quiet. Then 500 Guests move from Brazil Text to the five other groups and back.
 - One hundred single-tab Guests disconnect and reconnect through the opposite API after two seconds with stale saved choices. Another 100 disconnect permanently. After those memberships expire the runner kills one API without shutdown hooks. One hundred affected Guests resume on the survivor. The remaining abandoned memberships expire. At each checkpoint every connected socket must show the expected group, revision, online count and exact city and country totals.
 

@@ -7,19 +7,19 @@ test("two Guests on localhost see each other in Brazil Video with a 127.0.0.1 AP
   home.hostname = "localhost";
   const peer = await browser.newPage();
   try {
-    for (const [visitor, origin] of [[page, "AR"], [peer, "BO"]] as const) {
+    for (const [visitor, origin] of [[page, "rio"], [peer, "recife"]] as const) {
       await visitor.context().addCookies([{ name: "ollu.origin", value: origin, url: home.origin }]);
       await visitor.goto(home.href);
       await visitor.getByRole("radio", { name: "Brasil" }).click();
       await visitor.getByRole("radio", { name: "Vídeo" }).click();
     }
-    // Other tests may be in this room. Check the other Guest's country on each globe.
-    for (const [visitor, country] of [[page, "Bolívia"], [peer, "Argentina"]] as const) {
+    // Other tests may be in this room. Check the other Guest's city on each globe.
+    for (const [visitor, city] of [[page, "Recife"], [peer, "Rio de Janeiro"]] as const) {
       const status = visitor.getByRole("status", { name: "Online agora" });
       await expect(status).toHaveText(/^\d+ online$/, { timeout: 10_000 });
       const globe = visitor.getByRole("application");
       await globe.scrollIntoViewIfNeeded();
-      await expect(globe.getByRole("img", { name: `${country} ·` })).toBeVisible({ timeout: 15_000 });
+      await expect(globe.getByRole("img", { name: `${city}, Brasil ·` })).toBeVisible({ timeout: 15_000 });
     }
   } finally {
     await peer.close();

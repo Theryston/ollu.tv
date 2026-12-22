@@ -58,7 +58,11 @@ describe("presence recovery", { concurrency: true }, () => {
     const returning = await guest(url);
     await resume(url, connected, 1);
     await resume(url, returning, 2);
-    await resume(url, `${await guest(url)}; ollu.origin=PT`, 3);
+    const abroad = await connect(context, url, `${await guest(url)}; ollu.origin=PT`);
+    abroad.emit("presence:resume", group);
+    const own = presenceViewSchema.parse(await nextEvent(abroad));
+    assert.equal(own.online, 1);
+    assert.deepEqual(own.countries, { PT: 1 });
     const observer = await resume(peer, connected, 3);
 
     const stopped = performance.now();

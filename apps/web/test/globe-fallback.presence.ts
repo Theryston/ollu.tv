@@ -27,48 +27,54 @@ test("the 2D map follows real country totals, missing origins and reconnections"
   const status = page.getByRole("status", { name: "Online now" });
   try {
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-    const map = await visit(page, "salvador");
+    const map = await visit(page, "new-york");
     await expect(status).toHaveText("1 online · Only you");
     const arc = map.getByRole("img", { name: /Illustrative arc/ });
-    await expect(map.getByRole("img")).toHaveAccessibleName("You · Salvador, Brazil");
+    await expect(map.getByRole("img")).toHaveAccessibleName("You · New York, United States");
 
-    const peer = await visit(mobile, "PT");
-    await expect(status).toHaveText("2 online");
+    const peer = await visit(mobile, "BR");
+    await expect(mobile.getByRole("status", { name: "Online agora" })).toHaveText("1 online · Só você");
+    await expect(status).toHaveText("1 online · Only you");
     await expect(arc).toHaveCount(0);
     const peerArc = peer.getByRole("img", { name: /Arco ilustrativo/ });
-    await expect(peerArc).toHaveAccessibleName("Arco ilustrativo · Brasil");
-    await map.getByRole("img", { name: "Portugal · 1 online" }).hover();
-    await expect(map.getByRole("tooltip")).toHaveText("Portugal · 1 online");
-    await peer.getByRole("img", { name: "Salvador, Brasil · 1 online" }).tap();
-    await expect(peer.getByRole("tooltip")).toHaveText("Salvador, Brasil · 1 online");
-    await expect(peer.getByRole("img", { name: "Você · Portugal" })).toBeVisible();
+    await expect(peerArc).toHaveCount(0);
+    await expect(peer.getByRole("img", { name: "Você · Brasil" })).toBeVisible();
 
     const anonymous = await visit(unknown, "unknown");
-    await expect(status).toHaveText("3 online");
+    await expect(unknown.getByRole("status", { name: "Online now" })).toHaveText("3 online");
     await expect(anonymous.getByRole("img")).toHaveCount(2);
-    for (const place of ["Salvador, Brazil", "Portugal"]) {
+    for (const place of ["New York, United States", "Brazil"]) {
       await expect(anonymous.getByRole("img", { name: place + " · 1 online", exact: true })).toBeVisible();
     }
 
+    await mobile.getByRole("radio", { name: "Estados Unidos" }).tap();
+    await expect(status).toHaveText("2 online");
+    await expect(arc).toHaveCount(0);
+    await expect(peerArc).toHaveAccessibleName("Arco ilustrativo · Estados Unidos");
+    await map.getByRole("img", { name: "Brazil · 1 online" }).hover();
+    await expect(map.getByRole("tooltip")).toHaveText("Brazil · 1 online");
+    await peer.getByRole("img", { name: "New York, Estados Unidos · 1 online" }).tap();
+    await expect(peer.getByRole("tooltip")).toHaveText("New York, Estados Unidos · 1 online");
+
     await page.context().setOffline(true);
-    await expect(status).toHaveText("Last count: 3 online · Reconnecting…");
+    await expect(status).toHaveText("Last count: 2 online · Reconnecting…");
     await mobile.getByRole("radio", { name: "Texto" }).tap();
     await expect(arc).toHaveCount(0);
-    await expect(map.getByRole("img", { name: "Portugal · 1 online" })).toBeVisible();
+    await expect(map.getByRole("img", { name: "Brazil · 1 online" })).toBeVisible();
     await page.context().setOffline(false);
-    await expect(status).toHaveText("2 online", { timeout: 10_000 });
-    await expect(map.getByRole("img")).toHaveAccessibleName("You · Salvador, Brazil");
-    await expect(anonymous.getByRole("img", { name: "Portugal · 1 online" })).toHaveCount(0);
-    await expect(anonymous.getByRole("img", { name: "Salvador, Brazil · 1 online" })).toBeVisible();
+    await expect(status).toHaveText("1 online · Only you", { timeout: 10_000 });
+    await expect(map.getByRole("img")).toHaveAccessibleName("You · New York, United States");
+    await expect(anonymous.getByRole("img", { name: "Brazil · 1 online" })).toHaveCount(0);
+    await expect(anonymous.getByRole("img", { name: "New York, United States · 1 online" })).toBeVisible();
 
     await page.getByRole("radio", { name: "United States" }).click();
-    await expect(anonymous.getByRole("img", { name: "Salvador, Brazil · 1 online" })).toHaveCount(0);
+    await expect(anonymous.getByRole("img", { name: "New York, United States · 1 online" })).toHaveCount(0);
     await mobile.getByRole("radio", { name: "Vídeo" }).tap();
-    await expect(peer.getByText("BR · 0", { exact: true })).toBeVisible();
+    await expect(peer.getByText("US · 0", { exact: true })).toBeVisible();
     await expect(peerArc).toHaveCount(0);
     await page.getByRole("radio", { name: "Brazil" }).click();
-    await expect(peer.getByText("Salvador · 1", { exact: true })).toBeVisible();
-    await expect(peerArc).toHaveAccessibleName("Arco ilustrativo · Brasil");
+    await expect(peer.getByText("New York · 1", { exact: true })).toBeVisible();
+    await expect(peerArc).toHaveAccessibleName("Arco ilustrativo · Estados Unidos");
     await expect(arc).toHaveCount(0);
   } finally {
     await Promise.all([mobile.close(), unknown.close()]);
