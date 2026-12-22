@@ -18,7 +18,7 @@ The language of the interface, chosen independently of the **Country Room**. The
 
 **Search**
 
-An active request from a **Guest** to find a partner in the chosen **Country Room** and **Mode**. Browsing the globe alone leaves the **Guest** outside the queue.
+An active request from a **Guest** to find a partner in the chosen **Country Room** and **Mode**. Selecting a country on the homepage updates the preview. Selecting a different available country while waiting starts a new **Search** in the same **Mode**, resetting the queue position and timer.
 
 **Reservation**
 
@@ -34,7 +34,7 @@ A one-to-one interaction between people who chose each other's country and the s
 
 **Mode**
 
-The choice of text, voice, or video that determines the queue a person joins for a **Conversation**.
+The choice of Text, Voice or Video for a **Search** or **Conversation**. A **Match** requires the same **Mode** and reciprocal country choices.
 
 **Call Recording**
 

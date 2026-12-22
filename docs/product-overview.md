@@ -1,6 +1,6 @@
 # Ollu.tv product overview
 
-Approved product direction for the first public release. The work areas below guide the specification and implementation of each part of the product.
+This overview describes the first public release. The [current local flow](#matchmaking) reaches **Match found** in all three Modes. The [roadmap](roadmap.md) tracks what remains before release.
 
 ## User experience
 
@@ -18,7 +18,14 @@ The country menu and globe support all 249 ISO 3166-1 countries and territories.
 
 The first time a Guest chooses **Start chatting**, they confirm they are 18 or older. The server saves the declaration once per Guest Identity and checks it in every Mode. If the Guest dismisses the prompt or the server cannot save the declaration, they stay on the homepage. **Safety** keeps the history and recording disclosure available independently. Guests with an unknown Origin can browse and request a fresh estimate through **Try again**.
 
-Starting expands the globe and enters the [shared queue](adr/0001-matchmaking-by-country-room.md#queue-order) with the accepted Country Room and Mode. The globe shows compatible online activity while searching. The service never widens the choices automatically. While waiting, the controlling tab can select another available country on the globe to start a new Search immediately in the same Mode. After 20 seconds, a dialog also offers changes to either the Country Room or Mode.
+Starting expands the [same globe](matchmaking-globe.md) and enters the [shared queue](adr/0001-matchmaking-by-country-room.md#queue-order) with the accepted Country Room and Mode. The online count includes the viewer and compatible Guests, including those outside the queue. Routes preview city activity until the server reserves a pair. The service never widens the choices automatically.
+
+During **Searching** and **Waiting for someone new**, the controlling tab can change the Search in two ways.
+
+- **On the globe**, click or tap another highlighted country at any time. The globe stays expanded and follows the new target. The Guest keeps their Origin and Mode.
+- **After 20 seconds**, the **Change country or mode** button opens a dialog. The Guest can change either choice and select **Start new search**, or choose **Keep waiting** to preserve their place.
+
+Both ways of starting a new Search reset the timer and queue position. Exploring the globe or selecting the current country preserves both. Once **Connecting** begins, the target stays fixed for that Reservation and any resulting Match.
 
 The current flow in all three Modes ends at **Match found**. Only after both tabs respond does each Guest see the other person's estimated country and, when available, city. **Next** ends the pair and starts a new Search for that Guest with the same choices. **Leave** returns home. The other Guest can search again or return home. Search and confirmation require no camera or microphone access and create no Conversation History.
 
@@ -36,7 +43,7 @@ The backend issues a guest identifier to track the session, conversation history
 
 ## Distribution and data
 
-The service will be an open-source monorepo with a web application and backend. It must support self-hosting with independent moderation and data. All conversations have a history. Voice calls retain the complete audio, and video calls retain the complete audio and video. Recordings are stored in S3, configured through environment variables. Video recordings are compressed in HD. The product preference is to retain history without automatic expiration and disclose recording in the terms of use. The policy for real user data still requires validation.
+The [monorepo](../README.md#local-development) contains the Next.js web app, NestJS API and shared contracts. The open-source release must support self-hosting with independent moderation and data. All conversations have a history. Voice calls retain the complete audio, and video calls retain the complete audio and video. Recordings are stored in S3, configured through environment variables. Video recordings are compressed in HD. The product preference is to retain history without automatic expiration and disclose recording in the terms of use. The policy for real user data still requires validation.
 
 Self-hosted LiveKit is the candidate for voice, video, and recording to S3. The decision depends on testing media quality, recording coverage from the start of each call, costs with concurrent calls, and operation on a self-hosted instance. The web application and backend remain responsible for identity, queues, chat, reports, and bans. [LiveKit Egress](https://docs.livekit.io/transport/self-hosting/egress/) · [Recording destinations](https://docs.livekit.io/transport/media/ingress-egress/egress/outputs/)
 
@@ -61,7 +68,7 @@ All work areas are part of the first public release. The [roadmap](roadmap.md) s
 | Moderation and review | Reporting during the conversation and for ten minutes after it ends, history review, access logs, and progressive global bans with reversal and early unbanning. |
 | Installation and launch | Reproducible self-hosting, queues and recording under concurrent use, privacy and age assurance validation, and preparation for the first public release. |
 
-The framework, database, sign-in flow, and infrastructure for the official instance can be specified within their respective work areas. This overview establishes the scope and expected outcome of each area before implementation begins.
+The local build uses PostgreSQL for Guest Identity and age confirmation, and Redis for live presence and matchmaking. Account sign-in and hosting for the official instance remain open design decisions.
 
 ## Decision records
 

@@ -125,7 +125,11 @@ For an isolated two-process run with up to 5,000 concurrent Socket.IO connection
 
 ## Matchmaking
 
-In the [two-window example](#guest-presence), restore Salvador's target to the United States. Choose **Start chatting** in Salvador and confirm 18+. The globe expands to **Searching** even while New York is online. Start and confirm in New York to see the match in both windows. A local connection needs a known Origin. Use [simulation](#simulate-presence-locally) or [enable local estimates](#estimate-origins-locally), then use **Try again** if needed.
+Continue the [two-window example](#guest-presence) with both Guests targeting Brazil in Video. Each Guest needs a known Origin. Use [simulation](#simulate-presence-locally) or [enable local estimates](#estimate-origins-locally), then use **Try again** if needed.
+
+1. In Salvador, choose **Start chatting** and confirm 18+ if prompted. The globe expands to **Searching**. The Guest in New York is online, but Salvador is still looking in Brazil.
+2. In Salvador's expanded globe, click or tap the highlighted United States. The timer restarts at zero and Video stays selected. The route now leads to New York. The Guest there still needs to join the queue.
+3. In New York, choose **Start chatting** and confirm 18+ if prompted. Both windows should reach **Match found**. Choose **Next** in one window. Only that Guest starts searching again.
 
 The [age confirmation migration](apps/api/drizzle/0005_guest-age-confirmation.sql) leaves existing Guests unconfirmed. The first successful `POST /guest/confirm-age` with `{"ageConfirmed":true}` saves the declaration in PostgreSQL. Each press of **Start chatting** checks `ageConfirmed` through `POST /guest/session`. Confirmation carries across visits, tabs and Modes for that Guest Identity. **Safety** keeps the history and recording disclosure available.
 
@@ -135,11 +139,13 @@ After `presence:resume`, the same Socket.IO connection carries [matchmaking comm
 
 Redis coordinates one Search, Reservation or Match per Guest Identity across API instances. A second tab can **Take control** without losing the Guest's place. [Canceling while offline](apps/web/test/match-recovery.acceptance.ts) returns the controlling tab home immediately. When the tab reconnects, it cancels the suspended Search directly, without rejoining the queue.
 
+During **Searching** or **Waiting for someone new**, the connected controlling tab can [switch countries on the globe](docs/adr/0001-matchmaking-by-country-room.md#country-availability) immediately. After 20 seconds, **Change country or mode** also opens a dialog for editing either choice. A new Search resets the timer and queue position. **Keep waiting** preserves both.
+
 | State | What to expect |
 | --- | --- |
-| Searching | The map shows compatible online activity. A saved target still works at zero. Click or tap another highlighted country to restart there immediately in the same Mode. After 20 seconds, **Change country or mode** also offers the option to switch Modes. |
+| Searching | The map shows compatible online activity. A saved target still works at zero. |
 | Waiting for someone new | Only recent partners are available. The [queue rules](docs/adr/0001-matchmaking-by-country-room.md#queue-order) allow a repeat after 15 seconds together without a new alternative. |
-| Connecting | The server reserves both Guests for up to five seconds. Both tabs acknowledge automatically. **Cancel**, Escape and browser Back work until confirmation. |
+| Connecting | The target is fixed. The server reserves both Guests for up to five seconds. Both tabs acknowledge automatically. **Cancel**, Escape and browser Back work until confirmation. |
 | Match found | The result shows the partner’s estimated country and, when available, city. **Next** starts a fresh search with the same choices. **Leave** returns home. |
 | Search paused / Reconnecting | A disconnected Guest has 30 seconds to reclaim a queue position or 15 seconds to recover a confirmed pair. The connected partner can still use **Next** or **Leave**. |
 | The other person left | Choose **Search again** or **Back to homepage**. |
