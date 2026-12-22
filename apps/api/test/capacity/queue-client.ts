@@ -48,6 +48,7 @@ export async function join(url: string, origin: CountryRoom, group: PresenceGrou
       const view = matchViewSchema.parse(event);
       if ("group" in view) assert.deepEqual(view.group, group);
       if ("partner" in view) {
+        assert.equal(view.partner.simulated, undefined);
         assert.equal(view.partner.country, group.countryRoom);
         assert.notEqual(view.partner.country, origin, "Self or domestic match in an international pool");
       }

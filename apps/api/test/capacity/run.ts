@@ -1,8 +1,6 @@
 // Opt in with "nub test/capacity/run.ts distributed 200" from apps/api.
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
-import { cpus } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -10,7 +8,7 @@ import {
 } from "@ollu/contracts";
 import { io, type Socket } from "socket.io-client";
 import { guest, nextEvent } from "../presence-client.js";
-import { startLab } from "./fixture.js";
+import { measureResources, memoryAvailable, startLab } from "./fixture.js";
 
 const [, , profile, requested] = process.argv;
 const target = Number(requested);
@@ -38,7 +36,7 @@ const population: Guest[] = [];
 const observers: Guest[] = [];
 const samples = new Map<string, number[]>();
 const started = performance.now();
-const cpuStart = cpuTime();
+const resources = measureResources(nodes);
 let messages = 0;
 let quietUntil = 0;
 let unchangedGroups = new Set<number>();
@@ -176,37 +174,17 @@ async function measure(phase: string, changes: Change[]) {
   samples.set(phase, times);
 }
 
-function cpuTime() {
-  const times = cpus().map(({ times }) => times);
-  return {
-    idle: times.reduce((sum, t) => sum + t.idle, 0),
-    total: times.reduce((sum, t) => sum + t.idle + t.irq + t.nice + t.sys + t.user, 0),
-  };
-}
-
 async function checkpoint(phase: string) {
   await settle(population);
   const connections = nodes.map((_, index) =>
     population.reduce((sum, p) => sum + p.tabs.filter((tab) => tab.node === index).length, 0));
   const totals = expected();
-  const cpu = cpuTime();
-  const rss = [process.pid, ...nodes.map(({ worker }) => worker.pid)].map((pid) => {
-    if (!pid || nodes.some(({ worker }) => worker.pid === pid && worker.killed)) return null;
-    const peak = readFileSync(`/proc/${pid}/status`, "utf8").match(/VmHWM:\s+(\d+)/);
-    return Math.round(Number(peak?.[1]) / 1_024);
-  });
   console.log(JSON.stringify({
     phase, seconds: (performance.now() - started) / 1_000, connections, messages,
-    availableMiB: memoryAvailable(), peakRssMiB: rss,
-    hostCpuPercent: Math.round(100 * (1 - (cpu.idle - cpuStart.idle) / (cpu.total - cpuStart.total))),
+    ...resources(),
     identities: totals.reduce((n, group) => n + group.online, 0), totals,
   }));
   return connections[0]! + connections[1]!;
-}
-
-function memoryAvailable() {
-  const value = readFileSync("/proc/meminfo", "utf8").match(/MemAvailable:\s+(\d+)/);
-  return Math.round(Number(value?.[1]) / 1_024);
 }
 
 async function run() {

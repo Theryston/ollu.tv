@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { execFileSync, fork } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
+import { cpus } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
@@ -59,7 +61,7 @@ export async function startLab() {
       env: {
         ...process.env, DATABASE_URL: database, REDIS_URL: `redis://${redis.endpoint}`,
         PRESENCE_NAMESPACE: namespace, API_HOST: "127.0.0.1", WEB_ORIGIN: "http://127.0.0.1:3000",
-        NODE_ENV: "test", LOCAL_TEST_ORIGINS: "true", IPINFO_TOKEN: "",
+        NODE_ENV: "test", LOCAL_TEST_ORIGINS: "true", LOCAL_TEST_ENCOUNTER_AGE_MS: "0", IPINFO_TOKEN: "",
         TRUSTED_PROXIES: "", CLOUDFLARE_TRUSTED_PROXIES: "",
       },
     });
@@ -69,4 +71,34 @@ export async function startLab() {
     return { worker, url };
   }
   return Promise.all([startApi(), startApi()] as const);
+}
+
+export function memoryAvailable() {
+  const value = readFileSync("/proc/meminfo", "utf8").match(/MemAvailable:\s+(\d+)/);
+  return Math.round(Number(value?.[1]) / 1_024);
+}
+
+function cpuTime() {
+  const times = cpus().map(({ times }) => times);
+  return {
+    idle: times.reduce((sum, t) => sum + t.idle, 0),
+    total: times.reduce((sum, t) => sum + t.idle + t.irq + t.nice + t.sys + t.user, 0),
+  };
+}
+
+export function measureResources(nodes: Awaited<ReturnType<typeof startLab>>) {
+  const start = cpuTime();
+  return () => {
+    const cpu = cpuTime();
+    const peakRssMiB = [process.pid, ...nodes.map(({ worker }) => worker.killed ? undefined : worker.pid)]
+      .map((pid) => {
+        if (!pid) return null;
+        const peak = readFileSync(`/proc/${pid}/status`, "utf8").match(/VmHWM:\s+(\d+)/);
+        return Math.round(Number(peak?.[1]) / 1_024);
+      });
+    return {
+      availableMiB: memoryAvailable(), peakRssMiB,
+      hostCpuPercent: Math.round(100 * (1 - (cpu.idle - start.idle) / (cpu.total - start.total))),
+    };
+  };
 }
