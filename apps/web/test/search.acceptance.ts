@@ -5,7 +5,11 @@ test("Start waits in the chosen Mode and Cancel, Escape and Back each end the se
   page, context, baseURL,
 }) => {
   await context.addCookies([{ name: "ollu.origin", value: "BR", url: baseURL! }]);
-  await page.addInitScript(() => localStorage.setItem("ollu.country-room", "DE"));
+  await page.addInitScript(() => {
+    // An HTTP page on a LAN address lacks secure-context browser APIs.
+    Object.defineProperty(crypto, "randomUUID", { value: undefined });
+    localStorage.setItem("ollu.country-room", "DE");
+  });
   await page.goto("/en");
   const start = page.getByRole("button", { name: "Start chatting" });
   for (const mode of ["Text", "Voice", "Video"]) {
@@ -51,6 +55,9 @@ test("the visitor reviews changed choices and can keep waiting or restart in ano
   page, context, baseURL,
 }) => {
   test.setTimeout(45_000);
+  // Install before the app samples performance.now(). A first clock install
+  // during the Search would reset its monotonic time origin.
+  await page.clock.install();
   await context.addCookies([{ name: "ollu.origin", value: "FI", url: baseURL! }]);
   await page.addInitScript(() => localStorage.setItem("ollu.country-room", "FI"));
   await page.goto("/en");

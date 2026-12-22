@@ -1,4 +1,5 @@
 import { Global, Module } from "@nestjs/common";
+import ipAddress from "ipaddr.js";
 import { z } from "zod";
 import { compileTrustedProxies } from "../shared/http/trusted-proxies.js";
 
@@ -18,6 +19,7 @@ const environment = z.object({
   REDIS_URL: z.url({ protocol: /^rediss?$/, hostname: /.+/ }).default("redis://127.0.0.1:63799"),
   PRESENCE_NAMESPACE: z.string().regex(/^[a-zA-Z0-9_-]+$/).default("ollu"),
   NODE_ENV: z.string().optional(),
+  LOCAL_LAN_IP: z.ipv4().pipe(z.string().refine((ip) => ipAddress.process(ip).range() === "private")).optional(),
   LOCAL_TEST_ORIGINS: z.enum(["true", "false"]).default("false"),
   LOCAL_TEST_ENCOUNTER_AGE_MS: z.coerce.number().int().min(0).max(86_400_000).default(0),
   LOCAL_GEOJS: z.enum(["true", "false"]).default("false"),
@@ -26,7 +28,8 @@ const environment = z.object({
   IPINFO_TOKEN: z.string().trim().optional(),
 });
 
-function webOrigins({ WEB_ORIGIN, API_HOST, NODE_ENV }: z.infer<typeof environment>) {
+function webOrigins(settings: z.infer<typeof environment>) {
+  const { WEB_ORIGIN, API_HOST, NODE_ENV } = settings;
   const origins = [WEB_ORIGIN];
   const local = NODE_ENV === undefined || NODE_ENV === "development" || NODE_ENV === "test";
   if (!local || !["127.0.0.1", "localhost", "::1"].includes(API_HOST)) return origins;
@@ -35,7 +38,13 @@ function webOrigins({ WEB_ORIGIN, API_HOST, NODE_ENV }: z.infer<typeof environme
   if (alias.hostname === "127.0.0.1") alias.hostname = "localhost";
   else if (alias.hostname === "localhost") alias.hostname = "127.0.0.1";
   else return origins;
-  return [...origins, alias.origin];
+  origins.push(alias.origin);
+  if (NODE_ENV === "development" && settings.LOCAL_LAN_IP &&
+    !settings.TRUSTED_PROXIES?.trim() && !settings.CLOUDFLARE_TRUSTED_PROXIES?.trim()) {
+    alias.hostname = settings.LOCAL_LAN_IP;
+    origins.push(alias.origin);
+  }
+  return origins;
 }
 
 export class AppConfig {

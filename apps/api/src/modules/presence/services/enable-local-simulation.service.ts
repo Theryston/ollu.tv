@@ -27,6 +27,7 @@ export class EnableLocalSimulationService {
     const { headers, socket: { remoteAddress } } = socket.request;
     if (remoteAddress !== "127.0.0.1" && remoteAddress !== "::1") return;
     if (!headers.origin || !this.config.webOrigins.includes(headers.origin)) return;
+    if (!["localhost", "127.0.0.1", "[::1]"].includes(new URL(headers.origin).hostname)) return;
     if (Object.keys(headers).some((key) => key === "forwarded" || key.startsWith("x-forwarded-") ||
       key === "x-real-ip" || key === "cf-connecting-ip" || key === "via")) return;
 

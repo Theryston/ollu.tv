@@ -11,7 +11,9 @@ if (apiUrl !== undefined) {
   }
 }
 
+const lan = process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_LAN_IP;
 const nextConfig: NextConfig = {
+  allowedDevOrigins: lan ? [lan] : undefined,
   transpilePackages: ["@ollu/contracts"],
   agentRules: false,
   experimental: { agentUpgrade: false },

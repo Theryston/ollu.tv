@@ -38,6 +38,14 @@ The local Compose network uses `10.245.112.0/28` to avoid relying on Docker's au
 
 The [API configuration](apps/api/src/config/config.module.ts) validates the database and Redis URLs, listener address, proxy settings, and allowed web origin at startup. The web app reads `NEXT_PUBLIC_API_URL` at build time. Set `WEB_ORIGIN` to the exact origin used in the browser. With the default development setup, [localhost](http://localhost:3000/) and [127.0.0.1](http://127.0.0.1:3000/) both work on the configured scheme and port. The web app uses the page's loopback hostname for HTTP and Socket.IO. Stay on one hostname across tabs because each hostname has its own Guest cookie. Production accepts only the configured origin.
 
+### Open the development build on another device
+
+On Linux with `iproute2` and `socat`, set `LOCAL_LAN_IP` in `apps/api/.env` to the computer's private IPv4 address. Keep the default loopback hosts and ports. Run `nub run dev:lan` from the repository root in place of `nub run dev`. Open the printed URL on a device on the same network. Allow TCP ports 3000 and 3001 only from that network.
+
+The launcher forwards those two ports for the directly connected subnet and sets `NEXT_PUBLIC_LAN_IP` for Next.js. The browser uses the same host for the web app, guest cookie, API and Socket.IO. PostgreSQL and Redis stay on loopback. Stop the launcher with Ctrl+C to stop sharing.
+
+Use a trusted development network. HTTP traffic is unencrypted. With [local estimates](#estimate-origins-locally) enabled, devices use the development computer's public IP estimate. The simulator stays on localhost. Each browser profile and hostname has its own Guest cookie.
+
 ## Guest presence
 
 Open [the English homepage](http://127.0.0.1:3000/en) twice in one browser profile. On an otherwise empty instance, both tabs show **1 online · Only you**. Use a private window for a second Guest. The globe previews [reciprocal country choices](docs/adr/0001-matchmaking-by-country-room.md) without joining a queue or requesting media access.

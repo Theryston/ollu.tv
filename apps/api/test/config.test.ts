@@ -28,6 +28,19 @@ test("only local development accepts both loopback web names on the configured s
   assert.deepEqual(new AppConfig({ ...defaults, WEB_ORIGIN: remote }).webOrigins, [remote]);
 });
 
+test("LAN development adds exactly one private web host on the configured port", () => {
+  const env = { ...defaults, NODE_ENV: "development", LOCAL_LAN_IP: "192.168.1.15", WEB_ORIGIN: "http://localhost:3410" };
+  const lan = "http://192.168.1.15:3410";
+  assert.deepEqual(new AppConfig(env).webOrigins, [env.WEB_ORIGIN, "http://127.0.0.1:3410", lan]);
+  for (const override of [
+    { NODE_ENV: "production" }, { NODE_ENV: "test" }, { API_HOST: "0.0.0.0" },
+    { WEB_ORIGIN: "https://example.org" }, { TRUSTED_PROXIES: "127.0.0.1" },
+    { CLOUDFLARE_TRUSTED_PROXIES: "127.0.0.1" },
+  ]) {
+    assert.ok(!new AppConfig({ ...env, ...override }).webOrigins.includes(lan));
+  }
+});
+
 test("each application receives its own validated settings", () => {
   const config = new AppConfig({
     DATABASE_URL: "postgres://database/ollu",
@@ -63,6 +76,7 @@ test("configuration errors identify variables without disclosing their values", 
 
 for (const [name, values] of Object.entries({
   API_HOST: ["", "127.0.0.1:3001", "999.0.0.1"],
+  LOCAL_LAN_IP: ["*", "0.0.0.0", "127.0.0.1", "8.8.8.8", "192.168.1.1:3000"],
   API_PORT: ["0", "65536", "1.5", "3e3"],
   WEB_ORIGIN: [
     "*", "https://*.example.com", "ftp://example.com", "http://user@localhost",

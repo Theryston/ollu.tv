@@ -4,7 +4,8 @@ export function useSearchHistory(controls: boolean, cancel: () => void) {
   const dismiss = useEffectEvent(cancel);
   useEffect(() => {
     if (!controls) return;
-    const marker = crypto.randomUUID();
+    // A phone opening the development server over HTTP has no randomUUID().
+    const marker = crypto.getRandomValues(new Uint32Array(4)).join("-");
     window.history.pushState({ search: marker }, "");
     function back() {
       dismiss();

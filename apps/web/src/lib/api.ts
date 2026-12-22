@@ -2,11 +2,12 @@ import type { ZodType } from "zod";
 
 function apiBaseUrl() {
   const url = new URL(process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:3001");
-  // Keep the host-only, SameSite=Strict Guest cookie on the page's loopback host.
+  // Keep the host-only Guest cookie on the host the browser actually opened.
   if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") {
     const loopback = ["127.0.0.1", "localhost"];
-    if (loopback.includes(url.hostname) && loopback.includes(window.location.hostname)) {
-      url.hostname = window.location.hostname;
+    const { hostname } = window.location;
+    if (loopback.includes(url.hostname) && (loopback.includes(hostname) || hostname === process.env.NEXT_PUBLIC_LAN_IP)) {
+      url.hostname = hostname;
     }
   }
   return url.href.replace(/\/+$/, "");
