@@ -57,3 +57,46 @@ test("a network interruption recovers the same search and match but never undoes
     await peer.close();
   }
 });
+
+test("a partner can move on after 15 seconds while the queue position lasts 30 seconds", async ({
+  page, context, browser, baseURL,
+}) => {
+  test.setTimeout(65_000);
+  const options = { viewport: page.viewportSize(), reducedMotion: "reduce" as const };
+  const waiting = await browser.newPage(options);
+  const peer = await browser.newPage(options);
+  try {
+    await start(waiting, baseURL!, "en", "BR", "JP");
+    await expect(waiting.getByRole("heading", { name: "Searching" })).toBeVisible();
+    const observer = await browser.newPage({ ...options, storageState: await waiting.context().storageState() });
+    try {
+      await observer.goto(new URL("/en", baseURL).href);
+      await expect(observer.getByRole("button", { name: "Take control" })).toBeVisible();
+      await start(page, baseURL!, "en", "salvador", "US");
+      await start(peer, baseURL!, "pt-br", "US", "BR");
+      await expect(peer.getByRole("heading", { name: "Encontramos alguém" })).toBeVisible();
+
+      const offline = performance.now();
+      await Promise.all([context.setOffline(true), waiting.context().setOffline(true)]);
+      const paused = observer.getByRole("heading", { name: "Search paused" });
+      await expect(paused).toBeVisible();
+      await expect(peer.getByRole("heading", { name: "Reconectando" })).toBeVisible();
+      await expect(peer.getByRole("heading", { name: "A outra pessoa saiu" })).toBeVisible({ timeout: 18_000 });
+      expect(performance.now() - offline).toBeGreaterThanOrEqual(15_000);
+      await expect(peer.getByRole("button", { name: "Buscar de novo" })).toBeVisible();
+      await expect(paused).toBeVisible();
+      await expect(observer.getByRole("button", { name: "Start chatting" })).toBeVisible({ timeout: 18_000 });
+      expect(performance.now() - offline).toBeGreaterThanOrEqual(30_000);
+
+      await Promise.all([context.setOffline(false), waiting.context().setOffline(false)]);
+      for (const guest of [page, waiting]) {
+        await expect(guest.getByRole("button", { name: "Start chatting" })).toBeVisible({ timeout: 10_000 });
+      }
+    } finally {
+      await observer.close();
+    }
+  } finally {
+    await waiting.close();
+    await peer.close();
+  }
+});

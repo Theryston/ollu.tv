@@ -155,13 +155,21 @@ test("queue and pair recovery expire independently at 30 and 15 seconds", async 
     const paused = await tab.wait("suspended");
     const resume = { action: "resume", resumeId: initial.resumeId };
     if (inside) {
-      await delay(29_100);
+      // A later arrival outside the original draw window would win if recovery
+      // only restored the displayed timer and joined at the back of the queue.
+      await delay(3_000);
+      const newcomer = await player(context, second, "BR", "US");
+      await newcomer.start();
+      await newcomer.wait("searching");
+      await delay(29_100 - (performance.now() - stopped));
       const result = await tab.command(resume);
       assert.ok(result.ok && result.view.status === "searching");
       assert.equal(result.view.startedAt, initial.view.startedAt);
       const later = await player(context, second, "US", "BR");
       await later.start();
       assert.equal((await tab.wait("connecting")).startedAt, initial.view.startedAt);
+      const unselected = await newcomer.start();
+      assert.ok(unselected.ok && unselected.view.status === "searching");
     } else {
       await tab.wait("idle", paused.version, 31_500);
       assert.ok(performance.now() - stopped >= 30_000);
