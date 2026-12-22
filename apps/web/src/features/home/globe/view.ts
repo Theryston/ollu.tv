@@ -1,4 +1,4 @@
-import type { CountryRoom, VisitorOrigin } from "@ollu/contracts";
+import type { CountryRoom } from "@ollu/contracts";
 import {
   useCallback,
   useEffect,
@@ -9,9 +9,12 @@ import {
   type MouseEvent,
   type PointerEvent,
 } from "react";
+import { launchDuration } from "../use-search-expansion";
 import countries from "./country-points.json";
 
 export type View = { latitude: number; longitude: number; zoom: number };
+type Point = Pick<View, "latitude" | "longitude">;
+type Viewer = Point & { country: string; city?: string };
 type Contact = { id: number; type: string; x: number; y: number };
 
 export function radius(view: View, width: number, height: number) {
@@ -54,18 +57,17 @@ const wrap = (angle: number) => ((angle % 360 + 540) % 360) - 180;
 const minZoom = 0.75;
 const maxZoom = 3;
 
-function roomZoom(focus: View, room: CountryRoom, origin?: VisitorOrigin) {
-  if (origin?.precision !== "city" || origin.country === room) return focus.zoom;
-  // Fit both ends in the shortest dimension without moving either marker.
+function roomZoom(focus: View, room: CountryRoom, origin?: Viewer) {
+  if (!origin || origin.country === room) return focus.zoom;
+  // The canvas now extends under the interface. Leave the top and bottom
+  // 18% (at least 66px in the shortest panel) clear on entry and reset.
   const point = projection(focus, 1, 1)(origin.latitude, origin.longitude, "fit");
   if (!point) return focus.zoom;
-  const distance = Math.max(Math.abs(point.x - 0.5), Math.abs(point.y - 0.5));
-  return distance > 0.46 ? focus.zoom * 0.46 / distance : focus.zoom;
+  const scale = Math.max(1, Math.abs(point.x - 0.5) / 0.46, Math.abs(point.y - 0.5) / 0.32);
+  return Math.max(minZoom, focus.zoom / scale);
 }
 
-type Point = Pick<View, "latitude" | "longitude">;
-
-export function useGlobeView(room: CountryRoom, origin: VisitorOrigin | undefined, expanded: boolean, city?: Point, pairId?: string) {
+export function useGlobeView(room: CountryRoom, origin: Viewer | undefined, expanded: boolean, city?: Point, pairId?: string) {
   const focus = roomView(room);
   const initialZoom = roomZoom(focus, room, origin);
   const [view, setView] = useState<View>({ ...focus, zoom: initialZoom });
@@ -144,10 +146,17 @@ export function useGlobeView(room: CountryRoom, origin: VisitorOrigin | undefine
     }
   }, [animated, expanded]);
 
-  // Ease towards the current illustrative route, keeping the whole globe
-  // in frame. A distant origin still enters at the horizon.
+  // Only the initial expansion brings the viewer into frame. Changing
+  // countries while searching follows the next route without a new launch.
+  const launchEnd = useRef(0);
+  useEffect(() => {
+    launchEnd.current = expanded ? performance.now() + launchDuration : 0;
+  }, [expanded]);
+
   const { latitude, longitude } = city ?? focus;
-  const near = origin?.precision === "city" && city;
+  const viewerLat = origin?.latitude;
+  const viewerLon = origin?.longitude;
+  const near = origin?.city && city;
   const east = near ? Math.min(50, Math.max(-50, wrap(origin.longitude - longitude))) : 0;
   const north = near ? Math.min(40, Math.max(-40, origin.latitude - latitude)) : 0;
   useEffect(() => {
@@ -167,7 +176,14 @@ export function useGlobeView(room: CountryRoom, origin: VisitorOrigin | undefine
         longitude: wrap(longitude + east * along + 5 * drift),
         zoom: 1.02,
       };
-      const weight = animated ? 1 - Math.exp(-Math.max(0, now - previous) / 330) : 1;
+      // When the selected country is on the other hemisphere, turn the
+      // actual globe first so the pulse can reach the real projected point.
+      const launching = animated && now < launchEnd.current;
+      if (launching && viewerLat !== undefined && viewerLon !== undefined) {
+        target.latitude = viewerLat + Math.max(-40, Math.min(40, target.latitude - viewerLat));
+        target.longitude = wrap(viewerLon + Math.max(-50, Math.min(50, wrap(target.longitude - viewerLon))));
+      }
+      const weight = animated ? 1 - Math.exp(-Math.max(0, now - previous) / (launching ? 175 : 330)) : 1;
       previous = now;
       setView((current) => ({
         latitude: current.latitude + (target.latitude - current.latitude) * weight,
@@ -178,7 +194,7 @@ export function useGlobeView(room: CountryRoom, origin: VisitorOrigin | undefine
     }
     frame.current = requestAnimationFrame(track);
     return () => cancelAnimationFrame(frame.current);
-  }, [expanded, pairId, paused, visible, animated, latitude, longitude, east, north]);
+  }, [expanded, pairId, paused, visible, animated, latitude, longitude, east, north, viewerLat, viewerLon]);
 
   const zoom = useCallback((change: number | { scale: number }) => {
     setExploring(scene);

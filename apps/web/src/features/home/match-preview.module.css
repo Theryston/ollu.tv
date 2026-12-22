@@ -16,8 +16,7 @@
 .surface {
   position: relative;
   flex: 1;
-  min-height: 320px;
-  margin-inline: 68px;
+  min-height: 0;
   overflow: hidden;
   user-select: none;
   touch-action: none;
@@ -29,6 +28,14 @@
 .geography {
   position: absolute;
   inset: 0;
+}
+
+/* Three writes pixel sizes inline. Keep its last frame centered and round
+   while the renderer catches up with the resized surface. */
+.geography canvas {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain;
 }
 
 .geography[data-cropped=true] {
@@ -148,27 +155,8 @@ html:has(.preview[data-expanded]) {
   padding: clamp(12px, 3vw, 32px) clamp(16px, 4vw, 52px) 0;
 }
 
-.preview[data-expanded] .surface {
-  min-height: 0;
-  margin: 0;
-}
-
 .preview[data-expanded] .position {
   display: none;
-}
-
-.legend {
-  display: none;
-}
-
-.preview[data-expanded] .legend {
-  display: block;
-  margin: 0 auto 14px;
-  padding-inline: 18px;
-  font-size: 13px;
-  text-align: center;
-  text-wrap: balance;
-  color: var(--muted-foreground);
 }
 
 .preview[data-expanded] .controls {
@@ -256,30 +244,40 @@ html:has(.preview[data-expanded]) {
   padding: 14px 18px 0;
 }
 
+.preview:not([data-expanded]) .caption {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  padding-bottom: 24px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--background) 80%, transparent), transparent);
+}
+
 .position {
   position: absolute;
   left: 18px;
   bottom: 16px;
   pointer-events: none;
-  color: var(--muted-foreground);
+  color: var(--foreground);
   font-family: var(--font-mono);
   font-size: 11px;
-  text-shadow: 0 0 3px var(--background), 0 0 6px var(--background);
+}
+
+.preview:not([data-expanded]) .caption > *,
+.position {
+  padding: 4px 8px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--background) 82%, transparent);
 }
 
 @container (width < 470px) {
-  .surface {
-    margin: 0 0 56px;
-    min-height: 274px;
-  }
-
   .caption {
-    padding-inline: 14px;
+    padding-inline: 12px;
   }
 
   .position {
-    left: 14px;
-    bottom: 26px;
+    left: 12px;
+    bottom: 20px;
     font-size: 10px;
   }
 

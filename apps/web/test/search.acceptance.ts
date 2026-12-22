@@ -61,8 +61,13 @@ test("the visitor reviews changed choices and can keep waiting or restart in ano
   await expect(dialog).toContainText("Finland · Text");
   const tab = await context.newPage();
   await tab.goto("/en");
+  await expect(tab.getByRole("status", { name: "Online now" })).toContainText("online");
   await tab.getByRole("radio", { name: "Voice" }).click();
   await expect(tab.locator("figcaption")).toContainText("FI · Voice");
+  // The tab that made the choice updates optimistically. Wait for the
+  // original tab to receive it while its open dialog still shows Text.
+  await expect(page.locator("figcaption")).toContainText("FI · Voice");
+  await expect(dialog).toContainText("Finland · Text");
   await dialog.getByRole("checkbox").check();
   await dialog.getByRole("button", { name: "Continue" }).click();
   await expect(page.locator("#entry").getByRole("alert")).toContainText("Finland · Voice");

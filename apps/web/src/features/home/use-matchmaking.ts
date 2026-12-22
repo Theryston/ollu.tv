@@ -9,7 +9,7 @@ import type { Socket } from "socket.io-client";
 import type { Presence } from "./use-presence";
 
 type Failure = Extract<MatchReply, { ok: false }>["reason"];
-type Attempt = { group: PresenceGroup; sent: boolean; canceled: boolean };
+type Attempt = { group: PresenceGroup; phase: "changing" | "ready" | "sent"; canceled: boolean };
 
 export function useMatchmaking(socket: RefObject<Socket | null>, presence: Presence) {
   const [view, setView] = useState<MatchView | null>(null);
@@ -149,7 +149,7 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
   function start(group: PresenceGroup) {
     if (attempt.current) return;
     setFailure(null);
-    attempt.current = { group, sent: false, canceled: false };
+    attempt.current = { group, phase: "ready", canceled: false };
     setStarting(group);
   }
 
@@ -157,8 +157,8 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
   // match snapshot. Only submit the exact group that the visitor reviewed.
   const submit = useEffectEvent(() => {
     const request = attempt.current;
-    if (!request || request.sent || !view || presence.status !== "live") return;
-    request.sent = true;
+    if (request?.phase !== "ready" || !view || presence.status !== "live") return;
+    request.phase = "sent";
     void send({ action: "start", group: request.group, version: view.version }).then(async (accepted) => {
       if (request !== attempt.current) return;
       if (request.canceled && accepted && "searchId" in accepted && accepted.controls) {
@@ -180,18 +180,31 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
 
   async function change(next: PresenceGroup, select: () => void) {
     const current = latest.current;
-    if ((current?.status !== "searching" && current?.status !== "waiting-for-new") || !current.controls) return;
+    if (attempt.current || canceling.current || presence.status !== "live" ||
+      (current?.status !== "searching" && current?.status !== "waiting-for-new") || !current.controls ||
+      (current.group.countryRoom === next.countryRoom && current.group.mode === next.mode)) return;
+
+    // Keep the globe and Back handler mounted across the server's idle snapshot.
+    // A second Cancel during the handoff must also stop the replacement search.
+    const request: Attempt = { group: next, phase: "changing", canceled: false };
+    attempt.current = request;
+    setStarting(next);
     const result = await send({ action: "cancel", searchId: current.searchId });
-    if (result?.status !== "idle" || latest.current?.version !== result.version) return;
+    if (attempt.current !== request) return;
+    if (request.canceled || result?.status !== "idle" || latest.current?.version !== result.version) {
+      attempt.current = null;
+      setStarting(null);
+      return;
+    }
+    request.phase = "ready";
     select();
-    start(next);
   }
 
   function cancel() {
     const request = attempt.current;
     if (request) {
       request.canceled = true;
-      if (!request.sent) {
+      if (request.phase === "ready") {
         attempt.current = null;
         setStarting(null);
       }

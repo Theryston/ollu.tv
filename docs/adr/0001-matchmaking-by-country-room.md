@@ -19,6 +19,8 @@ When the last Guest in a country leaves, the country stays available through the
 
 The globe highlights available countries. Arcs illustrate reciprocal choices between compatible Guests in different cities. Browsing leaves the visitor outside the queue.
 
+During a Search, including a wait for a new partner, the controlling Guest can select another available country directly on the globe. A change ends the previous Search and starts a fresh one with the same Origin and Mode, resetting the queue position and timer. Selecting the current country, manipulating the camera or touching inactive land preserves the Search. A Reservation or confirmed Match keeps its original target.
+
 ## Queue order
 
 An online Guest may be browsing or already matched. For a [Search](../../GLOSSARY.md), the server requires access, a confirmed 18+ declaration, a known Origin and a responsive controlling tab. Start and Next can use an existing selection even when its count falls to zero. A Match requires two distinct Guest Identities actively searching with reciprocal choices in the same Mode.

@@ -1,6 +1,6 @@
 "use client";
 
-import { countryRoomSchema, modeSchema, type CountryRoom, type Mode } from "@ollu/contracts";
+import { countryRoomSchema, modeSchema, type CountryRoom, type Mode, type PresenceGroup } from "@ollu/contracts";
 import dynamic from "next/dynamic";
 import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
@@ -46,19 +46,30 @@ export function EntryPanel() {
   const searchGroup = search.active?.group ?? search.starting;
   const searchState = search.active ?? (search.starting ? "starting" : "idle");
   useSearchHistory(search.active ? search.active.controls && "searchId" in search.active : !!search.starting, search.cancel);
+  const canRetarget = presence.status === "live" && !search.starting && search.active?.controls &&
+    (search.active.status === "searching" || search.active.status === "waiting-for-new");
+
+  function changeSearch(next: PresenceGroup) {
+    void search.change(next, () => {
+      selectRoom(next.countryRoom);
+      selectMode(next.mode);
+      select(next);
+    });
+  }
+
   const controls = searchGroup && (
     <SearchControls timerStart={search.timerStart} group={searchGroup} active={search.active} cancel={search.cancel}
       disconnected={presence.status === "stale"} failed={!!search.failure}
       next={search.next} leave={search.leave} start={search.start} transfer={search.transfer}
-      available={available} change={(next) => search.change(next, () => {
-        selectRoom(next.countryRoom);
-        selectMode(next.mode);
-        select(next);
-      })} />
+      available={available} change={changeSearch} />
   );
 
   function chooseRoom(countryRoom: CountryRoom) {
-    if (searchGroup || !available.includes(countryRoom)) return;
+    if (!available.includes(countryRoom)) return;
+    if (searchGroup) {
+      if (canRetarget) changeSearch({ ...searchGroup, countryRoom });
+      return;
+    }
     selectRoom(countryRoom);
     select({ countryRoom, mode });
   }
@@ -105,7 +116,8 @@ export function EntryPanel() {
               </div>
             )}
           </div>
-          <MatchPreview room={room} mode={modeLabel} presence={presence} available={available} onSelect={chooseRoom}
+          <MatchPreview room={room} mode={modeLabel} presence={presence} available={available}
+            onSelect={!searchGroup || canRetarget ? chooseRoom : undefined}
             searchState={searchState} controls={controls} />
         </CardContent>
       </Card>

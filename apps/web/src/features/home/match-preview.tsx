@@ -41,7 +41,7 @@ type PreviewProps = {
   mode: string;
   presence: Presence;
   available: readonly CountryRoom[];
-  onSelect: (country: CountryRoom) => void;
+  onSelect: ((country: CountryRoom) => void) | undefined;
   searchState: Exclude<MatchView, { status: "idle" }> | "idle" | "starting";
   controls: ReactNode;
 };
@@ -73,7 +73,7 @@ export function MatchPreview({
   const city = searching && activity
     ? activity.destinations.find(({ id }) => id === destinationId) ?? activity.destinations[0] : undefined;
   const { view, reset, zoom, canZoomIn, canZoomOut, observe, interactions, animated, visible, paused } =
-    useGlobeView(room, presence.view?.origin, expanded, result?.point ?? city, pair?.pairId);
+    useGlobeView(room, activity?.viewer, expanded, result?.point ?? city, pair?.pairId);
   const connecting = state === "connecting";
   const territory = connecting ? status("connecting") : pair && !result?.point ? status(pair.status) : undefined;
   const highlight = territory ? (connecting && animated ? "pulse" : "steady")
@@ -147,18 +147,20 @@ export function MatchPreview({
                 destinationId={destinationId}
                 setDestinationId={setDestinationId}
                 available={available}
-                onSelect={expanded ? undefined : onSelect}
+                onSelect={onSelect}
                 simplified={simplified}
                 animated={animated && presence.status === "live"}
               />
             )}
           </div>
-          <span className="sr-only" id={help}>{t(pair ? "destinationInstructions" : expanded ? "searchInstructions" : "instructions")}</span>
+          <span className="sr-only" id={help}>
+            {expanded && onSelect && t("changeTarget")}{" "}
+            {t(pair ? "destinationInstructions" : expanded ? "searchInstructions" : "instructions")}
+          </span>
           {!settled && <span id={position} className={styles.position}>
             <span className="sr-only">{t("position", { coordinates })}</span>
             <span aria-hidden>{coordinates}</span>
           </span>}
-          {searching && <p className={styles.legend} data-navigation>{t("preview")}</p>}
           <div className={styles.controls} data-navigation>
             {[
               { Icon: Plus, label: t("zoomIn"), action: () => zoom(0.25), disabled: !canZoomIn },

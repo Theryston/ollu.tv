@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { countrySelector } from "./country-selector";
+import { start, visit } from "./match-helpers";
 
 async function capture(page: Page, name: string) {
   if (process.env.OLLU_EVIDENCE_DIR) {
@@ -33,6 +34,7 @@ test("a search in an empty country fills the screen and keeps the live globe", a
 
   await expect.poll(() => figure.boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize() });
   await expect(figure.getByRole("heading", { name: /Searching|Buscando/ })).toBeVisible();
+  await expect(figure.getByText(/Visitors may be browsing|Algumas pessoas só estão explorando/)).toHaveCount(0);
   await expect(figure.getByRole("timer")).toBeInViewport();
   const cancel = figure.getByRole("button", { name: /Cancel/ });
   await expect(cancel).toBeInViewport();
@@ -117,7 +119,6 @@ test("the camera follows illustrative activity while a visitor is only browsing"
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByRole("timer")).toHaveText(/00:0[1-9]/);
-    await expect(page.getByText(/Visitors may be browsing/)).toBeVisible();
     await expect(arc).toBeVisible();
     await expect(globe.getByText("Ciudad de México · 1")).toBeVisible();
     // The visible Earth and the map's labels must still share one center
@@ -154,6 +155,87 @@ test("the camera follows illustrative activity while a visitor is only browsing"
     await page.getByRole("button", { name: "Cancel" }).click();
     await expect(countrySelector(page)).toContainText("Mexico");
     expect(starts).toBe(1);
+  } finally {
+    await peer.close();
+  }
+});
+
+test("selecting online land restarts the search before 20 seconds and while waiting for someone new", async ({
+  page, browser, baseURL, isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const peer = await browser.newPage({ reducedMotion: "reduce" });
+  const mode = isMobile ? "video" : "voice";
+  const label = isMobile ? "Video" : "Voice";
+  try {
+    await page.emulateMedia({ reducedMotion: "reduce", colorScheme: isMobile ? "dark" : "light" });
+    await Promise.all([
+      visit(page, baseURL!, "toronto", "CA", "en", mode),
+      visit(peer, baseURL!, "austin", "CA", "pt-br", mode),
+    ]);
+    await start(page);
+    const figure = page.getByRole("figure");
+    const globe = figure.getByRole("application");
+    const timer = figure.getByRole("timer");
+    const searching = figure.getByRole("heading", { name: "Searching" });
+    const canada = figure.getByText(`Canada · ${label}`, { exact: true });
+    await expect(searching).toBeVisible();
+    await expect(canada).toBeVisible();
+    await expect(timer).toHaveText(/00:0[2-9]/);
+
+    // The globe scales with the shorter side. Keep camera tracking still for these taps.
+    async function select(x: number, y: number) {
+      const { width, height } = (await globe.boundingBox())!;
+      const side = Math.min(width, height);
+      const position = { x: width / 2 + x * side, y: height / 2 + y * side };
+      if (isMobile) await globe.tap({ position });
+      else await globe.click({ position });
+    }
+
+    await select(0, 0); // Current country
+    await select(.123, -.195); // Greenland, with no online Guests
+    await select(-.203, .155); // Pacific Ocean
+    await expect(canada).toBeVisible();
+    expect(await timer.innerText()).toMatch(/00:0[2-9]/);
+    await expect(figure.getByRole("button", { name: "Change country or mode" })).toHaveCount(0);
+    const stayedExpanded = await figure.evaluateHandle((panel) => {
+      let fullScreen = true;
+      const observer = new ResizeObserver(() => {
+        if (panel.clientWidth !== innerWidth || panel.clientHeight !== innerHeight) fullScreen = false;
+      });
+      observer.observe(panel);
+      return () => {
+        observer.disconnect();
+        return fullScreen && panel.isConnected;
+      };
+    });
+    await select(.048, .13); // Colorado
+    await expect(figure.getByText(`United States · ${label}`, { exact: true })).toBeVisible();
+    await expect(searching).toBeVisible();
+    await expect(timer).toHaveText(/00:0[01]/);
+    expect(await stayedExpanded.evaluate((check) => check())).toBe(true);
+    await expect(globe.getByRole("img", { name: "Illustrative arc · United States" })).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem("ollu.country-room"))).toBe("US");
+    await capture(page, "search-new-country");
+
+    await start(peer);
+    await expect(figure.getByText("Austin, United States", { exact: true })).toBeVisible();
+    await expect(peer.getByText("Toronto, Canadá", { exact: true })).toBeVisible();
+    await figure.getByRole("button", { name: "Next", exact: true }).click();
+    await peer.getByRole("button", { name: "Buscar de novo" }).click();
+    await expect(figure.getByRole("heading", { name: "Waiting for someone new" })).toBeVisible();
+    const viewer = globe.getByRole("img", { name: "You · Toronto, Canada" });
+    if (isMobile) await viewer.tap();
+    else await viewer.click();
+    await expect(globe.getByRole("tooltip")).toHaveText("You");
+    await select(-.075, -.167); // Inland Canada, away from the Toronto marker
+    await expect(searching).toBeVisible();
+    await expect(canada).toBeVisible();
+    await expect(peer.getByRole("heading", { name: "Buscando" })).toBeVisible();
+    await figure.getByRole("button", { name: "Cancel" }).click();
+    await expect(countrySelector(page)).toContainText("Canada");
+    await expect(page.getByRole("radio", { name: label })).toBeChecked();
+    await peer.getByRole("button", { name: "Cancelar" }).click();
   } finally {
     await peer.close();
   }

@@ -30,6 +30,16 @@
   pointer-events: none;
 }
 
+.overlay[data-searching=false] .countryHint {
+  bottom: 56px;
+}
+
+@container (width < 470px) {
+  .overlay[data-searching=false] .countryHint {
+    bottom: 64px;
+  }
+}
+
 .arc {
   position: absolute;
   inset: 0;
@@ -226,6 +236,11 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   font: 11px/1.35 var(--font-mono);
+}
+
+.overlay[data-searching=false] .countryCount {
+  top: 50px;
+  right: 18px;
 }
 
 .label[data-below=true] {

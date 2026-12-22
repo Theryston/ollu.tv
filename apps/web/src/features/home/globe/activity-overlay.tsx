@@ -54,9 +54,13 @@ export function ActivityOverlay({
   const total = presence.countries[target] ?? 0;
   const showTotal = activity.viewer && activity.viewer.country !== target && total !== destination?.count;
   const margin = showTotal ? 64 : 46;
-  const below = viewer && (viewer.y < 46 || (viewer.y >= height / 2 && viewer.y < height - 46));
-  const destinationBelow = destination && destination.y < height - margin &&
-    (destination.y < margin || !viewer || destination.y > viewer.y);
+  // In the inline view, place labels clear of the header and navigation
+  // without changing where their points project onto the Earth.
+  const header = searching ? 0 : 46;
+  const footer = searching ? 0 : 56;
+  const below = viewer && (viewer.y < header + 46 || (viewer.y >= height / 2 && viewer.y < height - footer - 46));
+  const destinationBelow = destination && destination.y < height - footer - margin &&
+    (destination.y < header + margin || !viewer || destination.y > viewer.y);
   const stacked = viewer && destination && below === destinationBelow &&
     Math.abs(viewer.y - destination.y) < margin && Math.abs(viewer.x - destination.x) < 150;
   const left = (x: number, margin: number) => Math.max(margin, Math.min(width - margin, x));
@@ -64,9 +68,12 @@ export function ActivityOverlay({
   // Pick the nearest point so overlapping tap areas never steal each other's events.
   function pick(event: MouseEvent<HTMLDivElement>, activate = false) {
     const bounds = event.currentTarget.getBoundingClientRect();
-    const x = event.clientX - bounds.left;
-    const y = event.clientY - bounds.top;
-    const land = countryAt(view, bounds.width, bounds.height, x, y);
+    if (!width || !height || !bounds.width || !bounds.height) return;
+    // The expansion scales the surface. Resolve both land and markers in
+    // the unscaled coordinate system used by the projection.
+    const x = (event.clientX - bounds.left) * width / bounds.width;
+    const y = (event.clientY - bounds.top) * height / bounds.height;
+    const land = countryAt(view, width, height, x, y);
     let reach = activate ? 22 : 12;
     let nearest: typeof points[number] | undefined;
     for (const point of points) {
@@ -144,6 +151,7 @@ export function ActivityOverlay({
             ? `${you} · ${point.city ? point.city + ", " : ""}${countryName(point.country, locale)}`
             : labels[point.id]}
           className={point === viewer ? styles.origin : styles.point}
+          data-viewer={point === viewer ? "" : undefined}
           data-highlight={point === destination || point === selected}
           style={{ left: point.x, top: point.y }}
         />
@@ -180,7 +188,7 @@ export function ActivityOverlay({
         <span
           role="tooltip"
           className={styles.label}
-          data-below={selected.y < 64}
+          data-below={selected.y < header + 64}
           style={{ left: left(selected.x, selected === viewer ? 32 : 108), top: selected.y }}
         >
           {selected === viewer ? you : labels[selected.id]}

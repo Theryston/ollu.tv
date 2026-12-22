@@ -326,7 +326,9 @@ test("the viewer represents their entire city while other cities see its full co
     await expect(globe.getByRole("img")).toHaveCount(1);
     await viewer.hover();
     await expect(globe.getByRole("tooltip")).toHaveText("You");
-    await status(page).hover();
+    // The count overlays the map and passes pointer events through to it.
+    await globe.hover({ position: { x: 24, y: 24 } });
+    await expect(globe.getByRole("tooltip")).toHaveCount(0);
 
     await visit(visitor, "sao-paulo");
     const other = globe.getByRole("img", { name: "São Paulo, Brazil · 1 online" });

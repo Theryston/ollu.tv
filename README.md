@@ -137,7 +137,7 @@ Redis coordinates one Search, Reservation or Match per Guest Identity across API
 
 | State | What to expect |
 | --- | --- |
-| Searching | The map shows compatible online activity. A saved target still works at zero. After 20 seconds, **Change country or mode** offers a fresh search or the option to keep waiting. |
+| Searching | The map shows compatible online activity. A saved target still works at zero. Click or tap another highlighted country to restart there immediately in the same Mode. After 20 seconds, **Change country or mode** also offers the option to switch Modes. |
 | Waiting for someone new | Only recent partners are available. The [queue rules](docs/adr/0001-matchmaking-by-country-room.md#queue-order) allow a repeat after 15 seconds together without a new alternative. |
 | Connecting | The server reserves both Guests for up to five seconds. Both tabs acknowledge automatically. **Cancel**, Escape and browser Back work until confirmation. |
 | Match found | The result shows the partner’s estimated country and, when available, city. **Next** starts a fresh search with the same choices. **Leave** returns home. |
