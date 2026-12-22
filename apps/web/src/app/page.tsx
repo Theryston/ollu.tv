@@ -1,5 +1,6 @@
 "use client";
 
+import { ThemeControl } from "@/components/theme-control";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
   DEFAULT_COUNTRY_ROOM,
@@ -19,8 +20,9 @@ export default function Home() {
   return (
     <main className="grid min-h-svh place-items-center px-4 py-8">
       <Card className="w-full max-w-sm">
-        <CardHeader>
+        <CardHeader className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight">Ollu.tv</h1>
+          <ThemeControl />
         </CardHeader>
         <CardContent>
           <dl>
