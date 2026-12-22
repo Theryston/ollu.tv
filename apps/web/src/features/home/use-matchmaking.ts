@@ -13,6 +13,9 @@ type Attempt = { group: PresenceGroup; sent: boolean; canceled: boolean };
 export function useMatchmaking(socket: RefObject<Socket | null>, presence: Presence) {
   const [view, setView] = useState<MatchView | null>(null);
   const latest = useRef<MatchView | null>(null);
+  // Keep this tab's capability in memory. A second tab must explicitly transfer control.
+  const resumeId = useRef<string | undefined>(undefined);
+  const returning = useRef<string | undefined>(undefined);
   const canceling = useRef<string | null>(null);
   const attempt = useRef<Attempt | null>(null);
   const [starting, setStarting] = useState<PresenceGroup | null>(null);
@@ -20,15 +23,18 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
 
   const accept = useCallback((next: MatchView) => {
     if (latest.current && next.version <= latest.current.version) return;
+    if (next.status === "idle" || !next.controls) resumeId.current = undefined;
     latest.current = next;
     setView(next);
   }, []);
 
-  const reset = useCallback(() => {
+  const reset = useCallback((interrupted = false) => {
+    returning.current = interrupted ? resumeId.current ?? returning.current : undefined;
+    resumeId.current = undefined;
     latest.current = null;
     canceling.current = null;
     attempt.current = null;
-    setView(null);
+    if (!returning.current) setView(null);
     setStarting(null);
     setFailure(null);
   }, []);
@@ -50,6 +56,9 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
         return;
       }
       accept(reply.view);
+      if (reply.resumeId && latest.current && "controls" in latest.current && latest.current.controls) {
+        resumeId.current = reply.resumeId;
+      }
       return reply.view;
     } catch {
       if (client.id === connection) {
@@ -59,11 +68,22 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
     }
   }, [accept]);
 
+  const recover = useCallback(async (client: Socket) => {
+    const id = returning.current;
+    if (!id) return;
+    const connection = client.id;
+    await sendTo(client, { action: "resume", resumeId: id });
+    if (client.id === connection) returning.current = undefined;
+  }, [sendTo]);
+
   function send(input: MatchCommand) {
     return sendTo(socket.current, input);
   }
 
   const bind = useCallback((client: Socket) => {
+    client.on("match:probe", (reply: unknown) => {
+      if (typeof reply === "function") reply(true);
+    });
     client.on("match:view", (message: unknown) => {
       const parsed = matchViewSchema.safeParse(message);
       if (!parsed.success) return client.io.engine.close();
@@ -75,7 +95,7 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
         void sendTo(client, { action: "acknowledge", attemptId: next.attemptId });
       }
     });
-    client.on("disconnect", reset);
+    client.on("disconnect", () => reset(true));
   }, [accept, reset, sendTo]);
 
   function start(group: PresenceGroup) {
@@ -137,7 +157,7 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
 
   function next() {
     const current = latest.current;
-    if (current?.status === "matched" && current.controls) {
+    if (current && "partner" in current && current.controls) {
       void send({ action: "next", pairId: current.pairId });
     }
   }
@@ -176,5 +196,5 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
     };
   }, [controls]);
 
-  return { bind, reset, start, retry, change, cancel, next, leave, transfer, active, starting, failure };
+  return { bind, reset, recover, start, retry, change, cancel, next, leave, transfer, active, starting, failure };
 }

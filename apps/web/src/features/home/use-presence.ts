@@ -52,7 +52,7 @@ export function usePresence(
     status: "loading", view: null,
   });
 
-  const { bind, reset, ...search } = useMatchmaking(socket, presence);
+  const { bind, reset, recover, ...search } = useMatchmaking(socket, presence);
 
   function send(client: Socket, event: "presence:resume" | "presence:select", group: PresenceResume) {
     const choice = pending.current;
@@ -65,6 +65,7 @@ export function usePresence(
       if (error || !result.success) return client.io.engine.close();
       revision.current = result.data;
       pending.current = null;
+      if (event === "presence:resume") void recover(client);
     });
   }
 

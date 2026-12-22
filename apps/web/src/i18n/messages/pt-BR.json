@@ -94,6 +94,8 @@
     "search": {
       "starting": "Iniciando busca…",
       "searching": "Buscando",
+      "suspended": "Busca pausada",
+      "reconnecting": "Reconectando",
       "waiting-for-new": "Aguardando alguém novo",
       "connecting": "Conectando",
       "matched": "Encontramos alguém",

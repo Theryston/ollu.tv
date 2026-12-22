@@ -7,6 +7,7 @@ import { ChangeSearch, type SearchChoices } from "./change-search";
 
 type Props = SearchChoices & {
   active: Exclude<MatchView, { status: "idle" }> | null;
+  disconnected: boolean;
   cancel: () => void;
   next: () => void;
   leave: () => void;
@@ -14,7 +15,7 @@ type Props = SearchChoices & {
   start: (group: PresenceGroup) => void;
 };
 
-export function SearchControls({ group, active, cancel, next, leave, start, transfer, available, change }: Props) {
+export function SearchControls({ group, active, disconnected, cancel, next, leave, start, transfer, available, change }: Props) {
   const t = useTranslations("home");
   const locale = useLocale();
   const startedAt = active && "startedAt" in active ? active.startedAt : null;
@@ -25,9 +26,10 @@ export function SearchControls({ group, active, cancel, next, leave, start, tran
     const timer = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(timer);
   }, [startedAt]);
-  const paired = active?.status === "matched" || active?.status === "departed";
-  const partner = active?.status === "matched" ? active.partner : null;
-  const title = partner ? `${t("search.matched")} — Ollu.tv` : null;
+  const paired = active && "pairId" in active;
+  const partner = active && "partner" in active ? active.partner : null;
+  const status = disconnected && active ? (paired ? "reconnecting" : "suspended") : active?.status ?? "starting";
+  const title = partner ? `${t(`search.${status}`)} — Ollu.tv` : null;
   useEffect(() => {
     if (!title) return;
     const previous = document.title;
@@ -41,7 +43,7 @@ export function SearchControls({ group, active, cancel, next, leave, start, tran
     <div className="grid min-w-0 content-center gap-3 p-4">
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-xl font-semibold" aria-live="polite">
-          {t(`search.${active?.status ?? "starting"}`)}
+          {t(`search.${status}`)}
         </h3>
         {!paired && (
           <span role="timer" className="font-mono text-sm text-muted-foreground">
@@ -59,12 +61,14 @@ export function SearchControls({ group, active, cancel, next, leave, start, tran
       ) : (
         <p className="text-sm font-medium">{countryName(group.countryRoom, locale)} · {t(`modes.${group.mode}`)}</p>
       )}
-      {(active?.status === "searching" || active?.status === "waiting-for-new") && active.controls && seconds >= 20 && (
+      {!disconnected && (active?.status === "searching" || active?.status === "waiting-for-new") && active.controls && seconds >= 20 && (
         <ChangeSearch key={active.searchId} group={group} available={available} change={change} />
       )}
-      {active && !active.controls ? (
+      {disconnected && active ? null : active && !active.controls ? (
         <>
-          <p className="text-sm text-muted-foreground">{t(paired ? "search.controlledElsewhere" : "search.otherTab")}</p>
+          {active.status !== "suspended" && (
+            <p className="text-sm text-muted-foreground">{t(paired ? "search.controlledElsewhere" : "search.otherTab")}</p>
+          )}
           <Button type="button" className="min-h-11" onClick={transfer}>{t("search.transfer")}</Button>
         </>
       ) : paired ? (
@@ -75,7 +79,7 @@ export function SearchControls({ group, active, cancel, next, leave, start, tran
             <Button type="button" className="min-h-11" onClick={next}>{t("search.next")}</Button>
           )}
           <Button type="button" variant="outline" className="min-h-11" onClick={leave}>
-            {active.status === "matched" ? t("search.leave") : t("back")}
+            {partner ? t("search.leave") : t("back")}
           </Button>
         </>
       ) : (

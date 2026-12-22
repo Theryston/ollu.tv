@@ -193,3 +193,16 @@ test("queue and pair recovery expire independently at 30 and 15 seconds", async 
 
   await Promise.all([queue(true), queue(false), confirmed(true), confirmed(false)]);
 });
+
+test("a responsive pair can still confirm just before the five-second cutoff", async (context) => {
+  const [first, second] = await workers(context);
+  const a = await player(context, first, "BR", "US");
+  const b = await player(context, second, "US", "BR");
+  await Promise.all([a.start(), b.start()]);
+  const [one, two] = await Promise.all([a.wait("connecting"), b.wait("connecting")]);
+  assert.ok((await a.command({ action: "acknowledge", attemptId: one.attemptId })).ok);
+  await delay(4_400);
+  const result = await b.command({ action: "acknowledge", attemptId: two.attemptId });
+  assert.ok(result.ok && result.view.status === "matched");
+  await a.wait("matched");
+});

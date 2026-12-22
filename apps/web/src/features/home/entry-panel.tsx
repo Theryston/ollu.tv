@@ -46,6 +46,7 @@ export function EntryPanel() {
   const searchState = search.active ?? (search.starting ? "starting" : "idle");
   const controls = searchGroup && (
     <SearchControls group={searchGroup} active={search.active} cancel={search.cancel}
+      disconnected={presence.status === "stale"}
       next={search.next} leave={search.leave} start={search.start} transfer={search.transfer}
       available={available} change={(next) => search.change(next, () => {
         selectRoom(next.countryRoom);
