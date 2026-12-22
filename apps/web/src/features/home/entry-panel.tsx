@@ -86,7 +86,7 @@ export function EntryPanel() {
               live={presence.status === "live"} onSelect={chooseRoom} />
             <ModePicker mode={mode} onSelect={(value) => {
               selectMode(value);
-              select(ready ? { countryRoom: room, mode: value } : { mode: value });
+              select({ mode: value });
             }} />
             <EntryDialog group={group} onStart={enter} verifying={verifying} summary={summary} />
             {!searchGroup && (search.failure || checkFailed) && (

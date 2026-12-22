@@ -148,11 +148,14 @@ test("clearing the Guest cookie without reloading checks in and queues the same 
   await context.addCookies([{ name: "ollu.origin", value: "IE", url: baseURL! }]);
   await page.addInitScript(() => localStorage.setItem("ollu.country-room", "NZ"));
   await page.goto("/en");
-  await expect(page.getByRole("status", { name: "Online now" })).toContainText("online");
+  await expect(page.getByRole("status", { name: "Online now" })).toHaveText(/^\d+ online/);
   await page.getByRole("radio", { name: "Video" }).click();
   for (const previous of ["unconfirmed", "confirmed"]) {
+    await expect(page.getByRole("status", { name: "Online now" })).toHaveText(/^\d+ online/);
+    await expect(page.locator("figcaption")).toContainText("NZ · Video");
     await context.clearCookies({ name: "ollu.guest" });
     await page.getByRole("button", { name: "Start chatting" }).click();
+    await expect(page.getByRole("dialog")).toContainText("New Zealand · Video");
     await page.getByRole("checkbox", { name: /18/ }).check();
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByRole("heading", { name: "Searching" }), previous).toBeVisible();
@@ -164,4 +167,31 @@ test("clearing the Guest cookie without reloading checks in and queues the same 
     await page.getByRole("button", { name: "Cancel" }).click();
     await expect(page.getByRole("button", { name: "Start chatting" })).toBeVisible();
   }
+});
+
+test("a Mode choice before the first subscription preserves an empty saved destination", async ({
+  context, page, baseURL,
+}) => {
+  await context.addCookies([{ name: "ollu.origin", value: "IE", url: baseURL! }]);
+  await page.addInitScript(() => localStorage.setItem("ollu.country-room", "NZ"));
+  const session = "**/guest/session";
+  const release = Promise.withResolvers<void>();
+  await page.route(session, async (route) => {
+    await release.promise;
+    await route.continue();
+  });
+  const pending = page.waitForRequest(session);
+  await page.goto("/en");
+  await pending;
+  await page.getByRole("radio", { name: "Video" }).click();
+  release.resolve();
+  await expect(page.getByRole("status", { name: "Online now" })).toHaveText(/^\d+ online/);
+  await expect(page.locator("figcaption")).toContainText("NZ · Video");
+  await expect(countrySelector(page)).toContainText("0 online");
+  await page.getByRole("button", { name: "Start chatting" }).click();
+  await expect(page.getByRole("dialog")).toContainText("New Zealand · Video");
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Searching" })).toBeVisible();
+  await expect(page.getByText("New Zealand · Video", { exact: true })).toBeVisible();
 });

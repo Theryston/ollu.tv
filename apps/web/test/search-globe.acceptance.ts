@@ -122,22 +122,32 @@ test("the camera follows illustrative activity while a visitor is only browsing"
     await expect(globe.getByText("Ciudad de México · 1")).toBeVisible();
     // The visible Earth and the map's labels must still share one center
     // once the initial move has finished.
-    expect(await globe.evaluate((surface) => {
-      const canvas = surface.querySelector("canvas")!.getBoundingClientRect();
+    await expect.poll(() => globe.evaluate((surface) => {
+      const canvas = surface.querySelector("canvas")?.getBoundingClientRect();
+      if (!canvas || surface.getAttribute("aria-busy") !== "false") return Infinity;
       const bounds = surface.getBoundingClientRect();
       return Math.abs((canvas.left + canvas.right - bounds.left - bounds.right) / 2);
     })).toBeLessThan(1);
     const marker = globe.getByRole("img", { name: /^You · Bogotá/ });
-    const before = (await marker.boundingBox())!;
-    await expect.poll(async () => Math.abs((await marker.boundingBox())!.x - before.x)).toBeGreaterThan(1);
+    // The renderer can replace its labels while switching to the 2D map.
+    // Compare visible samples only, keeping the same movement threshold.
+    let before: number | undefined;
+    await expect.poll(async () => {
+      const position = await marker.boundingBox();
+      if (!position) return 0;
+      before ??= position.x;
+      return Math.abs(position.x - before);
+    }).toBeGreaterThan(1);
     await capture(page, "search-activity");
     await globe.press("ArrowRight");
     const resume = page.getByRole("button", { name: "Return to search" });
     await expect(resume).toBeVisible();
+    await expect(marker).toBeVisible();
     const paused = await marker.boundingBox();
+    expect(paused).not.toBeNull();
     const timer = page.getByRole("timer");
     await expect(timer).not.toHaveText(await timer.innerText());
-    expect(await marker.boundingBox()).toEqual(paused);
+    await expect.poll(() => marker.boundingBox()).toEqual(paused);
     await resume.click();
     await expect(resume).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Searching" })).toBeVisible();

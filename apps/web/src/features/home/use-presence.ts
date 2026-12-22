@@ -66,20 +66,32 @@ export function usePresence(
       // Let Socket.IO reconnect and resume from the last confirmed revision.
       if (error || !result.success) return client.io.engine.close();
       revision.current = result.data;
-      pending.current = null;
+      // A Mode chosen during startup still needs the server's accepted Country Room.
+      if (choice && "countryRoom" in choice) pending.current = null;
       if (event === "presence:resume") void recover(client);
     });
   }
 
   function select(group: Choice) {
-    pending.current = group;
-    // Wait for the suggestion if only a Mode has been chosen so far.
-    if (!("countryRoom" in group)) return;
+    // Changing only the Mode must not turn an empty saved destination into
+    // a new country selection before this tab has its initial membership.
+    let requested: PresenceGroup;
+    if ("countryRoom" in group) requested = group;
+    else {
+      const current = pending.current && "countryRoom" in pending.current
+        ? pending.current : presence.view?.group ?? presence.requested;
+      if (!current) {
+        pending.current = group;
+        return;
+      }
+      requested = { ...current, mode: group.mode };
+    }
+    pending.current = requested;
     setPresence(({ status }) => ({
-      status: status === "live" ? "loading" : status, view: null, requested: group,
+      status: status === "live" ? "loading" : status, view: null, requested,
     }));
     const client = socket.current;
-    if (client?.connected) send(client, "presence:select", group);
+    if (client?.connected) send(client, "presence:select", requested);
   }
 
   const resume = useEffectEvent(() => {
@@ -87,18 +99,24 @@ export function usePresence(
     if (!client?.connected || subscribed.current === client.id) return;
     if (!ready && !(pending.current && "countryRoom" in pending.current)) return;
     const choice = pending.current && { ...preferred, ...pending.current };
-    if (choice && !subscribed.current) send(client, "presence:select", choice);
-    else if (choice && revision.current) send(client, "presence:resume", { ...choice, ifRevision: revision.current });
+    if (choice && pending.current && "countryRoom" in pending.current && !subscribed.current) {
+      send(client, "presence:select", choice);
+    } else if (choice && revision.current) send(client, "presence:resume", { ...choice, ifRevision: revision.current });
     else send(client, "presence:resume", choice ?? preferred);
   });
 
   const receive = useEffectEvent((client: Socket, message: unknown) => {
     const parsed = presenceViewSchema.safeParse(message);
     if (!parsed.success) return client.io.engine.close();
-    if (pending.current) return;
+    if (pending.current && "countryRoom" in pending.current) return;
     const view = parsed.data;
     if (view.revision < revision.current) return;
     revision.current = view.revision;
+    if (pending.current) {
+      const { mode } = pending.current;
+      pending.current = null;
+      if (mode !== view.group.mode) return select({ ...view.group, mode });
+    }
     remember(view.group);
     setPresence({ status: "live", view });
   });
