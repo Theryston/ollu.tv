@@ -1,4 +1,5 @@
 import { Controller, Get, Header, Req } from "@nestjs/common";
+import { iso31661Alpha2ToAlpha3 } from "iso-3166";
 import type { IncomingMessage } from "node:http";
 import { isIP } from "node:net";
 import { getIpinfoCountry } from "./ipinfo.js";
@@ -12,6 +13,11 @@ export class CountryRoomController {
   @Get("suggestion")
   @Header("Cache-Control", "private, no-store")
   async suggest(@Req() request: IncomingMessage & { readonly ip?: string }) {
+    const country = await this.resolveCountry(request);
+    return { countryRoom: country?.toUpperCase() === "US" ? "US" : "BR" };
+  }
+
+  private async resolveCountry(request: IncomingMessage & { readonly ip?: string }) {
     const peer = request.socket.remoteAddress;
     const trustedCloudflare = peer && this.trustCloudflare(peer, 0);
     const header = trustedCloudflare ? request.headers["cf-ipcountry"] : undefined;
@@ -19,17 +25,16 @@ export class CountryRoomController {
       ? header.toUpperCase()
       : undefined;
 
-    if (cloudflareCountry && cloudflareCountry !== "XX") {
-      return { countryRoom: cloudflareCountry === "US" ? "US" : "BR" };
+    if (cloudflareCountry && Object.hasOwn(iso31661Alpha2ToAlpha3, cloudflareCountry)) {
+      return cloudflareCountry;
     }
 
     const connectingIp = trustedCloudflare ? request.headers["cf-connecting-ip"] : undefined;
     const visitorIp = typeof connectingIp === "string" && isIP(connectingIp) && !connectingIp.includes("%")
       ? connectingIp
       : request.ip ?? peer;
-    const country = visitorIp && this.ipinfoToken
-      ? await getIpinfoCountry(visitorIp, this.ipinfoToken)
-      : undefined;
-    return { countryRoom: country?.toUpperCase() === "US" ? "US" : "BR" };
+    if (visitorIp && this.ipinfoToken) {
+      return getIpinfoCountry(visitorIp, this.ipinfoToken);
+    }
   }
 }

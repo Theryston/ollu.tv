@@ -11,12 +11,8 @@ import {
   useCountryRoomSuggestion,
   type CountryRoom,
 } from "@/lib/country-room";
-import {
-  INTERFACE_LANGUAGES,
-  isInterfaceLanguage,
-  useInterfaceLanguage,
-  type InterfaceLanguage,
-} from "@/lib/interface-language";
+import { INTERFACE_LANGUAGES, type InterfaceLanguage } from "@/lib/interface-language";
+import { useInterfaceLanguage } from "@/lib/interface-language-provider";
 
 const entryMessages = {
   en: {
@@ -41,8 +37,59 @@ const entryMessages = {
   }
 >;
 
-const selectClassName =
-  "min-h-11 w-full rounded-md border bg-background px-3 text-base text-foreground";
+function PreferenceRadioGroup<Choice extends string>({
+  name,
+  legend,
+  options,
+  labels,
+  selection,
+  onSelect,
+}: {
+  name: string;
+  legend: string;
+  options: readonly Choice[];
+  labels: Record<Choice, string>;
+  selection: Choice;
+  onSelect: (choice: Choice) => void;
+}) {
+  return (
+    <fieldset>
+      <legend className="mb-1.5 text-sm font-medium">{legend}</legend>
+      <div className="grid gap-1.5">
+        {options.map((option) => {
+          const checked = selection === option;
+
+          return (
+            <label
+              key={option}
+              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border bg-background px-3 has-checked:border-ring"
+            >
+              <input
+                className="size-4 accent-primary"
+                type="radio"
+                name={name}
+                value={option}
+                checked={checked}
+                onChange={() => onSelect(option)}
+                onClick={() => {
+                  // A checked option can be confirmed without a change event.
+                  if (checked) onSelect(option);
+                }}
+                onKeyDown={(event) => {
+                  if (checked && event.key === " ") {
+                    event.preventDefault();
+                    onSelect(option);
+                  }
+                }}
+              />
+              {labels[option]}
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
 
 export default function Home() {
   const { language, setLanguage } = useInterfaceLanguage();
@@ -60,46 +107,22 @@ export default function Home() {
         </CardHeader>
         <CardContent>
           <div className="grid gap-4">
-            <div className="grid gap-1.5">
-              <label className="text-sm font-medium" htmlFor="interface-language">
-                {messages.interfaceLanguage}
-              </label>
-              <select
-                id="interface-language"
-                className={selectClassName}
-                value={language}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  if (isInterfaceLanguage(value)) setLanguage(value);
-                }}
-              >
-                {INTERFACE_LANGUAGES.map((language) => (
-                  <option key={language} value={language}>
-                    {messages.languageNames[language]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="grid gap-1.5">
-              <label className="text-sm font-medium" htmlFor="country-room">
-                {messages.countryRoom}
-              </label>
-              <select
-                id="country-room"
-                className={selectClassName}
-                value={countryRoom}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  if (isCountryRoom(value)) setCountryRoom(value);
-                }}
-              >
-                {COUNTRY_ROOMS.map((room) => (
-                  <option key={room} value={room}>
-                    {messages.roomNames[room]}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <PreferenceRadioGroup
+              name="interface-language"
+              legend={messages.interfaceLanguage}
+              options={INTERFACE_LANGUAGES}
+              labels={messages.languageNames}
+              selection={language}
+              onSelect={setLanguage}
+            />
+            <PreferenceRadioGroup
+              name="country-room"
+              legend={messages.countryRoom}
+              options={COUNTRY_ROOMS}
+              labels={messages.roomNames}
+              selection={countryRoom}
+              onSelect={setCountryRoom}
+            />
           </div>
           <CountryLookupAttribution language={language} />
         </CardContent>

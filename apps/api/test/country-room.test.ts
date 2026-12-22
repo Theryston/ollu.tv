@@ -87,6 +87,19 @@ test("IPinfo Lite uses the trusted Cloudflare visitor IP when its country is una
   assert.equal(String(ipinfo.mock.calls[0].arguments[0]), "https://api.ipinfo.io/lite/2001%3A4860%3A4860%3A%3A8888");
 });
 
+for (const country of ["T1", "ZZ"]) {
+  test(`IPinfo Lite is used when Cloudflare sends unusable country ${country}`, async (context) => {
+    const ipinfo = mockIpinfo(context);
+    const result = await getSuggestion(
+      context,
+      { CLOUDFLARE_TRUSTED_PROXIES: "127.0.0.1", IPINFO_TOKEN: "test-token" },
+      { "CF-Connecting-IP": "8.8.8.8", "CF-IPCountry": country },
+    );
+    assert.deepEqual(result, { countryRoom: "US" });
+    assert.equal(ipinfo.mock.callCount(), 1);
+  });
+}
+
 test("IPinfo Lite uses the first client address outside the trusted proxy chain", async (context) => {
   const ipinfo = mockIpinfo(context);
   const result = await getSuggestion(

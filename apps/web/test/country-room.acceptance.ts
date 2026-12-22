@@ -20,7 +20,8 @@ for (const [country, code, room] of [
     expect(response.ok()).toBe(true);
     expect(await response.json()).toEqual({ countryRoom: code });
     expect(response.headers()["cache-control"]).toBe("private, no-store");
-    await expect(page.getByRole("combobox", { name: "Country Room" })).toHaveValue(code);
+    const rooms = page.getByRole("group", { name: "Country Room" });
+    await expect(rooms.getByRole("radio", { name: room })).toBeChecked();
   });
 }
 
@@ -32,7 +33,8 @@ test("the entry screen credits IPinfo Lite when its public attribution flag is e
 
 test("the IPinfo credit follows the selected Interface Language", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("combobox", { name: "Interface Language" }).selectOption("pt-BR");
+  const languages = page.getByRole("group", { name: "Interface Language" });
+  await languages.getByRole("radio", { name: "Brazilian Portuguese" }).click();
   await expect(page.getByRole("link", { name: "Dados de localização fornecidos pela IPinfo" }))
     .toHaveAttribute("href", "https://ipinfo.io/");
 });

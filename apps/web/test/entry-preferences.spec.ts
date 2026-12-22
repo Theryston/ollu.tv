@@ -1,23 +1,30 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const suggestionPath = "**/country-room/suggestion";
 
+function choice(page: Page, group: string, name: string) {
+  return page.getByRole("group", { name: group }).getByRole("radio", { name, exact: true });
+}
+
+async function setRequestLanguage(page: Page, preferences: string) {
+  await page.route("**/", (route) =>
+    route.continue({
+      headers: { ...route.request().headers(), "accept-language": preferences },
+    }),
+  );
+}
+
 test("a supported browser preference localizes the entry screen", async ({ page }) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, "languages", {
-      value: ["es-MX", "pt-BR", "en-US"],
-    });
-  });
+  await setRequestLanguage(page, "es-MX, pt-BR;q=0.9, en-US;q=0.8");
   await page.route(suggestionPath, (route) =>
     route.fulfill({ json: { countryRoom: "BR" } }),
   );
-
   await page.goto("/");
 
   await expect(page.locator("html")).toHaveAttribute("lang", "pt-BR");
-  await expect(page.getByRole("combobox", { name: "Idioma da interface" })).toHaveValue("pt-BR");
-  const roomSelector = page.getByRole("combobox", { name: "Sala por país" });
-  await expect(roomSelector.locator("option")).toHaveText(["Brasil", "Estados Unidos"]);
+  await expect(choice(page, "Idioma da interface", "Português do Brasil")).toBeChecked();
+  await expect(choice(page, "Sala por país", "Brasil")).toBeChecked();
+  await expect(choice(page, "Sala por país", "Estados Unidos")).toBeVisible();
 });
 
 test("a manual Interface Language survives reload while the Country Room follows the latest suggestion", async ({ page }) => {
@@ -26,19 +33,17 @@ test("a manual Interface Language survives reload while the Country Room follows
     route.fulfill({ json: { countryRoom: suggestedRoom } }),
   );
   await page.goto("/");
-  await expect(page.getByRole("combobox", { name: "Country Room" })).toHaveValue("US");
+  await expect(choice(page, "Country Room", "United States")).toBeChecked();
 
-  await page.getByRole("combobox", { name: "Interface Language" }).selectOption("pt-BR");
-  await expect(page.getByRole("combobox", { name: "Sala por país" })).toHaveValue("US");
+  await choice(page, "Interface Language", "Brazilian Portuguese").click();
+  await expect(choice(page, "Sala por país", "Estados Unidos")).toBeChecked();
 
   suggestedRoom = "BR";
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, "languages", { value: ["fr-FR"] });
-  });
+  await setRequestLanguage(page, "fr-FR");
   await Promise.all([page.waitForResponse(suggestionPath), page.reload()]);
 
-  await expect(page.getByRole("combobox", { name: "Idioma da interface" })).toHaveValue("pt-BR");
-  await expect(page.getByRole("combobox", { name: "Sala por país" })).toHaveValue("BR");
+  await expect(choice(page, "Idioma da interface", "Português do Brasil")).toBeChecked();
+  await expect(choice(page, "Sala por país", "Brasil")).toBeChecked();
 });
 
 test("a manual Country Room survives a delayed suggestion and reload while the Interface Language follows the browser", async ({ page }) => {
@@ -49,22 +54,83 @@ test("a manual Country Room survives a delayed suggestion and reload while the I
   });
 
   await Promise.all([page.waitForRequest(suggestionPath), page.goto("/")]);
-  const roomSelector = page.getByRole("combobox", { name: "Country Room" });
-  await expect(roomSelector).toHaveValue("BR");
-  await roomSelector.selectOption("US");
+  const unitedStates = choice(page, "Country Room", "United States");
+  await expect(choice(page, "Country Room", "Brazil")).toBeChecked();
+  await unitedStates.click();
 
   const response = page.waitForResponse(suggestionPath);
   suggestion.resolve();
   await (await response).finished();
-  await expect(roomSelector).toHaveValue("US");
+  await expect(unitedStates).toBeChecked();
 
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, "languages", { value: ["pt-BR"] });
-  });
+  await setRequestLanguage(page, "pt-BR");
   await page.reload();
 
-  await expect(page.getByRole("combobox", { name: "Idioma da interface" })).toHaveValue("pt-BR");
-  await expect(page.getByRole("combobox", { name: "Sala por país" })).toHaveValue("US");
+  await expect(choice(page, "Idioma da interface", "Português do Brasil")).toBeChecked();
+  await expect(choice(page, "Sala por país", "Estados Unidos")).toBeChecked();
+});
+
+test("accepting the displayed Brazil choice wins over a delayed United States suggestion and survives reload", async ({ page }) => {
+  const suggestion = Promise.withResolvers<void>();
+  await page.route(suggestionPath, async (route) => {
+    await suggestion.promise;
+    await route.fulfill({ json: { countryRoom: "US" } });
+  });
+
+  await Promise.all([page.waitForRequest(suggestionPath), page.goto("/")]);
+  const brazil = choice(page, "Country Room", "Brazil");
+  await expect(brazil).toBeChecked();
+  await brazil.click();
+
+  const response = page.waitForResponse(suggestionPath);
+  suggestion.resolve();
+  await (await response).finished();
+  await expect(brazil).toBeChecked();
+
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(brazil).toBeChecked();
+});
+
+test("accepting the displayed language survives a change to the browser preference", async ({ page }) => {
+  await Promise.all([page.waitForRequest(suggestionPath), page.goto("/")]);
+  const english = choice(page, "Interface Language", "English");
+  await expect(english).toBeChecked();
+  await english.press("Space");
+
+  await setRequestLanguage(page, "pt-BR");
+  await page.reload();
+
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(english).toBeChecked();
+});
+
+test("an open tab shows preference changes from another tab", async ({ page, context }) => {
+  await Promise.all([page.waitForRequest(suggestionPath), page.goto("/")]);
+  await choice(page, "Interface Language", "Brazilian Portuguese").click();
+  await choice(page, "Sala por país", "Estados Unidos").click();
+
+  const otherPage = await context.newPage();
+  await otherPage.goto("/");
+  await expect(choice(otherPage, "Idioma da interface", "Português do Brasil")).toBeChecked();
+  await expect(choice(otherPage, "Sala por país", "Estados Unidos")).toBeChecked();
+  await choice(otherPage, "Sala por país", "Brasil").click();
+  await choice(otherPage, "Idioma da interface", "Inglês").click();
+
+  await expect(choice(page, "Interface Language", "English")).toBeChecked();
+  await expect(choice(page, "Country Room", "Brazil")).toBeChecked();
+});
+
+test.describe("first paint before hydration", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("the server renders the preferred supported Interface Language", async ({ page }) => {
+    await setRequestLanguage(page, "fr-FR, en;q=0.4, pt-BR;q=0.8");
+    await page.goto("/");
+
+    await expect(page.locator("html")).toHaveAttribute("lang", "pt-BR");
+    await expect(choice(page, "Idioma da interface", "Português do Brasil")).toBeChecked();
+    await expect(choice(page, "Sala por país", "Brasil")).toBeChecked();
+  });
 });
 
 const viewports = [
@@ -82,42 +148,47 @@ for (const viewport of viewports) {
       );
       await page.goto("/");
 
-      const englishLanguageSelector = page.getByRole("combobox", { name: "Interface Language" });
-      const englishRoomSelector = page.getByRole("combobox", { name: "Country Room" });
-      await expect(englishLanguageSelector).toBeInViewport({ ratio: 1 });
-      await expect(englishRoomSelector).toBeInViewport({ ratio: 1 });
-      await expect(englishLanguageSelector).toHaveValue("en");
-      await expect(englishRoomSelector).toHaveValue("US");
+      const english = choice(page, "Interface Language", "English");
+      const brazil = choice(page, "Country Room", "Brazil");
+      const unitedStates = choice(page, "Country Room", "United States");
 
-      await englishRoomSelector.selectOption({ label: "Brazil" });
-      await expect(englishRoomSelector).toHaveValue("BR");
-      await expect(englishLanguageSelector).toHaveValue("en");
-      await englishRoomSelector.selectOption({ label: "United States" });
-      await expect(englishRoomSelector).toHaveValue("US");
+      await expect(page.getByRole("group", { name: "Interface Language" })).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole("group", { name: "Country Room" })).toBeInViewport({ ratio: 1 });
+      await expect(english).toBeChecked();
+      await expect(unitedStates).toBeChecked();
 
-      await englishLanguageSelector.selectOption({ label: "Brazilian Portuguese" });
-      const portugueseLanguageSelector = page.getByRole("combobox", { name: "Idioma da interface" });
-      const portugueseRoomSelector = page.getByRole("combobox", { name: "Sala por país" });
-      await expect(portugueseLanguageSelector).toBeInViewport({ ratio: 1 });
-      await expect(portugueseRoomSelector).toBeInViewport({ ratio: 1 });
-      await expect(portugueseLanguageSelector).toHaveValue("pt-BR");
-      await expect(portugueseRoomSelector).toHaveValue("US");
+      await unitedStates.press("ArrowUp");
+      await expect(brazil).toBeChecked();
+      await expect(brazil).toBeFocused();
+      await expect(english).toBeChecked();
+      await unitedStates.click();
+      await expect(unitedStates).toBeChecked();
 
-      await portugueseRoomSelector.selectOption({ label: "Brasil" });
-      await expect(portugueseRoomSelector).toHaveValue("BR");
-      await expect(portugueseLanguageSelector).toHaveValue("pt-BR");
-      await portugueseRoomSelector.selectOption({ label: "Estados Unidos" });
-      await expect(portugueseRoomSelector).toHaveValue("US");
+      await choice(page, "Interface Language", "Brazilian Portuguese").click();
+      const portuguese = choice(page, "Idioma da interface", "Português do Brasil");
+      const brasil = choice(page, "Sala por país", "Brasil");
+      const estadosUnidos = choice(page, "Sala por país", "Estados Unidos");
+
+      await expect(page.getByRole("group", { name: "Idioma da interface" })).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole("group", { name: "Sala por país" })).toBeInViewport({ ratio: 1 });
+      await expect(portuguese).toBeChecked();
+      await expect(estadosUnidos).toBeChecked();
+
+      await brasil.click();
+      await expect(brasil).toBeChecked();
+      await expect(portuguese).toBeChecked();
+      await estadosUnidos.click();
+      await expect(estadosUnidos).toBeChecked();
 
       const themeSelector = page.getByRole("combobox", { name: "Tema" });
       await themeSelector.selectOption({ label: "Escuro" });
       await expect(themeSelector).toHaveValue("dark");
-      await expect(portugueseLanguageSelector).toHaveValue("pt-BR");
-      await expect(portugueseRoomSelector).toHaveValue("US");
+      await expect(portuguese).toBeChecked();
+      await expect(estadosUnidos).toBeChecked();
 
-      await portugueseLanguageSelector.selectOption({ label: "Inglês" });
-      await expect(englishLanguageSelector).toHaveValue("en");
-      await expect(englishRoomSelector).toHaveValue("US");
+      await choice(page, "Idioma da interface", "Inglês").click();
+      await expect(english).toBeChecked();
+      await expect(unitedStates).toBeChecked();
     });
   });
 }
