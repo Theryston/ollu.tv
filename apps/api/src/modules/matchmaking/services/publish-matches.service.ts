@@ -28,12 +28,13 @@ export class PublishMatchesService {
         data.responsive = false;
         return { id: data.guestId, tab: id, version: data.matchVersion, responsive };
       }));
-      for (const { index, view } of changes) {
+      for (const { index, view, elapsed } of changes) {
         const socket = sockets[index]!;
         if (!socket.connected || !socket.data.revision || (socket.data.matchVersion ?? -1) >= view.version) continue;
         socket.data.matchVersion = view.version;
         socket.data.probeAt = view.status !== "idle" && view.controls ? socket.data.probeAt ?? now : undefined;
-        socket.emit("match:view", view);
+        if (elapsed === undefined) socket.emit("match:view", view);
+        else socket.emit("match:view", view, elapsed);
       }
     } catch {
       // A transient snapshot failure can be retried on the next tick.

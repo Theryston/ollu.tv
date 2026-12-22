@@ -1,6 +1,7 @@
 // All transitions run in Redis. Presence and matchmaking use the same server clock.
 export const transitions = `
 local prefix, presence = unpack(KEYS)
+local routes = prefix .. "routes"
 local states, versions = prefix .. "states", prefix .. "versions"
 local due, controllers = prefix .. "due", prefix .. "controllers"
 local time = redis.call("TIME")
@@ -84,6 +85,7 @@ local function reachable(state)
 end
 
 local function remove(state)
+  redis.call("HDEL", routes, state.id)
   unqueue(state)
   redis.call("ZREM", due, state.id)
   redis.call("ZREM", controllers, state.id)
@@ -133,6 +135,7 @@ local function release(state, restore)
 end
 
 local function depart(state)
+  redis.call("HDEL", routes, state.id)
   -- A queued local visitor stays available for the lifetime of its owner.
   if state.simulated then
     if not reachable(state) then return remove(state) end
@@ -271,7 +274,7 @@ for i = 1, #ARGV, 3 do
   if version ~= ARGV[i + 1] then
     local state = redis.call("HGET", states, id)
     if not state and redis.call("SISMEMBER", prefix .. "interruptions", id) == 1 then state = "origin-changed" end
-    table.insert(updated, {(i - 1) / 3, tonumber(version), state})
+    table.insert(updated, {(i - 1) / 3, tonumber(version), state, now})
   end
 end
 return updated

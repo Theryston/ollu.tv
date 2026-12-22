@@ -6,6 +6,7 @@ import {
   presenceCityLimit,
   presenceCitySchema,
   presenceGroupSchema,
+  routeMarkersSchema,
   type PresenceCity,
   type PresenceGroup,
   type PresenceResume,
@@ -86,7 +87,7 @@ local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
 // Origins are empty, a country, or a normalized country:city:region key. One Guest
 // contributes to each applicable total once, regardless of their open tabs.
 const counts = `
-local matchPrefix, _, groups, totals, departures, origins, revisions, markers, countries = unpack(KEYS)
+local _, _, groups, totals, departures, origins, revisions, markers, countries = unpack(KEYS)
 -- A target change can check country availability in the same atomic operation.
 local function countCountry(code, delta)
   if redis.call("HINCRBY", countries, code, delta) == 0 then redis.call("HDEL", countries, code) end
@@ -129,11 +130,7 @@ local function removeMembership(id)
   redis.call("HDEL", origins, id)
   redis.call("HDEL", groups, id)
   redis.call("HDEL", revisions, id)
-  redis.call("SREM", matchPrefix .. "interruptions", id)
-  redis.call("SREM", matchPrefix .. "denied", id)
-  if redis.call("HEXISTS", matchPrefix .. "states", id) == 0 then
-    redis.call("HDEL", matchPrefix .. "versions", id)
-  end
+  clearMembership(id)
   redis.call("ZREM", departures, id)
 end
 
@@ -194,7 +191,7 @@ if operation == "select" or operation == "resume" or operation == "origin" or op
   local current = redis.call("HGET", revisions, id)
   -- Serialize edits and starts across tabs. An ignored edit must still acknowledge
   -- the accepted revision so its client can reconcile without reconnecting.
-  local locked = previous and redis.call("HEXISTS", matchPrefix .. "states", id) == 1
+  local locked = previous and selectionLocked(id)
   local preserve = locked or operation == "origin" or (operation == "resume" and previous and current ~= expected)
   local target, source = string.sub(group, 1, 2), string.sub(origin, 1, 2)
   local explicit = operation == "select" or expected ~= ""
@@ -248,12 +245,12 @@ return revision
 
 // Redis serializes this bounded sweep against reconnects and other workers.
 // Read the current group of each local Guest and the totals in the same batch.
-const readSnapshot = clock + counts + `
+const readSnapshot = membership + counts + `
 expireDepartures()
 local memberships = {}
 for index, id in ipairs(ARGV) do
   memberships[index] = {
-    redis.call("HGET", groups, id), redis.call("HGET", revisions, id), redis.call("HGET", origins, id)
+    redis.call("HGET", groups, id), redis.call("HGET", revisions, id), redis.call("HGET", origins, id), routeMarkers(id)
   }
 end
 return {redis.call("HGETALL", totals), memberships, redis.call("HGETALL", markers), redis.call("HKEYS", countries)}
@@ -375,7 +372,7 @@ export class PresenceRepository implements OnModuleDestroy {
     const views = guests.map((_, index) => {
       const membership: unknown = memberships[index];
       if (!Array.isArray(membership)) return;
-      const [key, value, origin] = membership;
+      const [key, value, origin, markers] = membership;
       const revision = Number(value);
       if (typeof key !== "string" || !Number.isSafeInteger(revision) || revision < 1 ||
         typeof origin !== "string") return;
@@ -391,7 +388,8 @@ export class PresenceRepository implements OnModuleDestroy {
           previews.set(route, summary);
         }
         const city = origin.length > 2 ? cities.get(`${key}:${origin}`) : undefined;
-        return { summary, revision, origin, country, city };
+        const route = typeof markers === "string" ? routeMarkersSchema.parse(JSON.parse(markers)) : undefined;
+        return { summary, revision, origin, country, city, route, routeKey: typeof markers === "string" ? markers : undefined };
       }
     });
     return { views, availableCountries };

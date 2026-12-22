@@ -18,7 +18,8 @@ export default defineConfig({
     // Exact-count scenarios run before other tests put Guests in the 30-second grace period.
     ...(externalWeb ? [] : [{ name: "presence", testMatch: "**/*.presence.ts", workers: 1 }]),
     { name: "desktop", dependencies, use: { viewport: { width: 1440, height: 900 } } },
-    { name: "mobile", dependencies, use: { viewport: { width: 320, height: 720 }, isMobile: true, hasTouch: true } },
+    // Avoid overlapping the same two-way queue on different viewports.
+    { name: "mobile", dependencies: externalWeb ? [] : ["desktop"], use: { viewport: { width: 320, height: 720 }, isMobile: true, hasTouch: true } },
   ],
   webServer: externalWeb ? undefined : [
     {

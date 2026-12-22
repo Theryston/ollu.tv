@@ -2,40 +2,26 @@ import { presenceCityKey, type MatchPartner, type PresenceView } from "@ollu/con
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useState } from "react";
 import { countryName } from "@/features/presence/location-name";
-import { previewArc } from "./activity";
+import { countryPlace, previewArc } from "./activity";
 import styles from "./destination.module.css";
 import { projection, type View } from "./view";
 
 type Pair = { pairId: string; partner: MatchPartner };
 
-function destination({ pairId, partner }: Pair, { origin, cities }: PresenceView) {
+export function destination(pair: Pair | undefined, presence: PresenceView | null) {
+  const route = presence?.route;
+  if (!pair || !route) return;
+  const { partner } = pair;
   const key = partner.city && presenceCityKey({ ...partner, city: partner.city });
-  const viewer = origin.precision === "city" ? origin : undefined;
-  const shared = !!viewer && presenceCityKey(viewer) === key;
-  const point = shared ? viewer : cities.find((city) => presenceCityKey(city) === key);
-  return { pairId, partner, shared, viewer, point };
-}
-
-export function useDestination(pair: Pair | undefined, presence: PresenceView | null) {
-  // Only look up the server-confirmed name in public city aggregates. Presence
-  // can arrive a little later than confirmation, or drop the city at its cap.
-  // Once located, both endpoints stay fixed for the lifetime of this pair.
-  const [result, setResult] = useState<ReturnType<typeof destination>>();
-  if (pair?.pairId !== result?.pairId) {
-    if (pair && !presence) return;
-    const next = pair && presence ? destination(pair, presence) : undefined;
-    setResult(next);
-    return next;
-  }
-  if (result?.partner.city && !result.point && presence) {
-    const point = destination(result, presence).point;
-    if (point) setResult({ ...result, point });
-  }
-  return result;
+  const { origin, destination: point } = route;
+  if (!point || presenceCityKey(point) !== key) return;
+  const shared = "city" in origin && presenceCityKey(origin) === key;
+  const viewer = "city" in origin ? origin : countryPlace(origin.country, 1);
+  return { partner, shared, viewer, point };
 }
 
 export function Destination({ result, view, simplified }: {
-  result: ReturnType<typeof destination>; view: View; simplified: boolean;
+  result: NonNullable<ReturnType<typeof destination>>; view: View; simplified: boolean;
 }) {
   const t = useTranslations("home");
   const locale = useLocale();

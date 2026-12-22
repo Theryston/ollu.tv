@@ -2,6 +2,10 @@ import { z } from "zod";
 import { originCitySchema, originCountrySchema, originRegionSchema } from "./origin.ts";
 import { presenceGroupSchema } from "./presence.ts";
 
+// The second match:view argument samples the Redis clock independently of device time.
+export const searchElapsedSchema = z.int().nonnegative();
+export type SearchElapsed = z.infer<typeof searchElapsedSchema>;
+
 export const matchProbeReplySchema = z.literal(true);
 export type MatchProbeReply = z.infer<typeof matchProbeReplySchema>;
 

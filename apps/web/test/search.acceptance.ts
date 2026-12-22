@@ -50,6 +50,7 @@ test("an unknown Origin can retry a fresh estimate without losing the target", a
 test("the visitor reviews changed choices and can keep waiting or restart in another Mode", async ({
   page, context, baseURL,
 }) => {
+  test.setTimeout(45_000);
   await context.addCookies([{ name: "ollu.origin", value: "FI", url: baseURL! }]);
   await page.addInitScript(() => localStorage.setItem("ollu.country-room", "FI"));
   await page.goto("/en");
@@ -71,9 +72,13 @@ test("the visitor reviews changed choices and can keep waiting or restart in ano
   await expect(tab.getByText("Your search is open in another tab.")).toBeVisible();
   const change = page.getByRole("button", { name: "Change country or mode" });
   await expect(change).toHaveCount(0);
-  // Advance only the browser display clock. Server-side ordering is unchanged.
-  await page.clock.setFixedTime(Date.now() + 21_000);
-  await expect(change).toBeVisible();
+  // A device clock correction cannot skip the actual wait or restart it.
+  await page.clock.setFixedTime(Date.now() + 60_000);
+  await expect(page.getByRole("timer")).toHaveText(/00:0[1-9]/);
+  await expect(change).toHaveCount(0);
+  await page.clock.setFixedTime(Date.now() - 60_000);
+  await expect(change).toBeVisible({ timeout: 22_000 });
+  await expect(page.getByRole("timer")).toHaveText(/00:2[0-9]/);
   await change.click();
   await dialog.getByRole("button", { name: "Keep waiting" }).click();
   await expect(change).toBeVisible();

@@ -11,7 +11,7 @@ type Place = {
 type Marker = Position & Place;
 const atlas: Record<string, number[]> = samples;
 
-function countryPlace(country: string, count: number): Place | undefined {
+export function countryPlace(country: string, count: number): Place | undefined {
   const [longitude, latitude] = atlas[country] ?? [];
   if (longitude === undefined || latitude === undefined) return;
   return { id: country, country, count, latitude, longitude };

@@ -7,12 +7,20 @@ local function location(state)
   local group = state.group.countryRoom .. ":" .. state.group.mode
   local marker = redis.call("HGET", presence .. "markers", group .. ":" .. origin)
   local point = marker and cjson.decode(marker) or {}
-  return {country = state.origin, city = point.city, region = point.region, simulated = state.simulated}
+  point.country = state.origin
+  return point
 end
 
-local function confirm(state, peer, pairId, age)
+local function confirm(state, peer, pairId, age, origin, destination)
   remember(state.id, peer.id, age)
-  state.status, state.pairId, state.partner = "matched", pairId, location(peer)
+  state.status, state.pairId = "matched", pairId
+  state.partner = {
+    country = destination.country, city = destination.city, region = destination.region, simulated = peer.simulated
+  }
+  -- Freeze only the two public Presence markers before the live ranking is capped.
+  local route = {origin = origin}
+  if destination.city then route.destination = destination end
+  redis.call("HSET", routes, state.id, cjson.encode(route))
   state.attemptId, state.acknowledged, state.deadline = nil, nil, nil
   redis.call("ZREM", due, state.id)
   save(state)
@@ -31,8 +39,9 @@ if allowed ~= "1" or peerAllowed ~= "1" or not reachable(state) or not reachable
 end
 
 if peer.acknowledged then
-  confirm(state, peer, pairId, age)
-  confirm(peer, state, peerPairId, age)
+  local origin, destination = location(state), location(peer)
+  confirm(state, peer, pairId, age, origin, destination)
+  confirm(peer, state, peerPairId, age, destination, origin)
 elseif not state.acknowledged then
   -- The first reply is private. Publish a new version only for a visible change.
   state.acknowledged = true

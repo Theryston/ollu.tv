@@ -10,7 +10,7 @@ import { countryName } from "@/features/presence/location-name";
 import { globeActivity } from "./globe/activity";
 import { ActivityOverlay } from "./globe/activity-overlay";
 import { CanvasMap } from "./globe/canvas-map";
-import { Destination, useDestination } from "./globe/destination";
+import { Destination, destination } from "./globe/destination";
 import { useGlobeView } from "./globe/view";
 import styles from "./match-preview.module.css";
 import { PresenceStatus } from "./presence-status";
@@ -65,7 +65,7 @@ export function MatchPreview({
   const state = typeof searchState === "string" ? searchState : searchState.status;
   const expanded = state !== "idle";
   const pair = typeof searchState !== "string" && "partner" in searchState ? searchState : undefined;
-  const result = useDestination(pair, presence.view);
+  const result = destination(pair, presence.view);
   const settled = !!pair || state === "departed";
   const searching = state === "searching" || state === "waiting-for-new" || state === "starting";
   const activity = useMemo(() => presence.view && globeActivity(presence.view), [presence.view]);

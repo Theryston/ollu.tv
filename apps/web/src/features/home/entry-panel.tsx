@@ -47,7 +47,7 @@ export function EntryPanel() {
   const searchState = search.active ?? (search.starting ? "starting" : "idle");
   useSearchHistory(search.active ? search.active.controls && "searchId" in search.active : !!search.starting, search.cancel);
   const controls = searchGroup && (
-    <SearchControls group={searchGroup} active={search.active} cancel={search.cancel}
+    <SearchControls timerStart={search.timerStart} group={searchGroup} active={search.active} cancel={search.cancel}
       disconnected={presence.status === "stale"} failed={!!search.failure}
       next={search.next} leave={search.leave} start={search.start} transfer={search.transfer}
       available={available} change={(next) => search.change(next, () => {

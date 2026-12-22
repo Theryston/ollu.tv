@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  matchReplySchema, matchViewSchema, type MatchCommand, type MatchProbeReply, type MatchReply, type MatchView, type PresenceGroup,
+  matchReplySchema, matchViewSchema, searchElapsedSchema, type MatchCommand, type MatchProbeReply, type MatchReply, type MatchView, type PresenceGroup,
 } from "@ollu/contracts";
 import { useMutation } from "@tanstack/react-query";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
@@ -19,6 +19,7 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
   const returning = useRef<string | undefined>(undefined);
   const canceling = useRef<string | null>(null);
   const attempt = useRef<Attempt | null>(null);
+  const [timerStart, setTimerStart] = useState<number>();
   const [starting, setStarting] = useState<PresenceGroup | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
 
@@ -27,6 +28,7 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
     if (next.status === "idle" || !next.controls) resumeId.current = undefined;
     if (!("searchId" in next) || next.searchId !== canceling.current) canceling.current = null;
     if (next.status !== "idle") setFailure(null);
+    if (!("startedAt" in next)) setTimerStart(undefined);
     latest.current = next;
     setView(next);
   }, []);
@@ -88,7 +90,13 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
     await sendTo(client, searchId
       ? { action: "cancel", searchId, resumeId: id }
       : { action: "resume", resumeId: id });
-    if (client.id === connection) returning.current = undefined;
+    if (client.id !== connection) return;
+    returning.current = undefined;
+    // Cancel may have been pressed during the resume round trip.
+    const current = latest.current;
+    if (!searchId && current && "searchId" in current && current.controls && current.searchId === canceling.current) {
+      await sendTo(client, { action: "cancel", searchId: current.searchId });
+    }
   }, [sendTo]);
 
   const { mutateAsync } = useMutation({
@@ -109,13 +117,20 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
   }
 
   const bind = useCallback((client: Socket) => {
+    // A fresh subscription may have restarted its version sequence after grace.
+    client.on("connect", () => { latest.current = null; });
     client.on("match:probe", (reply: unknown) => {
       if (typeof reply === "function") reply(true satisfies MatchProbeReply);
     });
-    client.on("match:view", (message: unknown) => {
+    client.on("match:view", (message: unknown, sample: unknown) => {
       const parsed = matchViewSchema.safeParse(message);
       if (!parsed.success) return client.io.engine.close();
       const next = parsed.data;
+      if ("startedAt" in next && (!latest.current || latest.current.version <= next.version)) {
+        const elapsed = searchElapsedSchema.safeParse(sample);
+        if (!elapsed.success) return client.io.engine.close();
+        setTimerStart(performance.now() - elapsed.data);
+      }
       accept(next);
       // A background tab can reply without waiting for a render or globe animation.
       if (next.status === "connecting" && next.controls && latest.current?.version === next.version &&
@@ -177,7 +192,7 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
       }
       return;
     }
-    const current = latest.current;
+    const current = latest.current ?? view;
     if (current && "searchId" in current && current.controls) {
       void send({ action: "cancel", searchId: current.searchId });
     }
@@ -207,6 +222,6 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
     ? presence.view?.origin.precision === "unknown" ? "unknown-origin" : "origin-changed"
     : failure;
   return {
-    bind, reset, recover, start, retry, change, cancel, next, leave, transfer, active, starting, failure: feedback,
+    bind, reset, recover, start, retry, change, cancel, next, leave, transfer, active, starting, timerStart, failure: feedback,
   };
 }

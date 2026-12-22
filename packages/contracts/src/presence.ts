@@ -44,6 +44,15 @@ export function presenceCityKey({ country, city, region }: Pick<PresenceCity, "c
   return `${country}:${city.normalize("NFC").trim().replace(/\s+/gu, " ").toLowerCase()}:${region ?? ""}`;
 }
 
+// Only the existing shared markers are retained while a Match is active.
+// Neither endpoint contains the underlying per-connection estimate or a count.
+const cityMarkerSchema = presenceCitySchema.omit({ count: true });
+export const routeMarkersSchema = z.strictObject({
+  origin: z.union([cityMarkerSchema, z.strictObject({ country: originCountrySchema })]),
+  destination: cityMarkerSchema.optional(),
+});
+export type RouteMarkers = z.infer<typeof routeMarkersSchema>;
+
 export const presenceViewSchema = z.strictObject({
   group: presenceGroupSchema,
   revision: presenceRevisionSchema,
@@ -51,6 +60,7 @@ export const presenceViewSchema = z.strictObject({
   countries: z.record(originCountrySchema, z.int().positive()),
   cities: z.array(presenceCitySchema).max(presenceCityLimit),
   origin: visitorOriginSchema,
+  route: routeMarkersSchema.optional(),
 });
 export type PresenceView = z.infer<typeof presenceViewSchema>;
 

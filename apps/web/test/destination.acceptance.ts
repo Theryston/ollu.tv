@@ -2,9 +2,12 @@ import { expect, test, type Page } from "@playwright/test";
 import { measureMotion } from "./measure-motion";
 import { slowMovement } from "./slow-movement";
 
-async function visit(page: Page, baseURL: string, origin: string, target: string, locale = "en") {
+async function visit(page: Page, baseURL: string, origin: string, target: string, locale = "en", mode = "text") {
   await page.context().addCookies([{ name: "ollu.origin", value: origin, url: baseURL }]);
-  await page.addInitScript((room) => localStorage.setItem("ollu.country-room", room), target);
+  await page.addInitScript(({ room, mode }) => {
+    localStorage.setItem("ollu.country-room", room);
+    localStorage.setItem("ollu.mode", mode);
+  }, { room: target, mode });
   await page.goto(new URL("/" + locale, baseURL).href);
   await expect(page.getByRole("status", { name: /Online now|Online agora/ })).toContainText("online");
   await expect(page.getByRole("application")).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
@@ -160,7 +163,15 @@ test("confirmation ends manual exploration and holds the distant city when its a
     await expect(point).toBeVisible();
     await expect(page.getByText("Tokyo, Japan", { exact: true })).toBeVisible();
     await expect(globe.getByText(/Sydney/)).toHaveCount(0);
-    await page.getByRole("button", { name: "Leave", exact: true }).click();
+    const takeover = await page.context().newPage();
+    await takeover.goto(new URL("/en", baseURL).href);
+    await takeover.getByRole("button", { name: "Take control" }).click();
+    await expect(page.getByRole("button", { name: "Take control" })).toBeVisible();
+    for (const viewer of [takeover, page]) {
+      await expect(viewer.getByRole("img", { name: "Match found · Tokyo" })).toBeVisible();
+      await expect(viewer.getByRole("img", { name: "Match found · Japan" })).toBeVisible();
+    }
+    await takeover.getByRole("button", { name: "Leave", exact: true }).click();
   } finally {
     await peerContext.close();
   }
@@ -181,6 +192,8 @@ test("a country-only match names the territory without inventing a city", async 
     await expect(map.getByRole("img", { name: /^Você/ })).toBeVisible();
     await start(peer);
     await expect(page.getByRole("heading", { name: "Encontramos alguém" })).toBeVisible();
+    await expect(peer.getByRole("img", { name: "Match found · Paris" })).toBeVisible();
+    await expect(peer.getByRole("img", { name: "Match found · France" })).toBeVisible();
     const territory = map.getByRole("img");
     await expect(territory).toHaveCount(1);
     await expect(territory).toHaveAccessibleName("Encontramos alguém · Canadá");
@@ -206,8 +219,9 @@ test("a country-only match names the territory without inventing a city", async 
 });
 
 test("adaptive detail preserves the matched city, total and controls through the switch to 2D", async ({
-  page, browser, baseURL,
+  page, browser, baseURL, isMobile,
 }) => {
+  const mode = isMobile ? "voice" : "text";
   const peer = await browser.newPage({ viewport: page.viewportSize(), reducedMotion: "reduce" });
   let starts = 0;
   page.on("websocket", (socket) => socket.on("framesent", ({ payload }) => {
@@ -218,8 +232,8 @@ test("adaptive detail preserves the matched city, total and controls through the
   try {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await Promise.all([
-      visit(page, baseURL!, "bogota", "PE"),
-      visit(peer, baseURL!, "lima", "CO"),
+      visit(page, baseURL!, "bogota", "PE", "en", mode),
+      visit(peer, baseURL!, "lima", "CO", "en", mode),
     ]);
     await start(peer);
     await start(page);

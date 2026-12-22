@@ -1,6 +1,6 @@
 # Signal globe during matchmaking
 
-The [browser journeys](../apps/web/test/destination.acceptance.ts) use independent Chromium contexts, local test Origins and a live API. The reservation check holds one real acknowledgement, then sends it after cancellation to verify that the Guest remains in search. During confirmation the globe resolves the partner's city and region against the public, rounded city markers. When that feed omits a city, the country stays highlighted. A shared city uses the viewer's existing point. After confirmation, changing a Guest's Origin can update the compatible online total while the pair keeps its original destination.
+The [browser journeys](../apps/web/test/destination.acceptance.ts) use independent Chromium contexts, local test Origins and a live API. The reservation check holds one real acknowledgement, then sends it after cancellation to verify that the Guest remains in search. Confirmation freezes the public, rounded city markers before the live ranking is capped. The route starts at the viewer's country reference when only their country is known. A country-only destination highlights the territory, and a shared city uses one point. After confirmation, changing a Guest's Origin can update the compatible online total while the pair keeps its original destination.
 
 ## Reproduce the visual checks
 

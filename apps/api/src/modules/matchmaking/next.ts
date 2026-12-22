@@ -14,6 +14,7 @@ if origin == "" then
   remove(state)
   return "unknown-origin"
 end
+redis.call("HDEL", routes, id)
 state.origin, state.startedAt, state.searchId = origin, now, searchId
 state.pairId, state.partner, state.losses = nil, nil, nil
 enqueue(state)

@@ -1,5 +1,5 @@
 import { Injectable, type OnModuleDestroy } from "@nestjs/common";
-import { matchReplySchema, matchViewSchema, type StartCommand, type MatchReply, type MatchView } from "@ollu/contracts";
+import { matchReplySchema, matchViewSchema, searchElapsedSchema, type StartCommand, type MatchReply, type MatchView } from "@ollu/contracts";
 import { Redis } from "ioredis";
 import { randomInt, randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -98,12 +98,13 @@ export class MatchmakingRepository implements OnModuleDestroy {
   async changes(visitors: { id: string; tab: string; version?: number; responsive: boolean }[]) {
     const result = await this.redis.eval(changes, 2, this.prefix, this.presence,
       ...visitors.flatMap(({ id, tab, version, responsive }) => [id, version ?? -1, responsive ? tab : ""]));
-    return z.array(z.tuple([z.int(), z.int(), z.string().nullable()])).parse(result)
-      .map(([index, version, value]) => {
+    return z.array(z.tuple([z.int(), z.int(), z.string().nullable(), z.int()])).parse(result)
+      .map(([index, version, value, now]) => {
         const view: MatchView = value === "origin-changed"
           ? { status: "idle", version, reason: value }
           : value ? project(record.parse(JSON.parse(value)), visitors[index]!.tab) : { status: "idle", version };
-        return { index, view };
+        const elapsed = "startedAt" in view ? searchElapsedSchema.parse(Math.max(0, now - view.startedAt)) : undefined;
+        return { index, view, elapsed };
       });
   }
 

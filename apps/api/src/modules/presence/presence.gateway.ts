@@ -29,6 +29,7 @@ export type Visitor = Socket & {
     lastView?: string;
     lastCountries?: string;
     lastOrigin?: string;
+    lastRoute?: string;
     simulation?: LocalSimulation;
   };
 };
@@ -246,13 +247,14 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
         if (view.revision < current) continue;
         const { summary, revision, country } = view;
         if (revision === current && socket.data.lastView === summary.signature &&
-          socket.data.lastOrigin === view.origin) continue;
+          socket.data.lastOrigin === view.origin && socket.data.lastRoute === view.routeKey) continue;
         socket.data.revision = revision;
         socket.data.lastView = summary.signature;
         socket.data.lastOrigin = view.origin;
+        socket.data.lastRoute = view.routeKey;
         const { group, online, countries, cities } = summary;
         const origin = currentOrigin(socket.data.origin, country, view.city);
-        socket.emit("presence:view", { group, revision, online, countries, cities, origin });
+        socket.emit("presence:view", { group, revision, online, countries, cities, origin, route: view.route });
       }
     } catch {
       for (const socket of server.sockets.sockets.values()) socket.conn.close();

@@ -8,6 +8,7 @@ import { ChangeSearch, type SearchChoices } from "./change-search";
 type Props = SearchChoices & {
   active: Exclude<MatchView, { status: "idle" }> | null;
   disconnected: boolean;
+  timerStart: number | undefined;
   failed: boolean;
   cancel: () => void;
   next: () => void;
@@ -16,17 +17,16 @@ type Props = SearchChoices & {
   start: (group: PresenceGroup) => void;
 };
 
-export function SearchControls({ group, active, disconnected, failed, cancel, next, leave, start, transfer, available, change }: Props) {
+export function SearchControls({ group, active, timerStart, disconnected, failed, cancel, next, leave, start, transfer, available, change }: Props) {
   const t = useTranslations("home");
   const locale = useLocale();
-  const startedAt = active && "startedAt" in active ? active.startedAt : null;
-  const [now, setNow] = useState(Date.now);
-  const seconds = startedAt ? Math.max(0, Math.floor((now - startedAt) / 1_000)) : 0;
+  const [now, setNow] = useState(() => performance.now());
+  const seconds = timerStart === undefined ? 0 : Math.max(0, Math.floor((now - timerStart) / 1_000));
   useEffect(() => {
-    if (!startedAt) return;
-    const timer = setInterval(() => setNow(Date.now()), 250);
+    if (timerStart === undefined) return;
+    const timer = setInterval(() => setNow(performance.now()), 250);
     return () => clearInterval(timer);
-  }, [startedAt]);
+  }, [timerStart]);
   const paired = active && "pairId" in active;
   const partner = active && "partner" in active ? active.partner : null;
   const status = disconnected && active ? (paired ? "reconnecting" : "suspended") : active?.status ?? "starting";
