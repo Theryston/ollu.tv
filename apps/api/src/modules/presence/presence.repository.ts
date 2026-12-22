@@ -260,15 +260,13 @@ return {redis.call("HGETALL", totals), memberships, redis.call("HGETALL", marker
 export class PresenceRepository implements OnModuleDestroy {
   private readonly redis: Redis;
   private readonly prefix: string;
-  private readonly matchPrefix: string;
   private readonly keys: string[];
 
   constructor(config: AppConfig) {
     this.prefix = `${config.presenceNamespace}:presence:`;
-    this.matchPrefix = `${config.presenceNamespace}:match:`;
     this.keys = ["groups", "totals", "departures", "origins", "revisions", "markers", "countries"]
       .map((name) => this.prefix + name);
-    this.keys.unshift(this.matchPrefix, this.prefix);
+    this.keys.unshift(`${config.presenceNamespace}:match:`, this.prefix);
     this.redis = new Redis(config.redisUrl, {
       commandTimeout: 2_000,
       maxRetriesPerRequest: 1,
@@ -288,16 +286,6 @@ export class PresenceRepository implements OnModuleDestroy {
 
   revoke(guestId: string) {
     return this.update({ guestId, tab: "" }, "revoke");
-  }
-
-  async participants() {
-    // Check once per namespace, including Guests whose only worker stopped.
-    if (!await this.redis.set(this.matchPrefix + "access-check", "1", "PX", 400, "NX")) return [];
-    const [active, denied] = await Promise.all([
-      this.redis.hkeys(this.matchPrefix + "states"),
-      this.redis.smembers(this.matchPrefix + "denied"),
-    ]);
-    return [...active, ...denied].filter((id) => !id.startsWith("simulation:"));
   }
 
   async ownsTab(id: string, tab: string) {
@@ -379,13 +367,13 @@ export class PresenceRepository implements OnModuleDestroy {
       const selected = totals.get(key);
       const country = origin.slice(0, 2);
       if (selected && selected.online > 0 && (!country || selected.countries[country])) {
-        const route = `${country}:${key}`;
-        let summary = previews.get(route);
+        const previewKey = `${country}:${key}`;
+        let summary = previews.get(previewKey);
         if (!summary) {
           const activity = preview(totals, selected, country);
           prioritizeCities(activity.cities, activity.group.countryRoom);
           summary = { ...activity, signature: JSON.stringify(activity) };
-          previews.set(route, summary);
+          previews.set(previewKey, summary);
         }
         const city = origin.length > 2 ? cities.get(`${key}:${origin}`) : undefined;
         const route = typeof markers === "string" ? routeMarkersSchema.parse(JSON.parse(markers)) : undefined;

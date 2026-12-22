@@ -8,6 +8,7 @@ import { ResolveGuestService } from "../guests/services/resolve-guest.service.js
 import { AcknowledgeMatchService } from "../matchmaking/services/acknowledge-match.service.js";
 import { CancelSearchService } from "../matchmaking/services/cancel-search.service.js";
 import { LeaveMatchService } from "../matchmaking/services/leave-match.service.js";
+import { ListParticipantsService } from "../matchmaking/services/list-participants.service.js";
 import { NextMatchService } from "../matchmaking/services/next-match.service.js";
 import { PublishMatchesService } from "../matchmaking/services/publish-matches.service.js";
 import { ResumeMatchService } from "../matchmaking/services/resume-match.service.js";
@@ -64,6 +65,7 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
     private readonly transferControl: TransferControlService,
     private readonly acknowledgeMatch: AcknowledgeMatchService,
     private readonly leaveMatch: LeaveMatchService,
+    private readonly listParticipants: ListParticipantsService,
     private readonly nextMatch: NextMatchService,
     private readonly cancelSearch: CancelSearchService,
     private readonly publishMatches: PublishMatchesService,
@@ -104,7 +106,7 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
     if (this.checking) return;
     this.checking = true;
     try {
-      const ids = await this.presence.participants();
+      const ids = await this.listParticipants.execute();
       await Promise.all(ids.map(async (id) => {
         if (!await this.checkAccess.execute(id, true)) await this.presence.revoke(id);
       }));
@@ -147,7 +149,7 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
       const restore = simulation && origin !== simulation.original
         ? { original: simulation.original, override: origin } : undefined;
       await Promise.all([
-        this.suspendMatch.execute(guestId, socket.id),
+        this.suspendMatch.execute({ id: guestId, tab: socket.id }),
         this.presence.disconnect(guestId, socket.id, restore),
         simulation?.clear(),
       ]);
@@ -161,25 +163,26 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
     const command = matchCommandSchema.safeParse(input);
     if (!command.success || !socket.data.revision) return { ok: false, reason: "invalid-command" };
     try {
+      const actor = { id: socket.data.guestId, tab: socket.id };
       if (command.data.action === "resume") {
-        return await this.resumeMatch.execute(socket.data.guestId, socket.id, command.data.resumeId);
+        return await this.resumeMatch.execute(actor, command.data.resumeId);
       }
       if (command.data.action === "transfer") {
-        return await this.transferControl.execute(socket.data.guestId, socket.id, command.data.version);
+        return await this.transferControl.execute(actor, command.data.version);
       }
       if (command.data.action === "acknowledge") {
-        return await this.acknowledgeMatch.execute(socket.data.guestId, socket.id, command.data.attemptId);
+        return await this.acknowledgeMatch.execute(actor, command.data.attemptId);
       }
       if (command.data.action === "next") {
-        return await this.nextMatch.execute(socket.data.guestId, socket.id, command.data.pairId);
+        return await this.nextMatch.execute(actor, command.data.pairId);
       }
       if (command.data.action === "leave") {
-        return await this.leaveMatch.execute(socket.data.guestId, socket.id, command.data.pairId);
+        return await this.leaveMatch.execute(actor, command.data.pairId);
       }
       if (command.data.action === "cancel") {
-        return await this.cancelSearch.execute(socket.data.guestId, socket.id, command.data.searchId, command.data.resumeId);
+        return await this.cancelSearch.execute(actor, command.data.searchId, command.data.resumeId);
       }
-      return await this.startSearch.execute(socket.data.guestId, socket.id, socket.request.headers, command.data);
+      return await this.startSearch.execute(actor, socket.request.headers, command.data);
     } catch (error) {
       if (error instanceof ForbiddenException) {
         await this.forbid(socket);

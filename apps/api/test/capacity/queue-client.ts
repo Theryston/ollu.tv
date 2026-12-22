@@ -5,7 +5,7 @@ import {
   type CountryRoom, type MatchCommand, type MatchView, type PresenceGroup,
 } from "@ollu/contracts";
 import { io } from "socket.io-client";
-import { guest, nextEvent } from "../presence-client.js";
+import { confirmAge, guest, nextEvent } from "../presence-client.js";
 
 export type Client = Awaited<ReturnType<typeof join>>;
 type Frame = MatchView & { at: number };
@@ -21,10 +21,7 @@ export async function until(ready: () => boolean, description: string, timeout =
 
 export async function join(url: string, origin: CountryRoom, group: PresenceGroup) {
   const cookie = await guest(url);
-  const confirmed = await fetch(new URL("/guest/confirm-age", url), {
-    method: "POST", headers: { cookie, "content-type": "application/json" },
-    body: JSON.stringify({ ageConfirmed: true }),
-  });
+  const confirmed = await confirmAge(url, cookie);
   assert.equal(confirmed.status, 200);
   assert.deepEqual(await confirmed.json(), { status: "ready", ageConfirmed: true });
 

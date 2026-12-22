@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { TestContext } from "node:test";
 import { matchReplySchema, matchViewSchema, type CountryRoom, type MatchView, type Mode, type PresenceGroup } from "@ollu/contracts";
-import { connect, guest, startApi, startApiWithTargets } from "./presence-client.js";
+import { confirmAge, connect, guest, startApi, startApiWithTargets } from "./presence-client.js";
 
 export async function workers(context: TestContext) {
   const namespace = randomUUID();
@@ -14,11 +14,7 @@ export async function player(
   context: TestContext, url: string, origin: string, countryRoom: CountryRoom, mode: Mode = "text",
 ) {
   const cookie = `${await guest(url)}; ollu.origin=${origin}`;
-  const response = await fetch(new URL("/guest/confirm-age", url), {
-    method: "POST",
-    headers: { cookie, "content-type": "application/json" },
-    body: JSON.stringify({ ageConfirmed: true }),
-  });
+  const response = await confirmAge(url, cookie);
   assert.equal(response.status, 200);
   return openTab(context, url, cookie, { countryRoom, mode });
 }

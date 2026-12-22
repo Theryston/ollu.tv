@@ -1,16 +1,17 @@
-import { ForbiddenException, Injectable } from "@nestjs/common";
-import { CheckGuestAccessService } from "../../guests/services/check-guest-access.service.js";
+import { Injectable } from "@nestjs/common";
+import { RequireConfirmedGuestService } from "./require-confirmed-guest.service.js";
+import type { MatchActor } from "../match-actor.js";
 import { MatchmakingRepository } from "../matchmaking.repository.js";
 
 @Injectable()
 export class TransferControlService {
   constructor(
     private readonly matches: MatchmakingRepository,
-    private readonly access: CheckGuestAccessService,
+    private readonly access: RequireConfirmedGuestService,
   ) {}
 
-  async execute(id: string, tab: string, version: number) {
-    if (!await this.access.execute(id, true)) throw new ForbiddenException();
-    return this.matches.transfer(id, tab, version);
+  async execute(actor: MatchActor, version: number) {
+    await this.access.execute(actor.id);
+    return this.matches.transfer(actor, version);
   }
 }

@@ -1,5 +1,7 @@
 import { transitions } from "./search.js";
-import { recentPartners } from "./recent-partners.js";
+import { recentHistoryMs, recentPartners } from "./recent-partners.js";
+
+const repeatDelayMs = 15_000;
 
 // Read each reciprocal pool once per batch. Leave work due until the atomic
 // claim so a worker can stop at any point without losing an arrival.
@@ -87,7 +89,7 @@ local function prefersAnother(peer, state, met)
       local other = candidate(peer, pool, id)
       if other then
         local last = recent(peer.id, id)
-        if not last or (last < met and other.availableAt + 15000 <= now) then return true end
+        if not last or (last < met and other.availableAt + ${repeatDelayMs} <= now) then return true end
       end
     end
   end
@@ -123,12 +125,12 @@ local function choose(state)
   end
   local oldest, partner
   for _, other in ipairs(repeats) do
-    local deadline = math.max(state.availableAt, other.availableAt) + 15000
+    local deadline = math.max(state.availableAt, other.availableAt) + ${repeatDelayMs}
     local met = recent(state.id, other.id)
     if deadline <= now and not prefersAnother(other, state, met) then
       if not oldest or met < oldest then oldest, partner = met, other end
     else
-      local wake = math.min(deadline, met + 86400000)
+      local wake = math.min(deadline, met + ${recentHistoryMs})
       waitForNew(state, wake)
       waitForNew(other, wake)
     end

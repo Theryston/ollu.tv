@@ -4,6 +4,7 @@ import { Redis } from "ioredis";
 import { randomInt, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { AppConfig } from "../../config/config.module.js";
+import type { MatchActor } from "./match-actor.js";
 import { acknowledge } from "./confirmation.js";
 import { pending, reserve } from "./reservation.js";
 import { next } from "./next.js";
@@ -44,31 +45,41 @@ export class MatchmakingRepository implements OnModuleDestroy {
     this.redis.on("error", () => {});
   }
 
-  start(id: string, tab: string, { version, group }: StartCommand) {
+  async participants() {
+    // Check once per namespace, including Guests whose only worker stopped.
+    if (!await this.redis.set(this.prefix + "access-check", "1", "PX", 400, "NX")) return [];
+    const [active, denied] = await Promise.all([
+      this.redis.hkeys(this.prefix + "states"),
+      this.redis.smembers(this.prefix + "denied"),
+    ]);
+    return [...active, ...denied].filter((id) => !id.startsWith("simulation:"));
+  }
+
+  start({ id, tab }: MatchActor, { version, group }: StartCommand) {
     return this.command(start, id, tab, version, group.countryRoom, group.mode, randomUUID(), randomUUID());
   }
 
-  transfer(id: string, tab: string, version: number) {
+  transfer({ id, tab }: MatchActor, version: number) {
     return this.command(transfer, id, tab, version, randomUUID(), randomUUID(), randomUUID());
   }
 
-  disconnect(id: string, tab: string) {
+  disconnect({ id, tab }: MatchActor) {
     return this.redis.eval(disconnect, 2, this.prefix, this.presence, id, tab);
   }
 
-  resume(id: string, tab: string, resumeId: string) {
+  resume({ id, tab }: MatchActor, resumeId: string) {
     return this.command(resume, id, tab, resumeId, randomUUID());
   }
 
-  cancel(id: string, tab: string, searchId: string, resumeId?: string) {
+  cancel({ id, tab }: MatchActor, searchId: string, resumeId?: string) {
     return this.command(cancel, id, tab, searchId, resumeId ?? "");
   }
 
-  leave(id: string, tab: string, pairId: string) {
+  leave({ id, tab }: MatchActor, pairId: string) {
     return this.command(leave, id, tab, pairId);
   }
 
-  next(id: string, tab: string, pairId: string) {
+  next({ id, tab }: MatchActor, pairId: string) {
     return this.command(next, id, tab, pairId, randomUUID());
   }
 
@@ -79,7 +90,7 @@ export class MatchmakingRepository implements OnModuleDestroy {
     if (state.status === "connecting" && state.attemptId === attemptId) return state.peer;
   }
 
-  acknowledge(id: string, tab: string, attemptId: string, peer: string, allowed: boolean, peerAllowed: boolean) {
+  acknowledge({ id, tab }: MatchActor, attemptId: string, peer: string, allowed: boolean, peerAllowed: boolean) {
     return this.command(acknowledge, id, tab, attemptId, peer, Number(allowed), Number(peerAllowed),
       randomUUID(), randomUUID(), this.encounterAgeMs);
   }
@@ -95,7 +106,7 @@ export class MatchmakingRepository implements OnModuleDestroy {
       ...arrivals.flatMap(([id, version]) => [id, version, randomUUID(), randomUUID()]));
   }
 
-  async changes(visitors: { id: string; tab: string; version?: number; responsive: boolean }[]) {
+  async changes(visitors: (MatchActor & { version?: number; responsive: boolean })[]) {
     const result = await this.redis.eval(changes, 2, this.prefix, this.presence,
       ...visitors.flatMap(({ id, tab, version, responsive }) => [id, version ?? -1, responsive ? tab : ""]));
     return z.array(z.tuple([z.int(), z.int(), z.string().nullable(), z.int()])).parse(result)

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { matchReplySchema } from "@ollu/contracts";
 import type { Socket } from "socket.io-client";
-import { connect, guest, nextActivity, nextEvent, startApi, startApiWithTargets } from "./presence-client.js";
+import { confirmAge, connect, guest, nextActivity, nextEvent, startApi, startApiWithTargets } from "./presence-client.js";
 
 async function command(socket: Socket, input: unknown) {
   return matchReplySchema.parse(await socket.timeout(3_000).emitWithAck("match:command", input));
@@ -24,11 +24,7 @@ test("the API requires age confirmation on Start in every Mode", async (context)
 });
 
 async function confirm(url: string, cookie: string) {
-  const response = await fetch(new URL("/guest/confirm-age", url), {
-    method: "POST",
-    headers: { cookie, "content-type": "application/json" },
-    body: JSON.stringify({ ageConfirmed: true }),
-  });
+  const response = await confirmAge(url, cookie);
   assert.equal(response.status, 200);
 }
 

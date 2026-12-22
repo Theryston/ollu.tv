@@ -1,10 +1,12 @@
+export const recentHistoryMs = 24 * 60 * 60 * 1_000;
+
 // Stored per identity across all Modes. A repeated encounter consumes another slot.
 export const remember = `
 local function remember(id, peer, age)
   local key = prefix .. "recent:" .. id
   redis.call("LPUSH", key, cjson.encode({peer, now - age}))
   redis.call("LTRIM", key, 0, 9)
-  redis.call("PEXPIRE", key, 86400000 - age)
+  redis.call("PEXPIRE", key, ${recentHistoryMs} - age)
 end
 `;
 
@@ -15,7 +17,7 @@ local function history(id)
     local meetings = {}
     for _, entry in ipairs(redis.call("LRANGE", prefix .. "recent:" .. id, 0, 9)) do
       local peer, met = unpack(cjson.decode(entry))
-      if met <= now - 86400000 then break end
+      if met <= now - ${recentHistoryMs} then break end
       if not meetings[peer] then meetings[peer] = met end
     end
     histories[id] = meetings

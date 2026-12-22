@@ -49,6 +49,14 @@ export async function startApiWithTargets(context: TestContext, namespace?: stri
   return url;
 }
 
+export function confirmAge(url: string, cookie: string, body: unknown = { ageConfirmed: true }) {
+  return fetch(new URL("/guest/confirm-age", url), {
+    method: "POST",
+    headers: { cookie, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
 export async function guest(url: string) {
   const response = await fetch(new URL("/guest/session", url), { method: "POST" });
   assert.equal(response.status, 200);

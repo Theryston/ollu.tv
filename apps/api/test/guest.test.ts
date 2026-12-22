@@ -1,15 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { io } from "socket.io-client";
-import { connect, guest, nextEvent, startApi } from "./presence-client.js";
-
-function confirmAge(url: string, cookie: string, body: unknown = { ageConfirmed: true }) {
-  return fetch(new URL("/guest/confirm-age", url), {
-    method: "POST",
-    headers: { cookie, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-}
+import { confirmAge, connect, guest, nextEvent, startApi } from "./presence-client.js";
 
 test("the first age confirmation follows only the same Guest across API instances", async (context) => {
   const first = await startApi(context);

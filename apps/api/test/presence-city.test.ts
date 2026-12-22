@@ -4,6 +4,7 @@ import { test, type TestContext } from "node:test";
 import { presenceCityLimit, presenceViewSchema } from "@ollu/contracts";
 import type { Socket } from "socket.io-client";
 import { PresenceRepository } from "../src/modules/presence/presence.repository.js";
+import { player, workers } from "./match-client.js";
 import { connect, guest, nextEvent, startApi, startApiInstance } from "./presence-client.js";
 
 const video = { countryRoom: "BR", mode: "video" } as const;
@@ -133,4 +134,35 @@ test("the city limit preserves the room's destination and complete group totals"
   assert.equal(cities.length, presenceCityLimit);
   assert.equal(cities[0]?.city, "Salvador");
   assert.ok(cities.some((city) => city.city === "New York"));
+});
+
+test("only a confirmed pair keeps its public city markers beyond the preview limit", async (context) => {
+  useTrustedIngress(context);
+  const [first, second] = await workers(context);
+  const brazil = await player(context, first, "salvador", "US", "voice");
+  await Promise.all(Array.from({ length: presenceCityLimit }, async (_, index) => {
+    const visitor = await connect(context, first, await guest(first), location(`City ${index}`, "1", "1"));
+    await visitor.timeout(5_000).emitWithAck("presence:resume", brazil.group);
+  }));
+  const us = await player(context, second, "US", "BR", "voice");
+  const preview = await view(us.socket);
+  assert.equal(preview.cities.length, presenceCityLimit);
+  assert.ok(!preview.cities.some(({ city }) => city === "Salvador"));
+  assert.equal(preview.route, undefined);
+  await Promise.all([brazil.start(), us.start()]);
+  const [a, b] = await Promise.all([brazil.wait("connecting"), us.wait("connecting")]);
+  const confirmed = view(us.socket);
+  await brazil.command({ action: "acknowledge", attemptId: a.attemptId });
+  await us.command({ action: "acknowledge", attemptId: b.attemptId });
+  const match = await us.wait("matched");
+  assert.deepEqual(match.partner, { country: "BR", city: "Salvador" });
+  assert.deepEqual((await confirmed).route, {
+    origin: { country: "US" },
+    destination: { country: "BR", city: "Salvador", latitude: -13, longitude: -38.5 },
+  });
+  const visitor = await player(context, second, "US", "BR", "voice");
+  assert.equal((await view(visitor.socket)).route, undefined);
+  const cleared = view(us.socket);
+  await us.command({ action: "leave", pairId: match.pairId });
+  assert.equal((await cleared).route, undefined);
 });
