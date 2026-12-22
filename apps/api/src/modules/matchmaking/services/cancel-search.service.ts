@@ -1,11 +1,16 @@
-import { Injectable } from "@nestjs/common";
+import { ForbiddenException, Injectable } from "@nestjs/common";
+import { CheckGuestAccessService } from "../../guests/services/check-guest-access.service.js";
 import { MatchmakingRepository } from "../matchmaking.repository.js";
 
 @Injectable()
 export class CancelSearchService {
-  constructor(private readonly matches: MatchmakingRepository) {}
+  constructor(
+    private readonly matches: MatchmakingRepository,
+    private readonly access: CheckGuestAccessService,
+  ) {}
 
-  execute(id: string, tab: string, searchId: string) {
+  async execute(id: string, tab: string, searchId: string) {
+    if (!await this.access.execute(id, true)) throw new ForbiddenException();
     return this.matches.cancel(id, tab, searchId);
   }
 }

@@ -194,6 +194,7 @@ state = {
   id = id, tab = tab, origin = origin, group = {countryRoom = target, mode = mode},
   startedAt = now, searchId = searchId, resumeId = resumeId
 }
+redis.call("SREM", prefix .. "interruptions", id)
 renew(state)
 enqueue(state)
 return cjson.encode(state)
@@ -236,7 +237,9 @@ for i = 1, #ARGV, 3 do
   end
   local version = redis.call("HGET", versions, id) or "0"
   if version ~= ARGV[i + 1] then
-    table.insert(updated, {(i - 1) / 3, tonumber(version), redis.call("HGET", states, id)})
+    local state = redis.call("HGET", states, id)
+    if not state and redis.call("SISMEMBER", prefix .. "interruptions", id) == 1 then state = "origin-changed" end
+    table.insert(updated, {(i - 1) / 3, tonumber(version), state})
   end
 end
 return updated

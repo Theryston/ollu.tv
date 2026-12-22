@@ -49,7 +49,9 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
   private matchTimer?: NodeJS.Timeout;
   private heartbeat?: NodeJS.Timeout;
+  private accessTimer?: NodeJS.Timeout;
   private busy = false;
+  private checking = false;
 
   constructor(
     private readonly resolveGuest: ResolveGuestService,
@@ -82,6 +84,7 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
       }
     });
     this.timer = setInterval(() => void this.broadcast(server), 250);
+    this.accessTimer = setInterval(() => void this.checkParticipants(), 500);
     this.matchTimer = setInterval(() => void this.publishMatches.execute(server.sockets.sockets.values()), 100);
     this.heartbeat = setInterval(() => {
       for (const socket of server.sockets.sockets.values()) {
@@ -93,6 +96,21 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
   handleConnection(socket: Visitor) {
     if (socket.handshake.auth?.simulation === true) {
       socket.data.simulation = this.enableSimulation.execute(socket, () => this.forbid(socket));
+    }
+  }
+
+  private async checkParticipants() {
+    if (this.checking) return;
+    this.checking = true;
+    try {
+      const ids = await this.presence.participants();
+      await Promise.all(ids.map(async (id) => {
+        if (!await this.checkAccess.execute(id, true)) await this.presence.revoke(id);
+      }));
+    } catch {
+      // Retry transient storage failures on the next tick. Commands check access independently.
+    } finally {
+      this.checking = false;
     }
   }
 
@@ -112,13 +130,14 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
 
   private async forbid(socket: Visitor) {
     socket.data.revision = undefined;
-    socket.emit("presence:error", { reason: "forbidden" });
-    socket.disconnect(true);
     try {
+      // End the match before disconnect handling can open a recovery window.
       await this.presence.revoke(socket.data.guestId);
     } catch {
       // Even if Redis is unavailable, the denied Guest can no longer renew.
     }
+    socket.emit("presence:error", { reason: "forbidden" });
+    socket.disconnect(true);
   }
 
   async handleDisconnect(socket: Visitor) {
@@ -218,7 +237,13 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
       for (const [index, socket] of sockets.entries()) {
         const view = views[index];
         const current = socket.data.revision;
-        if (!view || !current || view.revision < current) continue;
+        if (!current) continue;
+        if (!view) {
+          // A different worker can revoke every tab's membership at once.
+          void this.renew(socket);
+          continue;
+        }
+        if (view.revision < current) continue;
         const { summary, revision, country } = view;
         if (revision === current && socket.data.lastView === summary.signature &&
           socket.data.lastOrigin === view.origin) continue;
@@ -239,6 +264,7 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
   onModuleDestroy() {
     clearInterval(this.timer);
     clearInterval(this.heartbeat);
+    clearInterval(this.accessTimer);
     clearInterval(this.matchTimer);
   }
 }

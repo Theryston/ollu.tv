@@ -13,6 +13,7 @@ import {
 } from "@ollu/contracts";
 import { Redis } from "ioredis";
 import { AppConfig } from "../../config/config.module.js";
+import { membership } from "../matchmaking/membership.js";
 
 function groupKey(group: PresenceGroup) {
   return `${group.countryRoom}:${group.mode}`;
@@ -85,7 +86,7 @@ local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
 // Origins are empty, a country, or a normalized country:city:region key. One Guest
 // contributes to each applicable total once, regardless of their open tabs.
 const counts = `
-local groups, totals, departures, origins, revisions, markers, countries, matchPrefix = unpack(KEYS)
+local matchPrefix, _, groups, totals, departures, origins, revisions, markers, countries = unpack(KEYS)
 -- A target change can check country availability in the same atomic operation.
 local function countCountry(code, delta)
   if redis.call("HINCRBY", countries, code, delta) == 0 then redis.call("HDEL", countries, code) end
@@ -122,12 +123,13 @@ local function count(group, origin, delta, marker)
   end
 end
 
-local function remove(id)
+local function removeMembership(id)
   local group = redis.call("HGET", groups, id)
   if group then count(group, redis.call("HGET", origins, id), -1) end
   redis.call("HDEL", origins, id)
   redis.call("HDEL", groups, id)
   redis.call("HDEL", revisions, id)
+  redis.call("SREM", matchPrefix .. "interruptions", id)
   if redis.call("HEXISTS", matchPrefix .. "states", id) == 0 then
     redis.call("HDEL", matchPrefix .. "versions", id)
   end
@@ -136,21 +138,22 @@ end
 
 local function expireDepartures()
   local expired = redis.call("ZRANGEBYSCORE", departures, "-inf", now, "LIMIT", 0, 1024)
-  for _, id in ipairs(expired) do remove(id) end
+  for _, id in ipairs(expired) do removeMembership(id) end
 end
 `;
 
 // Only an accepted selection may move an identity. Heartbeats extend the
 // connection's lease without re-applying a tab's earlier selection.
-const updateMembership = clock + counts + `
-local tabs = KEYS[9]
+const updateMembership = membership + counts + `
+local tabs = KEYS[10]
 local id, tab, operation, group, origin, marker, expected, override = unpack(ARGV)
 local previous = redis.call("HGET", groups, id)
 local revision = 1
 redis.call("ZREMRANGEBYSCORE", tabs, "-inf", now)
 
 if operation == "revoke" then
-  remove(id)
+  stopParticipation(id, true)
+  removeMembership(id)
   redis.call("DEL", tabs)
   return 1
 end
@@ -159,6 +162,7 @@ if operation == "disconnect" then
   if redis.call("ZREM", tabs, tab) == 0 then return 0 end
   -- Unwind a local override only if another connection has not replaced it.
   if override and previous and override ~= origin and redis.call("HGET", origins, id) == override then
+    if string.sub(override, 1, 2) ~= string.sub(origin, 1, 2) then stopParticipation(id, false) end
     count(previous, override, -1)
     redis.call("HSET", origins, id, origin)
     count(previous, origin, 1, marker)
@@ -173,7 +177,7 @@ if operation == "select" or operation == "resume" or operation == "origin" then
   -- With no subscribers there may have been no snapshot since departure.
   local deadline = previous and tonumber(redis.call("ZSCORE", departures, id))
   if deadline and deadline <= now then
-    remove(id)
+    removeMembership(id)
     previous = nil
   end
   -- A saved preference seeds a new membership. An offline edit is safe to
@@ -216,6 +220,7 @@ if operation == "select" or operation == "resume" or operation == "origin" then
   else
     revision = redis.call("HINCRBY", revisions, id, 1)
   end
+  if locked and source ~= string.sub(previousOrigin, 1, 2) then stopParticipation(id, false) end
   if previous ~= group or previousOrigin ~= origin then
     if previous then count(previous, previousOrigin, -1) end
     redis.call("HSET", groups, id, group)
@@ -251,13 +256,15 @@ return {redis.call("HGETALL", totals), memberships, redis.call("HGETALL", marker
 export class PresenceRepository implements OnModuleDestroy {
   private readonly redis: Redis;
   private readonly prefix: string;
+  private readonly matchPrefix: string;
   private readonly keys: string[];
 
   constructor(config: AppConfig) {
     this.prefix = `${config.presenceNamespace}:presence:`;
+    this.matchPrefix = `${config.presenceNamespace}:match:`;
     this.keys = ["groups", "totals", "departures", "origins", "revisions", "markers", "countries"]
       .map((name) => this.prefix + name);
-    this.keys.push(`${config.presenceNamespace}:match:`);
+    this.keys.unshift(this.matchPrefix, this.prefix);
     this.redis = new Redis(config.redisUrl, {
       commandTimeout: 2_000,
       maxRetriesPerRequest: 1,
@@ -277,6 +284,14 @@ export class PresenceRepository implements OnModuleDestroy {
 
   revoke(guestId: string) {
     return this.update({ guestId, tab: "" }, "revoke");
+  }
+
+  async participants() {
+    // Check once per namespace, including Guests whose only worker stopped.
+    // Versions survive a revoked reservation until the membership is removed.
+    if (!await this.redis.set(this.matchPrefix + "access-check", "1", "PX", 400, "NX")) return [];
+    const ids = await this.redis.hkeys(this.matchPrefix + "versions");
+    return ids.filter((id) => !id.startsWith("simulation:"));
   }
 
   heartbeat(id: string, tab: string) {

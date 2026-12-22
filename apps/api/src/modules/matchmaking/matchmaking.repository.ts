@@ -100,9 +100,9 @@ export class MatchmakingRepository implements OnModuleDestroy {
       ...visitors.flatMap(({ id, tab, version, responsive }) => [id, version ?? -1, responsive ? tab : ""]));
     return z.array(z.tuple([z.int(), z.int(), z.string().nullable()])).parse(result)
       .map(([index, version, value]) => {
-        const view: MatchView = value
-          ? project(record.parse(JSON.parse(value)), visitors[index]!.tab)
-          : { status: "idle", version };
+        const view: MatchView = value === "origin-changed"
+          ? { status: "idle", version, reason: value }
+          : value ? project(record.parse(JSON.parse(value)), visitors[index]!.tab) : { status: "idle", version };
         return { index, view };
       });
   }
