@@ -11,7 +11,7 @@
     "db:generate": "drizzle-kit generate",
     "db:check": "drizzle-kit check",
     "db:migrate": "drizzle-kit migrate",
-    "test": "node --test test/*.test.ts",
+    "test": "node --test --test-concurrency=4 test/*.test.ts",
     "test:record-lifecycle": "node --test test/record-lifecycle.test.ts",
     "test:readiness": "node --test test/readiness.test.ts",
     "test:presence": "node --test test/presence*.test.ts",
