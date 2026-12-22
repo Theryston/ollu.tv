@@ -16,6 +16,18 @@ The server's estimate of a person's current location from their IP address. Choo
 
 The language of the interface, chosen independently of the **Country Room**. The initial options are Brazilian Portuguese and English.
 
+**Search**
+
+An active request from a **Guest** to find a partner in the chosen **Country Room** and **Mode**. Browsing the globe alone leaves the **Guest** outside the queue.
+
+**Reservation**
+
+The temporary, exclusive hold on two compatible **Guests** while their controlling tabs respond automatically.
+
+**Match**
+
+A pair confirmed after both tabs respond to a **Reservation**. A **Match** counts toward recent partners even if no **Conversation** takes place.
+
 **Conversation**
 
 A one-to-one interaction between people who chose each other's country and the same **Mode**. Voice and video conversations include a text chat.
@@ -48,7 +60,7 @@ A person who uses Ollu.tv with a **Guest Identity**, without signing in to an **
 
 **Guest Identity**
 
-An identifier assigned by Ollu.tv that links a **Guest** to their conversations, reports, and moderation decisions.
+An identifier assigned by Ollu.tv that links a **Guest** to their 18+ confirmation, recent matches, conversations, reports, and moderation decisions.
 
 **Account**
 

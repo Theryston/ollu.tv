@@ -64,6 +64,16 @@ Draw one arc from the viewer to a different visible city with compatible Guests.
 
 Start the compact layout around 760 px and adjust where the content needs more room. At 320 px, both languages must fit without horizontal scrolling or clipped controls. Let option groups wrap or stack when their labels need the space.
 
+## Matchmaking
+
+Expand the same globe to full screen as **Start chatting** sends a green pulse into it. Start searching in parallel. A confirmed result can interrupt the transition. Use direct transitions for reduced motion and keep the same controls and states on the 2D map.
+
+- **Searching** and **Waiting for someone new** show the Country Room, Mode, compatible online total and elapsed time. Follow one illustrative route through compatible city activity. When there is no destination city, pulse at the available Origin and sweep the selected country. Dragging or zooming pauses tracking until **Return to search** or confirmation. Tapping land leaves the selection unchanged.
+- **Connecting** concentrates the pulse on the chosen country. Keep **Cancel** available until both tabs respond.
+- **Match found** focuses the confirmed destination. Keep the route and city ring in place, using the horizon for distant routes. Show one marker with two rings and **In your city** for a shared city. Highlight the territory if only the country is available. Omit coordinates and distance. Update the tab title and keep **Next** and **Leave** within thumb reach.
+
+See the [desktop and mobile examples](../../docs/matchmaking-globe.md) and [queue rules](../../docs/adr/0001-matchmaking-by-country-room.md#queue-order).
+
 ## Interaction patterns
 
 | Pattern | Guidance |
@@ -98,4 +108,4 @@ Both projections use the same approximate city markers. Keep one [country point]
 
 The globe targets [30 fps during movement](../../docs/globe-performance.md). Draw up to 192 markers plus the viewer, or 96 plus the viewer below 470 px of map width. If visible camera movement falls below the target for 1.2 seconds, reduce pixel density, remove point glow and keep up to 12 cities in the selected country and one marker per other country. A second slow interval switches to Canvas 2D. Preserve the viewer's marker, location and group totals, camera and controls throughout.
 
-Use these foundations for subsequent screens. The detailed layouts for matchmaking, Conversations, Accounts, and moderation are open.
+Use these foundations for subsequent screens. The detailed layouts for Conversations, Accounts, and moderation are open.

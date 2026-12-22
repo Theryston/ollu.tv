@@ -23,7 +23,7 @@ nub run db:up
 nub run dev
 ```
 
-Open [Ollu.tv](http://127.0.0.1:3000/). The root redirects to [English](http://127.0.0.1:3000/en) or [Brazilian Portuguese](http://127.0.0.1:3000/pt-br) using the locale cookie and browser preferences. The home page remembers the selected Country Room and Mode independently of Interface Language. The entry dialog shows the selection and age confirmation. Matchmaking is still pending, so continuing displays an availability notice.
+Open [Ollu.tv](http://127.0.0.1:3000/). The root redirects to [English](http://127.0.0.1:3000/en) or [Brazilian Portuguese](http://127.0.0.1:3000/pt-br) using the locale cookie and browser preferences. The home page remembers the selected Country Room and Mode independently of Interface Language. [Matchmaking](#matchmaking) works through **Match found**, **Next** and **Leave** in Text, Voice and Video. Messaging, calls and recording are planned for later stages.
 
 For later sessions, `nub run db:up` starts PostgreSQL and Redis and applies pending migrations to the configured `DATABASE_URL`. Use the local URLs from [the API example](apps/api/.env.example) for development. Run `nub run dev` to start Next.js and NestJS with automatic reload.
 
@@ -74,7 +74,10 @@ Run `nub run dev` and choose **Simulate presence** below the globe on [localhost
 
 - **My location** changes your marker to a sample city, a country, or an unknown origin. **Automatic by IP** restores the estimate from the current connection. Your room, mode and identity stay the same.
 - Choose a sample city or **Country only** for visitors, set the quantity and target country, then choose **Add**. Both your location and visitor locations support all 249 countries and territories with **Country only**. The target defaults to your estimated country when known, otherwise to your selected Country Room. **Spread across cities** adds one person per sample city where several are available. Each simulated visitor keeps their target and the Mode in use when you added them.
-- **Remove all** clears every simulated visitor created by this tab across groups. Each tab can create up to 50 temporary visitors. They use the same Redis presence counters as regular visitors and disappear on disconnection. No account or Guest session is created for them.
+- **Online only** is the default. These visitors contribute to the globe and totals. **In queue** also enters them in matchmaking. Each has a distinct temporary identity and can pair only with a testing Guest. The simulator acknowledges its side automatically and the result says **Simulated visitor**. **Next** returns that same visitor to the queue.
+- **Remove all** clears every simulated visitor created by this tab across groups. Each tab can create up to 50 temporary visitors. They disappear when the tab reloads or disconnects. If the API worker stops abruptly, their leases expire within 12 seconds of the last renewal. No Account or Guest session is created for them.
+
+To [test the queue](apps/web/test/simulation.acceptance.ts) on an empty instance, use two browser profiles in Text. Set **My location** to Bogotá in each. In the first, add Salvador targeting Colombia with **Online only**. In the second, select Brazil and start. You should see activity while searching. In the first, switch to **In queue** and add Recife. After the match, add Manaus. **Next** in the second profile should find Manaus. Choose **Next** again to see **Waiting for someone new** before Recife returns. **Remove all** in the first profile should show a departure in the second.
 
 The web simulator requires a development build and direct loopback access to both applications. The API requires a local allowed Origin, a Guest connection, and development mode with no trusted proxies. Isolated integration tests can enable the same controls with `NODE_ENV=test` and `LOCAL_TEST_ORIGINS=true`. Production ignores simulation commands.
 
@@ -117,6 +120,25 @@ The [recovery tests](apps/api/test/presence-recovery.test.ts) also stop a dedica
 To check the browser [recovery flow](apps/web/test/recovery.presence.ts), follow the [Playwright setup](#verification) and run `nub run test:browser --project=presence recovery.presence.ts` with `PLAYWRIGHT_BASE_URL` unset. Taking a browser offline marks the last count as stale. Choosing another group hides the old count until a fresh snapshot arrives. Entry controls remain available throughout.
 
 For an isolated two-process run with up to 5,000 concurrent Socket.IO connections, see the [presence capacity report and reproduction steps](docs/presence-capacity.md). Each run creates fresh local PostgreSQL and Redis containers.
+
+## Matchmaking
+
+In the [two-window example](#guest-presence), restore Salvador's target to the United States. Choose **Start chatting** in Salvador and confirm 18+. The globe expands to **Searching** even while New York is online. Start and confirm in New York to see the match in both windows. A local connection needs a known Origin. Use [simulation](#simulate-presence-locally) or [enable local estimates](#estimate-origins-locally), then use **Try again** if needed.
+
+The [age confirmation migration](apps/api/drizzle/0005_guest-age-confirmation.sql) leaves existing Guests unconfirmed. The first successful `POST /guest/confirm-age` with `{"ageConfirmed":true}` saves the declaration in PostgreSQL. `POST /guest/session` returns `ageConfirmed` across visits, tabs and Modes for that Guest Identity. Clearing the Guest cookie creates a new identity. **Safety** keeps the history and recording disclosure available.
+
+After `presence:resume`, the same Socket.IO connection carries [matchmaking commands and views](packages/contracts/src/matchmaking.ts). Send `match:command`, observe `match:view` and answer `match:probe` from the controlling tab. Redis coordinates one search, reservation or confirmed pair per Guest Identity across API instances. A second tab can **Take control** without losing the Guest's place.
+
+| State | What to expect |
+| --- | --- |
+| Searching | The map shows compatible online activity. A saved target still works at zero. After 20 seconds, **Change country or mode** offers a fresh search or the option to keep waiting. |
+| Waiting for someone new | Only recent partners are available. The [queue rules](docs/adr/0001-matchmaking-by-country-room.md#queue-order) allow a repeat after 15 seconds together without a new alternative. |
+| Connecting | The server reserves both Guests for up to five seconds. Both tabs acknowledge automatically. **Cancel**, Escape and browser Back work until confirmation. |
+| Match found | The result shows the partner’s estimated country and, when available, city. **Next** starts a fresh search with the same choices. **Leave** returns home. |
+| Search paused / Reconnecting | A disconnected Guest has 30 seconds to reclaim a queue position or 15 seconds to recover a confirmed pair. The connected partner can still use **Next** or **Leave**. |
+| The other person left | Choose **Search again** or **Back to homepage**. |
+
+See the [desktop and mobile globe checks](docs/matchmaking-globe.md) and [two-instance queue measurements](docs/matchmaking-capacity.md) for reproduction steps and limitations.
 
 ## Building a feature
 
@@ -162,7 +184,7 @@ On Socket.IO connections the same trusted ingress can provide [Cloudflare locati
 
 ## Verification
 
-Run `nub run check` with Redis running and the local PostgreSQL instance migrated. It checks migration metadata, runs ESLint, checks TypeScript, runs the API and web tests, and builds both apps. The database lifecycle test uses a rolled-back transaction. Run `nub run test` for just the Node suites. The Socket.IO tests use isolated Redis namespaces and create synthetic Guests in the configured database. Run `nub run --filter @ollu/api test:presence` for those tests alone.
+Run `nub run check` with Redis running and the local PostgreSQL instance migrated. It checks migration metadata, runs ESLint, checks TypeScript, runs the API and web tests, and builds both apps. The database lifecycle test uses a rolled-back transaction. Run `nub run test` for just the Node suites. The Socket.IO tests use isolated Redis namespaces and create synthetic Guests in the configured database. Run `nub run --filter @ollu/api test:presence` for the presence subset.
 
 For browser tests, stop any local Next.js dev server for this checkout. Install Chromium once, then run Playwright.
 
@@ -171,7 +193,7 @@ nub run --filter @ollu/web install:browser
 nub run test:browser
 ```
 
-Playwright starts the API and web app on loopback ports 3411 and 3410. It verifies exact counts before other browsers join, then checks both locales, theme preferences, desktop and mobile layouts, and cross-origin Country Room suggestions using synthetic headers. Use `PLAYWRIGHT_DATABASE_URL` and `PLAYWRIGHT_REDIS_URL` to override the local Compose services for a test run. Set `PLAYWRIGHT_BASE_URL` to check the UI on an already running instance. That mode skips local fixtures, so tests that switch between Brazil and the United States require online Guests in both countries.
+Playwright starts the API and web app on loopback ports 3411 and 3410. It verifies exact counts before other browsers join, then checks both locales, themes, desktop and mobile layouts, cross-origin Country Room suggestions and [matchmaking with independent Guests](apps/web/test/match.acceptance.ts). Use `PLAYWRIGHT_DATABASE_URL` and `PLAYWRIGHT_REDIS_URL` to override the local Compose services for a test run. Set `PLAYWRIGHT_BASE_URL` to check the UI on an already running instance. That mode skips the local presence and acceptance suites. Tests that switch between Brazil and the United States require online Guests in both countries.
 
 With `nub run dev` running, check the two HTTP endpoints directly.
 

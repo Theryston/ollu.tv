@@ -14,6 +14,14 @@ The first public release is for people aged 18 and over. The interface will be a
 
 The country menu and globe support all 249 ISO 3166-1 countries and territories. Visitors can choose a country with at least one person online there, including themselves. Clicking or tapping an active country updates the menu and focuses the globe. [Availability and compatibility](adr/0001-matchmaking-by-country-room.md#country-availability) are separate. A country can be available even when nobody there has chosen the visitor's country and mode.
 
+## Matchmaking
+
+The first time a Guest chooses **Start chatting**, they confirm they are 18 or older. The server saves the declaration once per Guest Identity and checks it in every Mode. If the Guest dismisses the prompt or the server cannot save the declaration, they stay on the homepage. **Safety** keeps the history and recording disclosure available independently. Guests with an unknown Origin can browse and request a fresh estimate through **Try again**.
+
+Starting expands the globe and enters the [shared queue](adr/0001-matchmaking-by-country-room.md#queue-order) with the accepted Country Room and Mode. The globe shows compatible online activity while searching. The service never widens the choices automatically. After 20 seconds the Guest can keep their place or change the selection and start a new Search.
+
+The current flow in all three Modes ends at **Match found**. Only after both tabs respond does each Guest see the other person's estimated country and, when available, city. **Next** ends the pair and starts a new Search for that Guest with the same choices. **Leave** returns home. The other Guest can search again or return home. Search and confirmation require no camera or microphone access and create no Conversation History.
+
 ## Moderation
 
 Each report appears in the dashboard with the conversation history, including messages. Reporting an active conversation ends the match. Participants can report their last conversation for up to ten minutes after it ends. The administrator can open any conversation in an account or guest's history and review its messages and any recording. The system automatically logs who accessed each conversation and when. The official instance starts with one administrator, who intends to consult conversation history only in serious cases.

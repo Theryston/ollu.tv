@@ -18,3 +18,17 @@ Each of the [249 ISO 3166-1 countries and territories](../../packages/contracts/
 When the last Guest in a country leaves, the country stays available through the 30-second reconnect grace period. After expiry, remove it from new choices. Keep an existing selection visible with zero visitors there. The server checks availability again when changing targets.
 
 The globe highlights available countries. Arcs illustrate reciprocal choices between compatible Guests in different cities. Browsing leaves the visitor outside the queue.
+
+## Queue order
+
+An online Guest may be browsing or already matched. For a [Search](../../GLOSSARY.md), the server requires access, a confirmed 18+ declaration, a known Origin and a responsive controlling tab. Start and Next can use an existing selection even when its count falls to zero. A Match requires two distinct Guest Identities actively searching with reciprocal choices in the same Mode.
+
+1. Prefer new partners on both sides. Count a pair as recent if either Guest has the other among their last ten confirmed Matches in the past 24 hours, across all Modes. This record is separate from Conversation History.
+2. Draw randomly among eligible new partners who entered within two seconds of the longest-waiting candidate. Compare existing arrival times so a sole candidate can match immediately. Only participants passed over in a draw accrue a loss. After two losses, give them priority at their next eligible opportunity, earliest entry first.
+3. Allow a repeat after both Guests have been available together for 15 continuous seconds without a new alternative for either. Recheck automatically when the wait expires. Prefer the least recently met partner among eligible repeats.
+
+## Reservation and recovery
+
+One Guest Identity can have one Search, Reservation or Match at a time. Only one tab controls it. Transferring control preserves the queue position or pair. A Reservation gives both controlling tabs up to five seconds to acknowledge automatically. Confirm as soon as both respond and remain eligible. A failed Reservation restores the responsive Guest's original position and adds no recent Match.
+
+A Guest who stops responding becomes ineligible immediately on detection. Allow 30 seconds to reclaim a queue position or 15 seconds to recover a confirmed pair. These windows are independent of online presence. A city change preserves queue position. A changed or unknown country ends a pending Search and requires a fresh Start. Keep the approximate destination fixed for a confirmed pair and check Origin again on Next. Loss of access ends participation and gives a matched partner the ordinary departure notice.
