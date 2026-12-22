@@ -52,7 +52,7 @@ The API checks access when opening a session, connecting, selecting a group and 
 
 On connection or reconnection, send `presence:resume` with the saved or suggested [Country Room and Mode](packages/contracts/src/presence.ts). An existing membership takes precedence. For an explicit choice, send `presence:select` with both fields on the same connection. The server acknowledges each valid request with the current selection revision. All tabs for the Guest receive the accepted group and revision in complete `presence:view` snapshots. The `group.countryRoom` field holds the target. The server supplies the viewer's location in `origin`.
 
-The API sends `presence:countries` on connection and whenever the available set changes. This sorted list of alpha-2 codes drives the menu and globe highlights. The `countries` field in `presence:view` describes the viewer's preview separately. When the last Guest in a country leaves and their reconnect grace period expires, the country drops out of the choices. Existing selections remain visible with **0 online** in that country. If a switch races the last departure, the API keeps the current target or uses the initial suggestion for a new Guest.
+The API sends `presence:countries` on connection and whenever the available set changes. This sorted list of alpha-2 codes drives the menu and globe highlights. The `countries` field in `presence:view` describes the viewer's preview separately. When the last Guest in a country leaves and their reconnect grace period expires, the country drops out of the choices. Existing selections remain visible with **0 online** in that country. Changing only the Mode preserves a saved destination even before the first subscription completes. If a country switch races the last departure, the API keeps the current target or uses the initial suggestion for a new Guest.
 
 Treat the revision as a positive integer supplied by the server. Each new membership starts with a fresh revision. An offline edit can include the last known `ifRevision` on resume so it applies to an existing membership only if the selection is still current. Invalid choices produce `presence:error` and leave the prior membership intact.
 
@@ -62,11 +62,13 @@ Redis holds temporary connections and distinct Guest totals under `PRESENCE_NAME
 
 The globe header counts the viewer once plus everyone in the selected country who chose the viewer's country and the same Mode. A country estimate alone counts, but arcs end only at an active city other than the viewer's. Hover over or tap a point to see its location and count. The viewer's own point represents their entire city and shows **You**. The **Safety** dialog explains how location estimates work.
 
-For a known origin, `countries` includes the viewer and `cities` contains the compatible activity in the target country. When the target is the viewer's own country, that activity already includes the viewer. When the target is abroad, the viewer's city appears only in `origin`.
+In the live preview for a known Origin, `countries` includes the viewer and `cities` contains the compatible activity in the target country. When the target is the viewer's own country, that activity already includes the viewer. When the target is abroad, the viewer's city appears in `origin` and stays out of `cities`.
 
 When the viewer's origin is unknown, the globe shows aggregate activity for everyone who chose the same Country Room and Mode. It draws no arc. A Guest with an unknown origin cannot appear as a candidate or make a country available.
 
-The API estimates origin on each connection without asking the browser for location access. The server groups Guests by country, normalized city name and region code when available. Cities with the same name in the same country can be grouped together when the provider omits the region. The public marker uses coordinates rounded to one decimal place and stays fixed while the city has active members. Each snapshot includes up to 192 cities, prioritizing those with more Guests and keeping a destination in the selected country when possible. The city limit leaves country and online totals unchanged. Redis holds current membership and coarse markers temporarily. The service stores no location history.
+The API estimates origin on each connection without asking the browser for location access. The server groups Guests by country, normalized city name and region code when available. Cities with the same name in the same country can be grouped together when the provider omits the region. The public marker uses coordinates rounded to one decimal place and stays fixed while the city has active members.
+
+The live `cities` list includes up to 192 cities, prioritizing those with more Guests and keeping a destination in the selected country when possible. The limit leaves country and online totals unchanged. For the duration of a Match, only the two Guests receive a separate [confirmed route](docs/matchmaking-globe.md) in `presence:view`. Redis holds the rounded markers temporarily, even when a city drops out of the live list.
 
 ### Simulate presence locally
 
@@ -125,9 +127,13 @@ For an isolated two-process run with up to 5,000 concurrent Socket.IO connection
 
 In the [two-window example](#guest-presence), restore Salvador's target to the United States. Choose **Start chatting** in Salvador and confirm 18+. The globe expands to **Searching** even while New York is online. Start and confirm in New York to see the match in both windows. A local connection needs a known Origin. Use [simulation](#simulate-presence-locally) or [enable local estimates](#estimate-origins-locally), then use **Try again** if needed.
 
-The [age confirmation migration](apps/api/drizzle/0005_guest-age-confirmation.sql) leaves existing Guests unconfirmed. The first successful `POST /guest/confirm-age` with `{"ageConfirmed":true}` saves the declaration in PostgreSQL. `POST /guest/session` returns `ageConfirmed` across visits, tabs and Modes for that Guest Identity. Clearing the Guest cookie creates a new identity. **Safety** keeps the history and recording disclosure available.
+The [age confirmation migration](apps/api/drizzle/0005_guest-age-confirmation.sql) leaves existing Guests unconfirmed. The first successful `POST /guest/confirm-age` with `{"ageConfirmed":true}` saves the declaration in PostgreSQL. Each press of **Start chatting** checks `ageConfirmed` through `POST /guest/session`. Confirmation carries across visits, tabs and Modes for that Guest Identity. **Safety** keeps the history and recording disclosure available.
 
-After `presence:resume`, the same Socket.IO connection carries [matchmaking commands and views](packages/contracts/src/matchmaking.ts). Send `match:command`, observe `match:view` and answer `match:probe` from the controlling tab. Redis coordinates one search, reservation or confirmed pair per Guest Identity across API instances. A second tab can **Take control** without losing the Guest's place.
+Clearing the Guest cookie creates a new identity on the next session request, [even without a page reload](apps/web/test/guest.acceptance.ts). Once the server confirms age, a connected tab calls `POST /presence/check-tab` with the current cookie and its Socket.IO ID in the `tab` field. A `{"current":false}` reply makes the tab discard the old snapshots and reconnect with the reviewed Country Room and Mode. A disconnected tab authenticates with the current cookie on reconnection.
+
+After `presence:resume`, the same Socket.IO connection carries [matchmaking commands and views](packages/contracts/src/matchmaking.ts). Send `match:command`, observe `match:view` and answer `match:probe` with `true` from the controlling tab. During a Search the second argument to `match:view` gives elapsed milliseconds measured by Redis. The browser advances that timer with `performance.now()` so changing the device clock leaves the 20-second offer unaffected.
+
+Redis coordinates one Search, Reservation or Match per Guest Identity across API instances. A second tab can **Take control** without losing the Guest's place. [Canceling while offline](apps/web/test/match-recovery.acceptance.ts) returns the controlling tab home immediately. When the tab reconnects, it cancels the suspended Search directly, without rejoining the queue.
 
 | State | What to expect |
 | --- | --- |
@@ -180,11 +186,13 @@ Set `IPINFO_TOKEN` in the API's secret environment to enable IPinfo Lite. When C
 
 The API returns only the suggested room code for this request. Keep `Cache-Control: private, no-store` on `/country-room/suggestion` through any load balancer, reverse proxy, or CDN.
 
-On Socket.IO connections the same trusted ingress can provide [Cloudflare location headers](https://developers.cloudflare.com/rules/transform/managed-transforms/reference/) including `CF-IPCity`, `CF-IPLatitude`, `CF-IPLongitude` and optionally `CF-Region-Code` alongside a valid `CF-IPCountry`. Only the visitor receives their own two-decimal coordinates. Other visitors see [city aggregates](#city-presence). Missing or invalid city data leaves a country estimate. IPinfo Lite remains country-only and requires the same footer credit for presence. When neither source provides a country, the origin stays unknown even if Brazil is suggested.
+On Socket.IO connections the same trusted ingress can provide [Cloudflare location headers](https://developers.cloudflare.com/rules/transform/managed-transforms/reference/) including `CF-IPCity`, `CF-IPLatitude`, `CF-IPLongitude` and optionally `CF-Region-Code` alongside a valid `CF-IPCountry`. Only the visitor receives their own two-decimal coordinates. Other visitors see [city aggregates and rounded markers](#city-presence). Missing or invalid city data leaves a country estimate. IPinfo Lite remains country-only and requires the same footer credit for presence. When neither source provides a country, the origin stays unknown even if Brazil is suggested.
 
 ## Verification
 
-Run `nub run check` with Redis running and the local PostgreSQL instance migrated. It checks migration metadata, runs ESLint, checks TypeScript, runs the API and web tests, and builds both apps. The database lifecycle test uses a rolled-back transaction. Run `nub run test` for just the Node suites. The Socket.IO tests use isolated Redis namespaces and create synthetic Guests in the configured database. Run `nub run --filter @ollu/api test:presence` for the presence subset.
+Run `nub run check` with Redis running and the local PostgreSQL instance migrated. It checks migration metadata, runs ESLint, checks TypeScript, runs the API and web tests, and builds both apps. Run `nub run test` for just the Node suites.
+
+The [API suite](apps/api/package.json) runs up to four test files at once to limit the number of NestJS connection pools sharing the test database. Each scenario keeps its concurrent Guests, workers and deadlines. The database lifecycle test rolls back its transaction. The Socket.IO tests use isolated Redis namespaces and create synthetic Guests in the configured database. Run `nub run --filter @ollu/api test:presence` for the presence subset.
 
 For browser tests, stop any local Next.js dev server for this checkout. Install Chromium once, then run Playwright.
 
@@ -193,7 +201,9 @@ nub run --filter @ollu/web install:browser
 nub run test:browser
 ```
 
-Playwright starts the API and web app on loopback ports 3411 and 3410. It verifies exact counts before other browsers join, then checks both locales, themes, desktop and mobile layouts, cross-origin Country Room suggestions and [matchmaking with independent Guests](apps/web/test/match.acceptance.ts). Use `PLAYWRIGHT_DATABASE_URL` and `PLAYWRIGHT_REDIS_URL` to override the local Compose services for a test run. Set `PLAYWRIGHT_BASE_URL` to check the UI on an already running instance. That mode skips the local presence and acceptance suites. Tests that switch between Brazil and the United States require online Guests in both countries.
+Playwright starts the API and web app on loopback ports 3411 and 3410. It verifies exact counts before other browsers join, then runs desktop followed by mobile to keep the same reciprocal queues from overlapping. The journeys cover both locales and themes, cross-origin Country Room suggestions and [matchmaking with independent Guests](apps/web/test/match.acceptance.ts).
+
+Use `PLAYWRIGHT_DATABASE_URL` and `PLAYWRIGHT_REDIS_URL` to override the local Compose services for a test run. The [access loss tests](apps/web/test/match-access.acceptance.ts) archive a newly confirmed test Guest. Their [fixture](apps/api/test/revoke-browser-guest.ts) requires an `ollu` database on `127.0.0.1` or `localhost` with no URL query parameters. Set `PLAYWRIGHT_BASE_URL` to check the UI on an already running instance. That mode skips the local presence and acceptance suites. Tests that switch between Brazil and the United States require online Guests in both countries.
 
 With `nub run dev` running, check the two HTTP endpoints directly.
 

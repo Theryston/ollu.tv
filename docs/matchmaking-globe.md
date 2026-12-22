@@ -1,6 +1,10 @@
 # Signal globe during matchmaking
 
-The [browser journeys](../apps/web/test/destination.acceptance.ts) use independent Chromium contexts, local test Origins and a live API. The reservation check holds one real acknowledgement, then sends it after cancellation to verify that the Guest remains in search. Confirmation freezes the public, rounded city markers before the live ranking is capped. The route starts at the viewer's country reference when only their country is known. A country-only destination highlights the territory, and a shared city uses one point. After confirmation, changing a Guest's Origin can update the compatible online total while the pair keeps its original destination.
+The [browser journeys](../apps/web/test/destination.acceptance.ts) use independent Chromium contexts, local test Origins and a live API. The reservation check holds one real acknowledgement, then sends it after cancellation to verify that the Guest remains in search.
+
+When both Guests acknowledge, the API freezes the rounded public markers for the pair. Each Guest receives a `route` in [their presence snapshot](../packages/contracts/src/presence.ts) for the duration of the Match. The route starts at the viewer's country reference when only their country is known. A country-only destination highlights the territory, and a shared city uses one point with two rings.
+
+The [two-instance city test](../apps/api/test/presence-city.test.ts) puts 192 other cities ahead of Salvador. The live preview omits Salvador, but the US Guest receives its marker after confirmation. An unrelated Guest receives no route, and leaving clears it. The browser check changes the partner's Origin from Tokyo to Sydney, then transfers control to another tab. The compatible online total changes while both tabs keep the Tokyo marker and route.
 
 ## Reproduce the visual checks
 

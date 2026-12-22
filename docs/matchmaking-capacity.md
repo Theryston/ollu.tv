@@ -57,9 +57,11 @@ In each run the worker loss disconnected 2,500 tabs. All 2,495 requested resumes
 
 ## Integration checks
 
-The isolated `nub run check` workspace run passed lint, type checking, 128 API tests, six web tests and the builds. A focused run of [fairness](../apps/api/test/fairness.test.ts), [reservations](../apps/api/test/reservation.test.ts), [Next and repeats](../apps/api/test/next.test.ts) and [recovery](../apps/api/test/match-recovery.test.ts) passed all 27 tests, including loss of a worker during a reservation and both sides of the queue and pair recovery deadlines.
+The [workspace and browser checks](../README.md#verification) ran on separate copies of `5a1dd86`, each with its own PostgreSQL and Redis instances. Both runs used the same application and test sources.
 
-The first `nub run test:browser --workers=3` run passed 98 of 103 tests. Four desktop and mobile checks found other tests' Peru visitors in a country expected to be empty. The desktop adaptive-rendering test timed out after switching to the 2D map.
+`nub run check` passed migration checks, lint, type checking, **130 API tests**, **9 web tests** and both production builds. The API suite covered [fairness](../apps/api/test/fairness.test.ts), [reservations](../apps/api/test/reservation.test.ts), [Next and repeats](../apps/api/test/next.test.ts) and [recovery](../apps/api/test/match-recovery.test.ts), including loss of a worker during a reservation and both sides of the queue and pair recovery deadlines.
+
+`nub run test:browser --workers=2` passed **123 Chromium tests** in 6.5 minutes, with 11 presence checks, 56 desktop checks and 56 mobile checks. The two layouts exercised [saved destinations and Guest replacement](../apps/web/test/guest.acceptance.ts), [offline cancellation](../apps/web/test/match-recovery.acceptance.ts), [access loss](../apps/web/test/match-access.acceptance.ts) and [the confirmed route through a switch to 2D](matchmaking-globe.md). Neither suite skipped any tests.
 
 ## Reproduce
 
