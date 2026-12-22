@@ -11,8 +11,9 @@ export function isCountryRoom(value: unknown): value is CountryRoom {
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:3001";
 const suggestionUrl = `${apiUrl.replace(/\/+$/, "")}/country-room/suggestion`;
 
-export function useCountryRoomSuggestion() {
+export function useCountryRoomSuggestion(enabled: boolean) {
   return useQuery({
+    enabled,
     queryKey: ["country-room", "suggestion"],
     queryFn: async ({ signal }) => {
       const response = await fetch(suggestionUrl, { signal, cache: "no-store" });

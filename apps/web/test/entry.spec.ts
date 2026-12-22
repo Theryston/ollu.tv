@@ -20,7 +20,7 @@ test("the entry screen requests the initial Country Room from the running API", 
   expect(await response.json()).toEqual({ countryRoom: "BR" });
   expect(response.headers()["cache-control"]).toBe("private, no-store");
   expect(response.headers()["access-control-allow-origin"]).toBe(new URL(page.url()).origin);
-  await expect(page.getByText("Brazil", { exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Country Room" })).toHaveValue("BR");
 });
 
 test("the entry screen shows Brazil when the Country Room request fails", async ({ page }) => {
@@ -34,5 +34,5 @@ test("the entry screen shows Brazil when the Country Room request fails", async 
     page.goto("/"),
   ]);
 
-  await expect(page.getByText("Brazil", { exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Country Room" })).toHaveValue("BR");
 });
