@@ -4,21 +4,23 @@ import { UsersRepository } from "../../users/users.repository.js";
 
 @Injectable()
 export class CheckGuestAccessService {
-  private batch?: { ids: Set<string>; allowed: Promise<Set<string>> };
+  private readonly batches = new Map<boolean, { ids: Set<string>; allowed: Promise<Set<string>> }>();
 
   constructor(private readonly users: UsersRepository) {}
 
-  async execute(id: string) {
+  async execute(id: string, confirmedOnly = false) {
     // Coalesce concurrent selections and lease renewals, including duplicate tabs.
-    if (!this.batch) {
+    let batch = this.batches.get(confirmedOnly);
+    if (!batch) {
       const ids = new Set<string>();
       const allowed = setImmediate().then(() => {
-        this.batch = undefined;
-        return this.users.accessibleGuestIds([...ids]);
+        this.batches.delete(confirmedOnly);
+        return this.users.accessibleGuestIds([...ids], confirmedOnly);
       });
-      this.batch = { ids, allowed };
+      batch = { ids, allowed };
+      this.batches.set(confirmedOnly, batch);
     }
-    this.batch.ids.add(id);
-    return (await this.batch.allowed).has(id);
+    batch.ids.add(id);
+    return (await batch.allowed).has(id);
   }
 }

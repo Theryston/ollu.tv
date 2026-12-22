@@ -5,7 +5,9 @@ import type { Server, Socket } from "socket.io";
 import { ResolveVisitorOriginService } from "../geolocation/services/resolve-visitor-origin.service.js";
 import { CheckGuestAccessService } from "../guests/services/check-guest-access.service.js";
 import { ResolveGuestService } from "../guests/services/resolve-guest.service.js";
+import { AcknowledgeMatchService } from "../matchmaking/services/acknowledge-match.service.js";
 import { CancelSearchService } from "../matchmaking/services/cancel-search.service.js";
+import { LeaveMatchService } from "../matchmaking/services/leave-match.service.js";
 import { PublishMatchesService } from "../matchmaking/services/publish-matches.service.js";
 import { StartSearchService } from "../matchmaking/services/start-search.service.js";
 import { PresenceRepository } from "./presence.repository.js";
@@ -48,6 +50,8 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
     private readonly checkAccess: CheckGuestAccessService,
     private readonly resolveOrigin: ResolveVisitorOriginService,
     private readonly startSearch: StartSearchService,
+    private readonly acknowledgeMatch: AcknowledgeMatchService,
+    private readonly leaveMatch: LeaveMatchService,
     private readonly cancelSearch: CancelSearchService,
     private readonly publishMatches: PublishMatchesService,
     private readonly selectGroup: SelectGroupService,
@@ -127,6 +131,12 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
     const command = matchCommandSchema.safeParse(input);
     if (!command.success || !socket.data.revision) return { ok: false, reason: "invalid-command" };
     try {
+      if (command.data.action === "acknowledge") {
+        return await this.acknowledgeMatch.execute(socket.data.guestId, socket.id, command.data.attemptId);
+      }
+      if (command.data.action === "leave") {
+        return await this.leaveMatch.execute(socket.data.guestId, socket.id, command.data.pairId);
+      }
       if (command.data.action === "cancel") {
         return await this.cancelSearch.execute(socket.data.guestId, socket.id, command.data.searchId);
       }

@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import type { TestContext } from "node:test";
+import { matchReplySchema, matchViewSchema, type MatchView, type Mode } from "@ollu/contracts";
+import { connect, guest, startApi, startApiWithTargets } from "./presence-client.js";
+
+export async function workers(context: TestContext) {
+  const namespace = randomUUID();
+  const first = await startApiWithTargets(context, namespace);
+  return [first, await startApi(context, namespace)] as const;
+}
+
+export async function player(
+  context: TestContext, url: string, origin: string, countryRoom: string, mode: Mode = "text",
+) {
+  const cookie = `${await guest(url)}; ollu.origin=${origin}`;
+  const response = await fetch(new URL("/guest/confirm-age", url), {
+    method: "POST",
+    headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify({ ageConfirmed: true }),
+  });
+  assert.equal(response.status, 200);
+  const socket = await connect(context, url, cookie);
+  const group = { countryRoom, mode };
+  const views: MatchView[] = [];
+  socket.on("match:view", (event) => views.push(matchViewSchema.parse(event)));
+  await socket.timeout(3_000).emitWithAck("presence:resume", group);
+  const command = async (input: unknown) =>
+    matchReplySchema.parse(await socket.timeout(3_000).emitWithAck("match:command", input));
+
+  async function wait<S extends MatchView["status"]>(status: S, after = -1, timeout = 3_000) {
+    const find = () => views.find((view): view is Extract<MatchView, { status: S }> =>
+      view.status === status && view.version > after);
+    const deadline = Date.now() + timeout;
+    while (!find() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 10));
+    const view = find();
+    assert.ok(view, `Expected ${status} after version ${after}, saw ${views.map((view) => view.status).join(", ")}`);
+    return view;
+  }
+
+  const start = (version = 0) => command({ action: "start", group, version });
+  return { socket, cookie, group, views, command, start, wait };
+}

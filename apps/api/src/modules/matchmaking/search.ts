@@ -2,6 +2,7 @@
 export const transitions = `
 local prefix, presence = unpack(KEYS)
 local states, versions = prefix .. "states", prefix .. "versions"
+local due = prefix .. "due"
 local time = redis.call("TIME")
 local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
 
@@ -25,7 +26,9 @@ end
 
 local function enqueue(state)
   state.status = "searching"
+  state.peer, state.attemptId, state.deadline, state.acknowledged = nil, nil, nil, nil
   redis.call("ZADD", waiting(state), state.startedAt, state.id)
+  redis.call("ZADD", due, now, state.id)
   save(state)
 end
 
@@ -36,6 +39,34 @@ end
 local function country(id)
   return string.sub(redis.call("HGET", presence .. "origins", id) or "", 1, 2)
 end
+
+local function reachable(state)
+  return subscribed(state.id, state.tab) and country(state.id) == state.origin
+end
+
+local function remove(state)
+  redis.call("ZREM", waiting(state), state.id)
+  redis.call("ZREM", due, state.id)
+  redis.call("HDEL", states, state.id)
+  return redis.call("HINCRBY", versions, state.id, 1)
+end
+
+local function release(state, restore)
+  if restore and reachable(state) then enqueue(state) else remove(state) end
+end
+
+local function depart(state)
+  state.status, state.partner, state.peer = "departed", nil, nil
+  save(state)
+end
+
+local function expire(state)
+  if state.status ~= "connecting" or state.deadline > now then return false end
+  local peer = load(state.peer)
+  release(state, state.acknowledged)
+  release(peer, peer.acknowledged)
+  return true
+end
 `;
 
 export const start = transitions + `
@@ -43,7 +74,10 @@ local id, tab, expected, target, mode, searchId = unpack(ARGV)
 if not subscribed(id, tab) then return "unavailable" end
 if redis.call("HGET", presence .. "groups", id) ~= target .. ":" .. mode then return "selection-changed" end
 local state = load(id)
-if state then return cjson.encode(state) end
+if state then
+  if state.status ~= "departed" or state.version ~= tonumber(expected) then return cjson.encode(state) end
+  if state.tab ~= tab then return "not-controller" end
+end
 if version(id) ~= tonumber(expected) then return "stale" end
 local origin = country(id)
 if origin == "" then return "unknown-origin" end
@@ -60,9 +94,23 @@ local id, tab, searchId = unpack(ARGV)
 local state = load(id)
 if not state or (searchId and state.searchId ~= searchId) then return "stale" end
 if state.tab ~= tab then return "not-controller" end
-redis.call("ZREM", waiting(state), id)
-redis.call("HDEL", states, id)
-return redis.call("HINCRBY", versions, id, 1)
+if state.status == "connecting" then
+  if not expire(state) then release(load(state.peer), true) end
+elseif state.status ~= "searching" and searchId then
+  return "stale"
+elseif state.status == "matched" then
+  depart(load(state.peer))
+end
+return remove(state)
+`;
+
+export const leave = transitions + `
+local id, tab, pairId = unpack(ARGV)
+local state = load(id)
+if not state or state.pairId ~= pairId then return "stale" end
+if state.tab ~= tab then return "not-controller" end
+if state.status == "matched" then depart(load(state.peer)) end
+return remove(state)
 `;
 
 // Skip unchanged views even if other people have joined the same waiting set.

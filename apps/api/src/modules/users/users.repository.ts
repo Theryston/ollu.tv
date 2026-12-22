@@ -41,11 +41,12 @@ export class UsersRepository {
     return !!guest;
   }
 
-  async accessibleGuestIds(ids: string[]) {
+  async accessibleGuestIds(ids: string[], confirmedOnly = false) {
     const allowed = new Set<string>();
     for (let start = 0; start < ids.length; start += 1_000) {
       const rows = await this.db.select({ id: users.id }).from(users).where(and(
-        guestAccess, inArray(users.id, ids.slice(start, start + 1_000)),
+        guestAccess, confirmedOnly ? isNotNull(users.ageConfirmedAt) : undefined,
+        inArray(users.id, ids.slice(start, start + 1_000)),
       ));
       for (const { id } of rows) allowed.add(id);
     }

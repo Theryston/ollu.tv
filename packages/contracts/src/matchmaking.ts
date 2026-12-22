@@ -1,10 +1,13 @@
 import { z } from "zod";
+import { originCitySchema, originCountrySchema, originRegionSchema } from "./origin.ts";
 import { presenceGroupSchema } from "./presence.ts";
 
 const version = z.int().nonnegative();
 
 export const matchCommandSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("start"), version, group: presenceGroupSchema }),
+  z.strictObject({ action: z.literal("acknowledge"), attemptId: z.uuid() }),
+  z.strictObject({ action: z.literal("leave"), pairId: z.uuid() }),
   z.strictObject({ action: z.literal("cancel"), searchId: z.uuid() }),
 ]);
 export type MatchCommand = z.infer<typeof matchCommandSchema>;
@@ -19,9 +22,22 @@ export const searchViewSchema = z.strictObject({
   searchId: z.uuid(),
   controls: z.boolean(),
 });
+export const matchPartnerSchema = z.strictObject({
+  country: originCountrySchema, city: originCitySchema.optional(), region: originRegionSchema.optional(),
+});
+export type MatchPartner = z.infer<typeof matchPartnerSchema>;
+
+const pairViewSchema = z.strictObject({
+  status: z.literal("matched"), version, group: presenceGroupSchema,
+  controls: z.boolean(), pairId: z.uuid(), partner: matchPartnerSchema,
+});
+
 export const matchViewSchema = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("idle"), version }),
   searchViewSchema,
+  pairViewSchema,
+  pairViewSchema.omit({ partner: true }).extend({ status: z.literal("departed") }),
+  searchViewSchema.extend({ status: z.literal("connecting"), attemptId: z.uuid() }),
 ]);
 export type MatchView = z.infer<typeof matchViewSchema>;
 

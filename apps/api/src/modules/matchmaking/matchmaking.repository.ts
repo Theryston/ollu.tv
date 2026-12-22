@@ -4,18 +4,23 @@ import { Redis } from "ioredis";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { AppConfig } from "../../config/config.module.js";
-import { cancel, changes, start } from "./search.js";
+import { acknowledge } from "./confirmation.js";
+import { pending, reserve } from "./reservation.js";
+import { cancel, changes, leave, start } from "./search.js";
 
 const record = z.object({
   status: z.string(), version: z.number(), group: z.unknown(), tab: z.string(),
-  startedAt: z.number(), searchId: z.string(),
+  startedAt: z.number(), searchId: z.string(), attemptId: z.string().optional(),
+  peer: z.string().optional(), pairId: z.string().optional(), partner: z.unknown().optional(),
 });
 
 function project(value: string, tab: string): MatchView {
   const state = record.parse(JSON.parse(value));
   return matchViewSchema.parse({
     status: state.status, version: state.version, group: state.group, controls: state.tab === tab,
-    searchId: state.searchId, startedAt: state.startedAt,
+    ...(state.status === "connecting" && { attemptId: state.attemptId }),
+    ...(state.status === "matched" && { partner: state.partner }),
+    ...(state.pairId ? { pairId: state.pairId } : { searchId: state.searchId, startedAt: state.startedAt }),
   });
 }
 
@@ -40,6 +45,33 @@ export class MatchmakingRepository implements OnModuleDestroy {
 
   cancel(id: string, tab: string, searchId?: string) {
     return this.command(cancel, id, tab, ...(searchId ? [searchId] : []));
+  }
+
+  leave(id: string, tab: string, pairId: string) {
+    return this.command(leave, id, tab, pairId);
+  }
+
+  async peer(id: string, attemptId: string) {
+    const value = await this.redis.hget(this.prefix + "states", id);
+    if (!value) return;
+    const state = record.parse(JSON.parse(value));
+    if (state.status === "connecting" && state.attemptId === attemptId) return state.peer;
+  }
+
+  acknowledge(id: string, tab: string, attemptId: string, peer: string, allowed: boolean, peerAllowed: boolean) {
+    return this.command(acknowledge, id, tab, attemptId, peer, Number(allowed), Number(peerAllowed),
+      randomUUID(), randomUUID());
+  }
+
+  async pending() {
+    return z.tuple([z.array(z.tuple([z.string(), z.int()])), z.array(z.string())]).parse(
+      await this.redis.eval(pending, 2, this.prefix, this.presence),
+    );
+  }
+
+  reserve(arrivals: [string, number][], access: Record<string, boolean>) {
+    return this.redis.eval(reserve, 2, this.prefix, this.presence, JSON.stringify(access),
+      ...arrivals.flatMap(([id, version]) => [id, version, randomUUID(), randomUUID()]));
   }
 
   async changes(visitors: { id: string; tab: string; version?: number }[]) {
