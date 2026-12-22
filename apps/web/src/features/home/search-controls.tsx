@@ -29,6 +29,16 @@ export function SearchControls({ group, active, cancel, leave, start, transfer, 
   }, [startedAt]);
   const paired = active?.status === "matched" || active?.status === "departed";
   const partner = active?.status === "matched" ? active.partner : null;
+  const title = partner ? `${t("search.matched")} — Ollu.tv` : null;
+  useEffect(() => {
+    if (!title) return;
+    const previous = document.title;
+    document.title = title;
+    return () => {
+      if (document.title === title) document.title = previous;
+    };
+  }, [title]);
+
   return (
     <div className="grid min-w-0 content-center gap-3 p-4">
       <div className="flex items-center justify-between gap-3">

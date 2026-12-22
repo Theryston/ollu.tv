@@ -23,12 +23,15 @@ test("one tab takes over a search, responds in the background and hands the same
   await tab.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   await tab.goto("/pt-br");
   await expect(tab.getByText("Brasil · Voz", { exact: true })).toBeVisible();
+  const home = await page.title();
+  const localizedHome = await tab.title();
   await expect(tab.getByRole("button", { name: "Cancelar" })).toHaveCount(0);
   await expect(tab.getByRole("button", { name: "Começar a conversar" })).toHaveCount(0);
   await tab.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
   const take = tab.getByRole("button", { name: "Assumir controle" });
   await expect(take).toBeInViewport();
+  await expect(tab.getByRole("application")).toHaveAttribute("aria-busy", "false");
   if (shots) await tab.screenshot({ path: `${shots}/observer-${info.project.name}.png` });
   await take.press("Enter");
   await expect(tab.getByRole("button", { name: "Cancelar" })).toBeVisible();
@@ -41,6 +44,8 @@ test("one tab takes over a search, responds in the background and hands the same
     await start(partner, baseURL!, "salvador", "US");
     await expect(partner.getByRole("heading", { name: "Match found" })).toBeVisible();
     await expect(tab.getByRole("heading", { name: "Encontramos alguém" })).toBeVisible();
+    await expect(tab).toHaveTitle("Encontramos alguém — Ollu.tv");
+    await expect(page).toHaveTitle("Match found — Ollu.tv");
     await expect(page.getByText("Salvador, Brazil", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Leave", exact: true })).toHaveCount(0);
     if (shots) await page.screenshot({ path: `${shots}/transfer-${info.project.name}.png` });
@@ -51,6 +56,9 @@ test("one tab takes over a search, responds in the background and hands the same
     await page.getByRole("button", { name: "Leave", exact: true }).click();
     await expect(partner.getByRole("heading", { name: "The other person left" })).toBeVisible();
     await expect(tab.getByRole("button", { name: "Começar a conversar" })).toBeVisible();
+    await expect(page).toHaveTitle(home);
+    await expect(tab).toHaveTitle(localizedHome);
+    await expect(partner).toHaveTitle(home);
   } finally {
     await partner.close();
   }
