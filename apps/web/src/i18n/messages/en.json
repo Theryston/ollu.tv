@@ -91,11 +91,13 @@
     "search": {
       "starting": "Starting search…",
       "searching": "Searching",
+      "waiting-for-new": "Waiting for someone new",
       "connecting": "Connecting",
       "matched": "Match found",
       "departed": "The other person left",
       "limitation": "Chat and calls are unavailable in this release.",
       "leave": "Leave",
+      "next": "Next",
       "again": "Search again",
       "cancel": "Cancel",
       "unknown": "We couldn’t estimate your country. Try again to refresh your location.",

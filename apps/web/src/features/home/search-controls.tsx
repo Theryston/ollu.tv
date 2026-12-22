@@ -8,23 +8,21 @@ import { ChangeSearch, type SearchChoices } from "./change-search";
 type Props = SearchChoices & {
   active: Exclude<MatchView, { status: "idle" }> | null;
   cancel: () => void;
+  next: () => void;
   leave: () => void;
   transfer: () => void;
   start: (group: PresenceGroup) => void;
 };
 
-function elapsed(startedAt: number) {
-  return Math.max(0, Math.floor((Date.now() - startedAt) / 1_000));
-}
-
-export function SearchControls({ group, active, cancel, leave, start, transfer, available, change }: Props) {
+export function SearchControls({ group, active, cancel, next, leave, start, transfer, available, change }: Props) {
   const t = useTranslations("home");
   const locale = useLocale();
   const startedAt = active && "startedAt" in active ? active.startedAt : null;
-  const [seconds, setSeconds] = useState(() => startedAt ? elapsed(startedAt) : 0);
+  const [now, setNow] = useState(Date.now);
+  const seconds = startedAt ? Math.max(0, Math.floor((now - startedAt) / 1_000)) : 0;
   useEffect(() => {
     if (!startedAt) return;
-    const timer = setInterval(() => setSeconds(elapsed(startedAt)), 250);
+    const timer = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(timer);
   }, [startedAt]);
   const paired = active?.status === "matched" || active?.status === "departed";
@@ -61,7 +59,7 @@ export function SearchControls({ group, active, cancel, leave, start, transfer, 
       ) : (
         <p className="text-sm font-medium">{countryName(group.countryRoom, locale)} · {t(`modes.${group.mode}`)}</p>
       )}
-      {active?.status === "searching" && active.controls && seconds >= 20 && (
+      {(active?.status === "searching" || active?.status === "waiting-for-new") && active.controls && seconds >= 20 && (
         <ChangeSearch key={active.searchId} group={group} available={available} change={change} />
       )}
       {active && !active.controls ? (
@@ -71,8 +69,10 @@ export function SearchControls({ group, active, cancel, leave, start, transfer, 
         </>
       ) : paired ? (
         <>
-          {active.status === "departed" && (
+          {active.status === "departed" ? (
             <Button type="button" className="min-h-11" onClick={() => start(group)}>{t("search.again")}</Button>
+          ) : (
+            <Button type="button" className="min-h-11" onClick={next}>{t("search.next")}</Button>
           )}
           <Button type="button" variant="outline" className="min-h-11" onClick={leave}>
             {active.status === "matched" ? t("search.leave") : t("back")}

@@ -65,3 +65,32 @@ test("two independent browsers automatically confirm a Video match and can leave
     await peer.close();
   }
 });
+
+test("Next starts a fresh search and both recent partners can wait or cancel", async ({
+  page, browser, baseURL,
+}, info) => {
+  const peer = await browser.newPage({
+    viewport: page.viewportSize(), colorScheme: "dark", reducedMotion: "reduce",
+  });
+  try {
+    await enter(page, baseURL!, "en", "salvador", "US");
+    await enter(peer, baseURL!, "pt-br", "US", "BR");
+    const next = page.getByRole("button", { name: "Next", exact: true });
+    await expect(next).toBeInViewport();
+    await expect(peer.getByRole("button", { name: "Próximo", exact: true })).toBeInViewport();
+    await next.press("Enter");
+    await expect(page.getByRole("heading", { name: "Searching" })).toBeVisible();
+    await expect(peer.getByRole("heading", { name: "A outra pessoa saiu" })).toBeVisible();
+    await peer.getByRole("button", { name: "Buscar de novo" }).click();
+    await expect(page.getByRole("heading", { name: "Waiting for someone new" })).toBeVisible();
+    await expect(peer.getByRole("heading", { name: "Aguardando alguém novo" })).toBeVisible();
+    const shots = process.env.OLLU_EVIDENCE_DIR;
+    if (shots) await peer.screenshot({ path: `${shots}/recent-${info.project.name}.png` });
+    await peer.getByRole("button", { name: "Cancelar" }).click();
+    await expect(page.getByRole("heading", { name: "Searching" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Start chatting" })).toBeVisible();
+  } finally {
+    await peer.close();
+  }
+});

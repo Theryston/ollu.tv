@@ -112,7 +112,7 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
 
   async function change(next: PresenceGroup, select: () => void) {
     const current = latest.current;
-    if (current?.status !== "searching" || !current.controls) return;
+    if ((current?.status !== "searching" && current?.status !== "waiting-for-new") || !current.controls) return;
     const result = await send({ action: "cancel", searchId: current.searchId });
     if (result?.status !== "idle" || latest.current?.version !== result.version) return;
     select();
@@ -132,6 +132,13 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
     const current = latest.current;
     if (current && "searchId" in current && current.controls) {
       void send({ action: "cancel", searchId: current.searchId });
+    }
+  }
+
+  function next() {
+    const current = latest.current;
+    if (current?.status === "matched" && current.controls) {
+      void send({ action: "next", pairId: current.pairId });
     }
   }
 
@@ -169,5 +176,5 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
     };
   }, [controls]);
 
-  return { bind, reset, start, retry, change, cancel, leave, transfer, active, starting, failure };
+  return { bind, reset, start, retry, change, cancel, next, leave, transfer, active, starting, failure };
 }
