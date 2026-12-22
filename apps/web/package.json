@@ -8,6 +8,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test:browser": "playwright test",
+    "test:browser:country-room": "playwright test --config playwright.country-room.config.ts",
     "install:browser": "playwright install chromium"
   },
   "dependencies": {

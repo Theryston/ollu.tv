@@ -1,5 +1,6 @@
 "use client";
 
+import { CountryLookupAttribution } from "@/components/country-lookup-attribution";
 import { ThemeControl } from "@/components/theme-control";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { useBrowserPreference } from "@/lib/browser-preference";
@@ -100,6 +101,7 @@ export default function Home() {
               </select>
             </div>
           </div>
+          <CountryLookupAttribution language={language} />
         </CardContent>
       </Card>
     </main>

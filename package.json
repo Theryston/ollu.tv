@@ -16,6 +16,8 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test:readiness": "nub run --filter @ollu/api test:readiness",
+    "test:country-room": "nub run --filter @ollu/api test:country-room",
+    "test:browser:country-room": "nub run --filter @ollu/web test:browser:country-room",
     "test:browser": "nub run --filter @ollu/web test:browser"
   },
   "devDependencies": {

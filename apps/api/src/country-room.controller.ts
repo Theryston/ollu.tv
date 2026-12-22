@@ -1,10 +1,35 @@
-import { Controller, Get, Header } from "@nestjs/common";
+import { Controller, Get, Header, Req } from "@nestjs/common";
+import type { IncomingMessage } from "node:http";
+import { isIP } from "node:net";
+import { getIpinfoCountry } from "./ipinfo.js";
+import { compileTrustedProxies } from "./trusted-proxies.js";
 
 @Controller("country-room")
 export class CountryRoomController {
+  private readonly trustCloudflare = compileTrustedProxies("CLOUDFLARE_TRUSTED_PROXIES");
+  private readonly ipinfoToken = process.env.IPINFO_TOKEN?.trim();
+
   @Get("suggestion")
   @Header("Cache-Control", "private, no-store")
-  suggest() {
-    return { countryRoom: "BR" } as const;
+  async suggest(@Req() request: IncomingMessage & { readonly ip?: string }) {
+    const peer = request.socket.remoteAddress;
+    const trustedCloudflare = peer && this.trustCloudflare(peer, 0);
+    const header = trustedCloudflare ? request.headers["cf-ipcountry"] : undefined;
+    const cloudflareCountry = typeof header === "string" && /^[a-z]{2}$/i.test(header)
+      ? header.toUpperCase()
+      : undefined;
+
+    if (cloudflareCountry && cloudflareCountry !== "XX") {
+      return { countryRoom: cloudflareCountry === "US" ? "US" : "BR" };
+    }
+
+    const connectingIp = trustedCloudflare ? request.headers["cf-connecting-ip"] : undefined;
+    const visitorIp = typeof connectingIp === "string" && isIP(connectingIp) && !connectingIp.includes("%")
+      ? connectingIp
+      : request.ip ?? peer;
+    const country = visitorIp && this.ipinfoToken
+      ? await getIpinfoCountry(visitorIp, this.ipinfoToken)
+      : undefined;
+    return { countryRoom: country?.toUpperCase() === "US" ? "US" : "BR" };
   }
 }
