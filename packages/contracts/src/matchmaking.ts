@@ -2,6 +2,9 @@ import { z } from "zod";
 import { originCitySchema, originCountrySchema, originRegionSchema } from "./origin.ts";
 import { presenceGroupSchema } from "./presence.ts";
 
+export const matchProbeReplySchema = z.literal(true);
+export type MatchProbeReply = z.infer<typeof matchProbeReplySchema>;
+
 const version = z.int().nonnegative();
 
 export const matchCommandSchema = z.discriminatedUnion("action", [
@@ -11,7 +14,7 @@ export const matchCommandSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("acknowledge"), attemptId: z.uuid() }),
   z.strictObject({ action: z.literal("next"), pairId: z.uuid() }),
   z.strictObject({ action: z.literal("leave"), pairId: z.uuid() }),
-  z.strictObject({ action: z.literal("cancel"), searchId: z.uuid() }),
+  z.strictObject({ action: z.literal("cancel"), searchId: z.uuid(), resumeId: z.uuid().optional() }),
 ]);
 export type MatchCommand = z.infer<typeof matchCommandSchema>;
 

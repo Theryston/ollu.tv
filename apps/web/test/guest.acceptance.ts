@@ -141,3 +141,27 @@ test("a selection recovers from malformed or missing acknowledgements and a malf
   expect(faults).toEqual([]);
   await expect(page.locator("figcaption")).toContainText("BR · Voice");
 });
+
+test("clearing the Guest cookie without reloading checks in and queues the same new identity", async ({
+  context, page, baseURL,
+}) => {
+  await context.addCookies([{ name: "ollu.origin", value: "IE", url: baseURL! }]);
+  await page.addInitScript(() => localStorage.setItem("ollu.country-room", "NZ"));
+  await page.goto("/en");
+  await expect(page.getByRole("status", { name: "Online now" })).toContainText("online");
+  await page.getByRole("radio", { name: "Video" }).click();
+  for (const previous of ["unconfirmed", "confirmed"]) {
+    await context.clearCookies({ name: "ollu.guest" });
+    await page.getByRole("button", { name: "Start chatting" }).click();
+    await page.getByRole("checkbox", { name: /18/ }).check();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByRole("heading", { name: "Searching" }), previous).toBeVisible();
+    const tab = await context.newPage();
+    await tab.goto("/en");
+    await expect(tab.getByRole("button", { name: "Take control" })).toBeVisible();
+    await expect(tab.getByText("New Zealand · Video", { exact: true })).toBeVisible();
+    await tab.close();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByRole("button", { name: "Start chatting" })).toBeVisible();
+  }
+});

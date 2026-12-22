@@ -16,6 +16,11 @@ export const availableCountriesSchema = z.array(countryRoomSchema)
   .max(countryRoomSchema.options.length)
   .refine((codes) => codes.every((code, index) => index === 0 || codes[index - 1]! < code));
 
+export const presenceTabSchema = z.strictObject({ tab: z.string().min(1).max(128) });
+export type PresenceTab = z.infer<typeof presenceTabSchema>;
+export const presenceTabCheckSchema = z.strictObject({ current: z.boolean() });
+export type PresenceTabCheck = z.infer<typeof presenceTabCheckSchema>;
+
 export const presenceRevisionSchema = z.int().positive();
 export const presenceResumeSchema = presenceGroupSchema.extend({
   ifRevision: presenceRevisionSchema.optional(),

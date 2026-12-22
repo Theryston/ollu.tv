@@ -176,7 +176,7 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
         return await this.leaveMatch.execute(socket.data.guestId, socket.id, command.data.pairId);
       }
       if (command.data.action === "cancel") {
-        return await this.cancelSearch.execute(socket.data.guestId, socket.id, command.data.searchId);
+        return await this.cancelSearch.execute(socket.data.guestId, socket.id, command.data.searchId, command.data.resumeId);
       }
       return await this.startSearch.execute(socket.data.guestId, socket.id, socket.request.headers, command.data);
     } catch (error) {

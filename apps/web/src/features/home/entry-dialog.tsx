@@ -61,12 +61,13 @@ function AgeForm({ onConfirmed }: { onConfirmed: () => void }) {
 }
 
 type EntryProps = {
+  verifying: boolean;
   summary: string;
   group: PresenceGroup;
   onStart: (group: PresenceGroup) => void;
 };
 
-export function EntryDialog({ summary, group, onStart }: EntryProps) {
+export function EntryDialog({ summary, group, onStart, verifying }: EntryProps) {
   const t = useTranslations("home");
   const [selection, setSelection] = useState({ summary, group });
   const [open, setOpen] = useState(false);
@@ -89,9 +90,9 @@ export function EntryDialog({ summary, group, onStart }: EntryProps) {
   return (
     <Dialog open={open} onOpenChange={(next) => next ? start() : setOpen(false)}>
       <DialogTrigger asChild>
-        <Button data-start disabled={session.isPending}
+        <Button data-start disabled={session.isPending || verifying}
           className="min-h-[46px] w-full justify-between text-[15px] font-[650] has-[>svg]:px-[18px]">
-          {session.isPending ? t("checkingAccess") : t("start")}
+          {session.isPending || verifying ? t("checkingAccess") : t("start")}
           <ArrowUpRight aria-hidden className="size-[18px]" />
         </Button>
       </DialogTrigger>

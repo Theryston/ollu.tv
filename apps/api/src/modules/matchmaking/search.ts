@@ -198,6 +198,14 @@ local function expire(state)
   end
   return true
 end
+
+-- A peer's expiry can restore this Search or leave this Match reconnecting.
+-- Check ownership and the command token against the resulting state.
+local function current(id)
+  local state = load(id)
+  if state and expire(state) then return load(id) end
+  return state
+end
 `;
 
 export const start = transitions + `
@@ -228,25 +236,22 @@ return cjson.encode(state)
 `;
 
 export const cancel = transitions + `
-local id, tab, searchId = unpack(ARGV)
-local state = load(id)
-if not state or state.searchId ~= searchId then return "stale" end
-if state.tab ~= tab then return "not-controller" end
-if expire(state) or state.recoverUntil then return "stale" end
-if state.status == "connecting" then
-  release(load(state.peer), true)
-elseif not searching(state) then
-  return "stale"
+local id, tab, searchId, resumeId = unpack(ARGV)
+local state = current(id)
+if not state or state.pairId or state.searchId ~= searchId then return "stale" end
+if state.tab ~= tab or state.recoverUntil then
+  -- A returning controller can cancel without first becoming eligible again.
+  if resumeId ~= state.resumeId or not subscribed(id, tab) then return "not-controller" end
 end
+if state.status == "connecting" then release(load(state.peer), true) end
 return remove(state)
 `;
 
 export const leave = transitions + `
 local id, tab, pairId = unpack(ARGV)
-local state = load(id)
-if not state or state.pairId ~= pairId then return "stale" end
+local state = current(id)
+if not state or state.pairId ~= pairId or state.recoverUntil then return "stale" end
 if state.tab ~= tab then return "not-controller" end
-if expire(state) or state.recoverUntil then return "stale" end
 if paired(state) then depart(load(state.peer)) end
 return remove(state)
 `;

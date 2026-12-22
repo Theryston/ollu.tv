@@ -9,8 +9,8 @@ export class CancelSearchService {
     private readonly access: CheckGuestAccessService,
   ) {}
 
-  async execute(id: string, tab: string, searchId: string) {
+  async execute(id: string, tab: string, searchId: string, resumeId?: string) {
     if (!await this.access.execute(id, true)) throw new ForbiddenException();
-    return this.matches.cancel(id, tab, searchId);
+    return this.matches.cancel(id, tab, searchId, resumeId);
   }
 }

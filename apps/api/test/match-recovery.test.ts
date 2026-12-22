@@ -32,6 +32,22 @@ test("only the returning controller can reclaim the original queue position acro
   assert.equal(attempt.searchId, initial.view.searchId);
 });
 
+test("only a returning controller can cancel a suspended Search without rejoining", async (context) => {
+  const [first, second] = await workers(context);
+  const owner = await player(context, first, "BR", "US");
+  const tab = await openTab(context, second, owner.cookie, owner.group);
+  const initial = await owner.start();
+  assert.ok(initial.ok && initial.view.status === "searching" && initial.resumeId);
+  owner.socket.disconnect();
+  const paused = await tab.wait("suspended");
+  const cancel = { action: "cancel", searchId: paused.searchId };
+  assert.deepEqual(await tab.command(cancel), { ok: false, reason: "not-controller" });
+  assert.deepEqual(await tab.command({ ...cancel, resumeId: randomUUID() }), { ok: false, reason: "not-controller" });
+  const result = await tab.command({ ...cancel, resumeId: initial.resumeId });
+  assert.ok(result.ok && result.view.status === "idle");
+  assert.deepEqual(await tab.command({ action: "resume", resumeId: initial.resumeId }), { ok: false, reason: "stale" });
+});
+
 test("a stopped worker loses eligibility and releases reservations before late replies", async (context) => {
   const namespace = randomUUID();
   const second = await startApiWithTargets(context, namespace);

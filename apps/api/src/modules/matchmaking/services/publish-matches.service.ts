@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { matchProbeReplySchema } from "@ollu/contracts";
 import type { Visitor } from "../../presence/presence.gateway.js";
 import { MatchmakingRepository } from "../matchmaking.repository.js";
 
@@ -20,7 +21,7 @@ export class PublishMatchesService {
         if (data.probeAt !== undefined && data.probeAt <= now) {
           data.probeAt = now + 1_000;
           socket.timeout(1_800).emit("match:probe", (error: unknown, response: unknown) => {
-            if (!error && response === true && socket.connected) data.responsive = true;
+            if (!error && matchProbeReplySchema.safeParse(response).success && socket.connected) data.responsive = true;
           });
         }
         const responsive = data.responsive === true;

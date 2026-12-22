@@ -13,6 +13,7 @@ import { EntryDialog } from "./entry-dialog";
 import { MatchPreview } from "./match-preview";
 import { ModePicker } from "./mode-picker";
 import { SearchControls } from "./search-controls";
+import { useSearchHistory } from "./use-search-history";
 import { usePresence } from "./use-presence";
 
 const PresenceSimulator = process.env.NODE_ENV === "development"
@@ -33,7 +34,7 @@ export function EntryPanel() {
   const suggestion = useCountryRoomSuggestion(manualRoom === null);
   const preferred = { countryRoom: manualRoom ?? suggestion.data ?? "BR", mode: savedMode ?? "text" };
   const ready = manualRoom !== undefined && (manualRoom !== null || !suggestion.isPending);
-  const { presence, select, group, simulator, available, search } = usePresence(preferred, ready, (group) => {
+  const { presence, select, group, simulator, available, search, enter, verifying, checkFailed } = usePresence(preferred, ready, (group) => {
     // Correct stale saved choices without turning suggestions into manual picks.
     if (manualRoom && manualRoom !== group.countryRoom) selectRoom(group.countryRoom);
     if (savedMode && savedMode !== group.mode) selectMode(group.mode);
@@ -44,9 +45,10 @@ export function EntryPanel() {
   const summary = `${countryName(room, locale)} · ${modeLabel}`;
   const searchGroup = search.active?.group ?? search.starting;
   const searchState = search.active ?? (search.starting ? "starting" : "idle");
+  useSearchHistory(search.active ? search.active.controls && "searchId" in search.active : !!search.starting, search.cancel);
   const controls = searchGroup && (
     <SearchControls group={searchGroup} active={search.active} cancel={search.cancel}
-      disconnected={presence.status === "stale"}
+      disconnected={presence.status === "stale"} failed={!!search.failure}
       next={search.next} leave={search.leave} start={search.start} transfer={search.transfer}
       available={available} change={(next) => search.change(next, () => {
         selectRoom(next.countryRoom);
@@ -86,8 +88,8 @@ export function EntryPanel() {
               selectMode(value);
               select(ready ? { countryRoom: room, mode: value } : { mode: value });
             }} />
-            <EntryDialog group={group} onStart={search.start} summary={summary} />
-            {search.failure && (
+            <EntryDialog group={group} onStart={enter} verifying={verifying} summary={summary} />
+            {!searchGroup && (search.failure || checkFailed) && (
               <div className="grid gap-2 text-sm">
                 <p role="alert" className="text-destructive">
                   {search.failure === "unknown-origin" ? t("search.unknown")

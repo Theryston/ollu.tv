@@ -100,3 +100,55 @@ test("a partner can move on after 15 seconds while the queue position lasts 30 s
     await peer.close();
   }
 });
+
+test("Back while offline cancels before a waiting reciprocal Guest can match", async ({
+  page, context, browser, baseURL,
+}) => {
+  const peer = await browser.newPage();
+  try {
+    await start(page, baseURL!, "en", "SE", "NO");
+    await expect(page.getByRole("heading", { name: "Searching" })).toBeVisible();
+    await context.setOffline(true);
+    await expect(page.getByRole("status", { name: "Online now" })).toContainText("Reconnecting");
+    await page.goBack();
+    await start(peer, baseURL!, "en", "NO", "SE");
+    await expect(peer.getByRole("heading", { name: "Searching" })).toBeVisible();
+    await context.setOffline(false);
+    await expect(page.getByRole("button", { name: "Start chatting" })).toBeFocused({ timeout: 10_000 });
+    await expect(peer.getByRole("heading", { name: "Searching" })).toBeVisible();
+    await expect(page.locator("figcaption")).toContainText("NO · Text");
+  } finally {
+    await peer.close();
+  }
+});
+
+test("a failed Cancel offers a retry and leaves the current search responsive", async ({
+  page, browser, baseURL,
+}) => {
+  const peer = await browser.newPage();
+  let rejected = false;
+  await page.routeWebSocket((url) => url.pathname === "/socket.io/", (route) => {
+    const server = route.connectToServer();
+    route.onMessage((message) => {
+      if (!rejected && typeof message === "string" && message.includes('"action":"cancel"')) {
+        rejected = true;
+        const id = /^42(\d+)/.exec(message)![1];
+        return route.send(`43${id}[{"ok":false,"reason":"unavailable"}]`);
+      }
+      server.send(message);
+    });
+  });
+  try {
+    await start(page, baseURL!, "en", "DK", "NL");
+    await expect(page.getByRole("heading", { name: "Searching" })).toBeVisible();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByRole("figure").getByRole("alert")).toContainText("Try again");
+    await start(peer, baseURL!, "en", "NL", "DK");
+    await expect(page.getByRole("heading", { name: "Match found" })).toBeVisible();
+    await expect(page.getByRole("figure").getByRole("alert")).toHaveCount(0);
+    await page.getByRole("button", { name: "Leave", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Start chatting" })).toBeFocused();
+  } finally {
+    await peer.close();
+  }
+});

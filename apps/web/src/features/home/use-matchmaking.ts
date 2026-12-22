@@ -1,8 +1,9 @@
 "use client";
 
 import {
-  matchReplySchema, matchViewSchema, type MatchCommand, type MatchReply, type MatchView, type PresenceGroup,
+  matchReplySchema, matchViewSchema, type MatchCommand, type MatchProbeReply, type MatchReply, type MatchView, type PresenceGroup,
 } from "@ollu/contracts";
+import { useMutation } from "@tanstack/react-query";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 import type { Socket } from "socket.io-client";
 import type { Presence } from "./use-presence";
@@ -24,6 +25,7 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
   const accept = useCallback((next: MatchView) => {
     if (latest.current && next.version <= latest.current.version) return;
     if (next.status === "idle" || !next.controls) resumeId.current = undefined;
+    if (!("searchId" in next) || next.searchId !== canceling.current) canceling.current = null;
     if (next.status !== "idle") setFailure(null);
     latest.current = next;
     setView(next);
@@ -32,23 +34,32 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
   const reset = useCallback((interrupted = false) => {
     returning.current = interrupted ? resumeId.current ?? returning.current : undefined;
     resumeId.current = undefined;
-    latest.current = null;
-    canceling.current = null;
+    if (!returning.current) {
+      latest.current = null;
+      canceling.current = null;
+    }
     attempt.current = null;
     if (!returning.current) setView(null);
     setStarting(null);
     setFailure(null);
   }, []);
 
-  const sendTo = useCallback(async (client: Socket | null, input: MatchCommand) => {
+  const sendTo = useCallback(async (client: Socket | null, input: MatchCommand): Promise<MatchView | undefined> => {
     if (!client?.connected) return;
     const connection = client.id;
-    if (input.action === "cancel") canceling.current = input.searchId;
+
     try {
       const reply = matchReplySchema.parse(await client.timeout(5_000).emitWithAck("match:command", input));
       // A reconnect always gets its own snapshot. Never replay a buffered action.
       if (client.id !== connection) return;
       if (!reply.ok) {
+        if (input.action === "cancel" && canceling.current === input.searchId) {
+          canceling.current = null;
+          const pending = latest.current;
+          if (pending?.status === "connecting" && pending.controls && pending.searchId === input.searchId) {
+            void sendTo(client, { action: "acknowledge", attemptId: pending.attemptId });
+          }
+        }
         // A newer snapshot resolves races between tabs. Avoid showing a
         // failed Start when a former controller's reply arrives late.
         if (input.action !== "acknowledge" && reply.reason !== "stale" && reply.reason !== "not-controller") {
@@ -73,17 +84,33 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
     const id = returning.current;
     if (!id) return;
     const connection = client.id;
-    await sendTo(client, { action: "resume", resumeId: id });
+    const searchId = canceling.current;
+    await sendTo(client, searchId
+      ? { action: "cancel", searchId, resumeId: id }
+      : { action: "resume", resumeId: id });
     if (client.id === connection) returning.current = undefined;
   }, [sendTo]);
 
-  function send(input: MatchCommand) {
-    return sendTo(socket.current, input);
+  const { mutateAsync } = useMutation({
+    retry: false,
+    networkMode: "always",
+    mutationFn: ({ input, connection }: { input: MatchCommand; connection: string }) => {
+      const client = socket.current;
+      if (client?.id !== connection) return Promise.resolve(undefined);
+      return sendTo(client, input);
+    },
+  });
+
+  async function send(input: MatchCommand) {
+    if (input.action === "cancel") canceling.current = input.searchId;
+    const connection = socket.current?.id;
+    if (!connection || returning.current) return;
+    return mutateAsync({ input, connection });
   }
 
   const bind = useCallback((client: Socket) => {
     client.on("match:probe", (reply: unknown) => {
-      if (typeof reply === "function") reply(true);
+      if (typeof reply === "function") reply(true satisfies MatchProbeReply);
     });
     client.on("match:view", (message: unknown) => {
       const parsed = matchViewSchema.safeParse(message);
@@ -174,28 +201,6 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
   function transfer() {
     if (active && !active.controls) void send({ action: "transfer", version: active.version });
   }
-
-  const controls = active ? active.controls && "searchId" in active : !!starting;
-  const dismiss = useEffectEvent(cancel);
-  useEffect(() => {
-    if (!controls) return;
-    const marker = crypto.randomUUID();
-    window.history.pushState({ search: marker }, "");
-    function back() {
-      dismiss();
-    }
-    function escape(event: KeyboardEvent) {
-      if (event.key === "Escape" && !event.defaultPrevented) dismiss();
-    }
-    window.addEventListener("popstate", back);
-    window.addEventListener("keydown", escape);
-    return () => {
-      window.removeEventListener("popstate", back);
-      window.removeEventListener("keydown", escape);
-      if (window.history.state?.search === marker) window.history.back();
-      requestAnimationFrame(() => document.querySelector<HTMLButtonElement>("[data-start]")?.focus());
-    };
-  }, [controls]);
 
   const interrupted = view?.status === "idle" && view.reason === "origin-changed";
   const feedback = interrupted && !failure

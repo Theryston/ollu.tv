@@ -303,6 +303,13 @@ export class PresenceRepository implements OnModuleDestroy {
     return [...active, ...denied].filter((id) => !id.startsWith("simulation:"));
   }
 
+  async ownsTab(id: string, tab: string) {
+    const result = await this.redis.eval(clock + `
+      return tonumber(redis.call("ZSCORE", KEYS[1], ARGV[1]) or "0") > now and 1 or 0
+    `, 1, this.prefix + "tabs:" + id, tab);
+    return result === 1;
+  }
+
   heartbeat(id: string, tab: string) {
     return this.update({ guestId: id, tab }, "heartbeat");
   }

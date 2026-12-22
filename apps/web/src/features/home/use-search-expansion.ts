@@ -76,6 +76,8 @@ export function useSearchExpansion(expanded: boolean, settled: boolean, observe:
     return () => {
       for (const animation of entrance.current) animation.cancel();
       delete element.dataset.expanded;
+      const entry = element.parentElement?.querySelector<HTMLButtonElement>("[data-start]");
+      requestAnimationFrame(() => entry?.focus());
       for (const sibling of background) sibling.removeAttribute("inert");
     };
   }, [expanded]);

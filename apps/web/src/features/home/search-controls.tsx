@@ -8,6 +8,7 @@ import { ChangeSearch, type SearchChoices } from "./change-search";
 type Props = SearchChoices & {
   active: Exclude<MatchView, { status: "idle" }> | null;
   disconnected: boolean;
+  failed: boolean;
   cancel: () => void;
   next: () => void;
   leave: () => void;
@@ -15,7 +16,7 @@ type Props = SearchChoices & {
   start: (group: PresenceGroup) => void;
 };
 
-export function SearchControls({ group, active, disconnected, cancel, next, leave, start, transfer, available, change }: Props) {
+export function SearchControls({ group, active, disconnected, failed, cancel, next, leave, start, transfer, available, change }: Props) {
   const t = useTranslations("home");
   const locale = useLocale();
   const startedAt = active && "startedAt" in active ? active.startedAt : null;
@@ -71,7 +72,8 @@ export function SearchControls({ group, active, disconnected, cancel, next, leav
       {!disconnected && (active?.status === "searching" || active?.status === "waiting-for-new") && active.controls && seconds >= 20 && (
         <ChangeSearch key={active.searchId} group={group} available={available} change={change} />
       )}
-      {disconnected && active ? null : active && !active.controls ? (
+      {failed && <p role="alert" className="text-sm text-destructive">{t("search.actionFailed")}</p>}
+      {disconnected && active && (paired || !active.controls) ? null : active && !active.controls ? (
         <>
           {active.status !== "suspended" && (
             <p className="text-sm text-muted-foreground">{t(paired ? "search.controlledElsewhere" : "search.otherTab")}</p>

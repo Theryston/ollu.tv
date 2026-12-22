@@ -96,6 +96,7 @@
     "ageCheck": "Confirmo que tenho 18 anos ou mais.",
     "continue": "Continuar",
     "search": {
+      "actionFailed": "Não foi possível concluir essa ação. Tente novamente.",
       "starting": "Iniciando busca…",
       "searching": "Buscando",
       "suspended": "Busca pausada",

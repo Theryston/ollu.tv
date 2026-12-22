@@ -60,8 +60,8 @@ export class MatchmakingRepository implements OnModuleDestroy {
     return this.command(resume, id, tab, resumeId, randomUUID());
   }
 
-  cancel(id: string, tab: string, searchId: string) {
-    return this.command(cancel, id, tab, searchId);
+  cancel(id: string, tab: string, searchId: string, resumeId?: string) {
+    return this.command(cancel, id, tab, searchId, resumeId ?? "");
   }
 
   leave(id: string, tab: string, pairId: string) {

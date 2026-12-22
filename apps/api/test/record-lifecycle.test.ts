@@ -72,7 +72,24 @@ test("User records support scoped reads, archiving, restoration and permanent de
       await checkAccess(false);
       await tx.update(users).set({ bannedUntil: null }).where(matchesGuest);
 
-      await repository.delete(guest.id);
+      const untouched = await repository.create({ isGuest: true, guestTokenHash: randomUUID() });
+      const confirmedIds = () => repository.accessibleGuestIds([guest.id, untouched.id], true);
+      assert.deepEqual(await confirmedIds(), new Set());
+      await tx.update(users).set({ updatedAt: past }).where(matchesGuest);
+      assert.equal(await repository.confirmGuestAge(guest.id), true);
+      const confirmed = await repository.findById(guest.id);
+      assert.ok(confirmed?.ageConfirmedAt instanceof Date);
+      assert.ok(confirmed.updatedAt > past);
+      assert.deepEqual(await repository.accessibleGuest(guestTokenHash), { id: guest.id, ageConfirmed: true });
+      assert.deepEqual(await confirmedIds(), new Set([guest.id]));
+      assert.equal(await repository.confirmGuestAge(guest.id), true);
+      const retried = await repository.findById(guest.id);
+      assert.deepEqual(retried?.ageConfirmedAt, confirmed.ageConfirmedAt);
+      const deleted = await repository.delete(guest.id);
+      assert.deepEqual(await confirmedIds(), new Set());
+      assert.equal(await repository.confirmGuestAge(guest.id), false);
+      assert.deepEqual(await repository.findById(guest.id, "deleted"), deleted);
+      assert.deepEqual(await repository.findById(untouched.id), untouched);
       assert.deepEqual(await repository.hardDelete(guest.id), { id: guest.id });
       assert.equal(await repository.findById(guest.id, "all"), undefined);
       assert.equal(await repository.hardDelete(guest.id), undefined);

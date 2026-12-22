@@ -6,6 +6,8 @@ import {
   presenceErrorSchema,
   presenceRevisionSchema,
   presenceViewSchema,
+  presenceTabCheckSchema,
+  type PresenceTab,
   type CountryRoom,
   type PresenceGroup,
   type PresenceResume,
@@ -185,6 +187,40 @@ export function usePresence(
     if (ready) resume();
   }, [ready]);
 
+  const verify = useMutation({
+    retry: false,
+    networkMode: "always",
+    mutationFn: (tab: string) => requestJson("/presence/check-tab", presenceTabCheckSchema, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tab } satisfies PresenceTab),
+      signal: AbortSignal.timeout(8_000),
+    }),
+  });
+
+  function enter(group: PresenceGroup) {
+    const client = socket.current;
+    const tab = client?.id;
+    // A disconnected tab will already authenticate with the current cookie.
+    if (!client || !tab) return search.start(group);
+    verify.mutate(tab, {
+      onSuccess: ({ current }) => {
+        if (!current && client.id === tab) {
+          // A different HTTP Guest confirmed. Start from that identity's snapshots.
+          client.disconnect();
+          reset();
+          revision.current = 0;
+          pending.current = group;
+          setAvailable([]);
+          setPresence({ status: "loading", view: null, requested: group });
+          client.connect();
+        }
+        search.start(group);
+      },
+    });
+  }
+
   const group = presence.view?.group ?? presence.requested ?? preferred;
-  return { presence, select, group, simulator, available, search };
+  return { presence, select, group, simulator, available, search, enter, verifying: verify.isPending, checkFailed: verify.isError };
 }
