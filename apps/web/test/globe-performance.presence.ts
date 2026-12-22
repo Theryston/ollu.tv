@@ -10,8 +10,10 @@ test("slow movement lowers globe detail before switching to a live 2D map", asyn
   await context.addCookies([{ name: "ollu.origin", value: "salvador", url: baseURL! }]);
   await page.setViewportSize({ width: 390, height: 420 });
   await page.goto("/en");
-  const globe = page.getByRole("application", { name: "Explore the globe" });
-  const viewer = globe.getByRole("img", { name: "You · Salvador, Brazil" });
+  const globe = page.getByRole("application");
+  const viewerName = "You · Salvador, Brazil";
+  const viewer = globe.getByRole("img", { name: viewerName });
+  await expect(globe).toHaveAccessibleName("Explore the globe");
   await expect(viewer).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("figure")).not.toBeInViewport();
   await slowMovement(globe, 2_100);
@@ -25,7 +27,7 @@ test("slow movement lowers globe detail before switching to a live 2D map", asyn
     if (socket.url().includes("/socket.io/")) connections.push(socket.url());
   });
   await expect(viewer).not.toHaveCSS("box-shadow", "none");
-  await slowMovement(globe, 2_100);
+  await slowMovement(globe, 2_100, viewerName);
   await expect(viewer).toHaveCSS("box-shadow", "none");
   await slowMovement(globe, 3_000);
   const map = page.getByRole("application", { name: "Explore the 2D map" });
