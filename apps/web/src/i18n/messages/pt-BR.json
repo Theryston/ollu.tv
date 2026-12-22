@@ -91,6 +91,12 @@
     "search": {
       "starting": "Iniciando busca…",
       "searching": "Buscando",
+      "connecting": "Conectando",
+      "matched": "Encontramos alguém",
+      "departed": "A outra pessoa saiu",
+      "limitation": "O chat e as chamadas ainda não estão disponíveis nesta versão.",
+      "leave": "Sair",
+      "again": "Buscar de novo",
       "cancel": "Cancelar",
       "unknown": "Não foi possível estimar seu país. Tente de novo para atualizar sua localização.",
       "retry": "Tentar novamente",

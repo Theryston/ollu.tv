@@ -1,4 +1,4 @@
-import type { MatchView } from "@ollu/contracts";
+import type { MatchView, PresenceGroup } from "@ollu/contracts";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -8,13 +8,15 @@ import { ChangeSearch, type SearchChoices } from "./change-search";
 type Props = SearchChoices & {
   active: Exclude<MatchView, { status: "idle" }> | null;
   cancel: () => void;
+  leave: () => void;
+  start: (group: PresenceGroup) => void;
 };
 
 function elapsed(startedAt: number) {
   return Math.max(0, Math.floor((Date.now() - startedAt) / 1_000));
 }
 
-export function SearchControls({ group, active, cancel, available, change }: Props) {
+export function SearchControls({ group, active, cancel, leave, start, available, change }: Props) {
   const t = useTranslations("home");
   const locale = useLocale();
   const startedAt = active && "startedAt" in active ? active.startedAt : null;
@@ -24,22 +26,44 @@ export function SearchControls({ group, active, cancel, available, change }: Pro
     const timer = setInterval(() => setSeconds(elapsed(startedAt)), 250);
     return () => clearInterval(timer);
   }, [startedAt]);
+  const paired = active?.status === "matched" || active?.status === "departed";
+  const partner = active?.status === "matched" ? active.partner : null;
   return (
     <div className="grid min-w-0 content-center gap-3 p-4">
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-xl font-semibold" aria-live="polite">
-          {active ? t("search.searching") : t("search.starting")}
+          {t(`search.${active?.status ?? "starting"}`)}
         </h3>
-        <span role="timer" className="font-mono text-sm text-muted-foreground">
-          {[Math.floor(seconds / 60), seconds % 60].map((n) => String(n).padStart(2, "0")).join(":")}
-        </span>
+        {!paired && (
+          <span role="timer" className="font-mono text-sm text-muted-foreground">
+            {[Math.floor(seconds / 60), seconds % 60].map((n) => String(n).padStart(2, "0")).join(":")}
+          </span>
+        )}
       </div>
-      <p className="text-sm font-medium">{countryName(group.countryRoom, locale)} · {t(`modes.${group.mode}`)}</p>
+      {partner ? (
+        <>
+          <p className="text-sm font-medium wrap-anywhere">
+            {[partner.city, countryName(partner.country, locale)].filter(Boolean).join(", ")}
+          </p>
+          <p className="text-sm text-muted-foreground">{t("search.limitation")}</p>
+        </>
+      ) : (
+        <p className="text-sm font-medium">{countryName(group.countryRoom, locale)} · {t(`modes.${group.mode}`)}</p>
+      )}
       {active?.status === "searching" && active.controls && seconds >= 20 && (
         <ChangeSearch key={active.searchId} group={group} available={available} change={change} />
       )}
       {active && !active.controls ? (
         <p className="text-sm text-muted-foreground">{t("search.otherTab")}</p>
+      ) : paired ? (
+        <>
+          {active.status === "departed" && (
+            <Button type="button" className="min-h-11" onClick={() => start(group)}>{t("search.again")}</Button>
+          )}
+          <Button type="button" variant="outline" className="min-h-11" onClick={leave}>
+            {active.status === "matched" ? t("search.leave") : t("back")}
+          </Button>
+        </>
       ) : (
         <Button type="button" variant="outline" className="min-h-11" onClick={cancel}>{t("search.cancel")}</Button>
       )}

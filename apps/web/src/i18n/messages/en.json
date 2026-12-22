@@ -91,6 +91,12 @@
     "search": {
       "starting": "Starting search…",
       "searching": "Searching",
+      "connecting": "Connecting",
+      "matched": "Match found",
+      "departed": "The other person left",
+      "limitation": "Chat and calls are unavailable in this release.",
+      "leave": "Leave",
+      "again": "Search again",
       "cancel": "Cancel",
       "unknown": "We couldn’t estimate your country. Try again to refresh your location.",
       "retry": "Try again",
