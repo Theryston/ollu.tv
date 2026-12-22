@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { countryName } from "@/features/presence/location-name";
 
@@ -53,6 +54,7 @@ export default function PresenceSimulator({ socket, group, ready, viewer }: {
   const [city, setCity] = useState<string>();
   const [target, setTarget] = useState<CountryRoom>();
   const [quantity, setQuantity] = useState("1");
+  const [queued, setQueued] = useState(false);
   const localCities = cities.filter(([, city]) => city.country === group.countryRoom).map(([key]) => key);
   const destination = city ?? localCities[0] ?? group.countryRoom;
   const countryOnly = countryRoomSchema.safeParse(origin).success;
@@ -80,6 +82,9 @@ export default function PresenceSimulator({ socket, group, ready, viewer }: {
   const busy = !ready || isPending;
   const remaining = simulationLimit - count;
   const changeOrigin = (location: string) => mutate({ action: "origin", location });
+  const add = (locations: string[]) => mutate({
+    action: "add", availability: queued ? "queued" : "online", group: visitorGroup, locations,
+  });
 
   return (
     <Dialog>
@@ -119,6 +124,15 @@ export default function PresenceSimulator({ socket, group, ready, viewer }: {
             <Users aria-hidden className="size-4 shrink-0 text-primary" />
             {t("visitors", { mode: home(`modes.${group.mode}`) })}
           </p>
+          <RadioGroup aria-label={t("availability")} className="grid-cols-2 gap-2" disabled={busy}
+            value={queued ? "queued" : "online"} onValueChange={(value) => setQueued(value === "queued")}>
+            {(["online", "queued"] as const).map((value) => (
+              <RadioGroupItem key={value} value={value}
+                className="justify-center px-1 data-[state=checked]:font-semibold">
+                {t(value)}
+              </RadioGroupItem>
+            ))}
+          </RadioGroup>
           <div className="grid grid-cols-[minmax(0,1fr)_4.5rem] gap-2">
             <Picker label={t("location")} disabled={busy} value={visitorCountryOnly ? "country" : destination}
               change={(value) => setCity(value === "country" ? group.countryRoom : value)}>
@@ -143,14 +157,12 @@ export default function PresenceSimulator({ socket, group, ready, viewer }: {
           </Picker>
           <div className="grid gap-2 min-[460px]:grid-cols-[auto_1fr]">
             <Button className="min-h-11" disabled={busy || remaining < Number(quantity)}
-              onClick={() => mutate({
-                action: "add", group: visitorGroup, locations: Array<string>(Number(quantity)).fill(destination),
-              })}>
+              onClick={() => add(Array<string>(Number(quantity)).fill(destination))}>
               <Plus aria-hidden />{t("add")}
             </Button>
             {localCities.length > 1 && (
               <Button variant="outline" className="min-h-11" disabled={busy || remaining < localCities.length}
-                onClick={() => mutate({ action: "add", group: visitorGroup, locations: localCities })}>
+                onClick={() => add(localCities)}>
                 {t("distribute", { count: localCities.length })}
               </Button>
             )}
