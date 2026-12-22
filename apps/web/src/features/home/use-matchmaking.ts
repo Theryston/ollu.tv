@@ -30,6 +30,7 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
     if (next.status !== "idle") setFailure(null);
     if (!("startedAt" in next)) setTimerStart(undefined);
     latest.current = next;
+    if (returning.current && canceling.current) return;
     setView(next);
   }, []);
 
@@ -41,12 +42,12 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
       canceling.current = null;
     }
     attempt.current = null;
-    if (!returning.current) setView(null);
+    if (!returning.current || canceling.current) setView(null);
     setStarting(null);
     setFailure(null);
   }, []);
 
-  const sendTo = useCallback(async (client: Socket | null, input: MatchCommand): Promise<MatchView | undefined> => {
+  const sendTo = useCallback(async function command(client: Socket | null, input: MatchCommand): Promise<MatchView | undefined> {
     if (!client?.connected) return;
     const connection = client.id;
 
@@ -58,8 +59,9 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
         if (input.action === "cancel" && canceling.current === input.searchId) {
           canceling.current = null;
           const pending = latest.current;
+          if (pending) setView(pending);
           if (pending?.status === "connecting" && pending.controls && pending.searchId === input.searchId) {
-            void sendTo(client, { action: "acknowledge", attemptId: pending.attemptId });
+            void command(client, { action: "acknowledge", attemptId: pending.attemptId });
           }
         }
         // A newer snapshot resolves races between tabs. Avoid showing a
@@ -112,7 +114,10 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
   async function send(input: MatchCommand) {
     if (input.action === "cancel") canceling.current = input.searchId;
     const connection = socket.current?.id;
-    if (!connection || returning.current) return;
+    if (!connection || returning.current) {
+      if (input.action === "cancel") setView(null);
+      return;
+    }
     return mutateAsync({ input, connection });
   }
 

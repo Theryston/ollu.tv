@@ -1,17 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-
-async function start(page: Page, baseURL: string, locale: "en" | "pt-br", origin: string, room: string) {
-  await page.context().addCookies([{ name: "ollu.origin", value: origin, url: baseURL }]);
-  await page.addInitScript((target) => {
-    localStorage.setItem("ollu.country-room", target);
-    localStorage.setItem("ollu.mode", "text");
-  }, room);
-  await page.goto(new URL("/" + locale, baseURL).href);
-  await expect(page.getByRole("status", { name: /Online now|Online agora/ })).toContainText("online");
-  await page.getByRole("button", { name: /Start chatting|Começar a conversar/ }).click();
-  await page.getByRole("checkbox", { name: /18/ }).check();
-  await page.getByRole("button", { name: /Continue|Continuar/ }).click();
-}
+import { expect, test } from "@playwright/test";
+import { enter } from "./match-helpers";
 
 test("a network interruption recovers the same search and match but never undoes Next", async ({
   page, context, browser, baseURL,
@@ -21,11 +9,11 @@ test("a network interruption recovers the same search and match but never undoes
     viewport: page.viewportSize(), colorScheme: "dark", reducedMotion: "reduce",
   });
   try {
-    await start(page, baseURL!, "en", "salvador", "US");
+    await enter(page, baseURL!, "en", "salvador", "US", "text");
     await expect(page.getByRole("heading", { name: "Searching" })).toBeVisible();
     await context.setOffline(true);
     await expect(page.getByRole("status", { name: "Online now" })).toContainText("Reconnecting");
-    await start(peer, baseURL!, "pt-br", "US", "BR");
+    await enter(peer, baseURL!, "pt-br", "US", "BR", "text");
     await expect(peer.getByRole("heading", { name: "Buscando" })).toBeVisible();
     await context.setOffline(false);
     const found = page.getByRole("heading", { name: "Match found" });
@@ -66,14 +54,14 @@ test("a partner can move on after 15 seconds while the queue position lasts 30 s
   const waiting = await browser.newPage(options);
   const peer = await browser.newPage(options);
   try {
-    await start(waiting, baseURL!, "en", "BR", "DE");
+    await enter(waiting, baseURL!, "en", "BR", "DE", "text");
     await expect(waiting.getByRole("heading", { name: "Searching" })).toBeVisible();
     const observer = await browser.newPage({ ...options, storageState: await waiting.context().storageState() });
     try {
       await observer.goto(new URL("/en", baseURL).href);
       await expect(observer.getByRole("button", { name: "Take control" })).toBeVisible();
-      await start(page, baseURL!, "en", "salvador", "US");
-      await start(peer, baseURL!, "pt-br", "US", "BR");
+      await enter(page, baseURL!, "en", "salvador", "US", "text");
+      await enter(peer, baseURL!, "pt-br", "US", "BR", "text");
       await expect(peer.getByRole("heading", { name: "Encontramos alguém" })).toBeVisible();
 
       const offline = performance.now();
@@ -106,17 +94,22 @@ test("Back while offline cancels before a waiting reciprocal Guest can match", a
 }) => {
   const peer = await browser.newPage();
   try {
-    await start(page, baseURL!, "en", "SE", "NO");
+    await enter(page, baseURL!, "en", "SE", "NO", "text");
     await expect(page.getByRole("heading", { name: "Searching" })).toBeVisible();
     await context.setOffline(true);
     await expect(page.getByRole("status", { name: "Online now" })).toContainText("Reconnecting");
+    await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
     await page.goBack();
-    await start(peer, baseURL!, "en", "NO", "SE");
+    await expect(page.getByRole("button", { name: "Start chatting" })).toBeFocused();
+    await enter(peer, baseURL!, "en", "NO", "SE", "text");
     await expect(peer.getByRole("heading", { name: "Searching" })).toBeVisible();
     await context.setOffline(false);
-    await expect(page.getByRole("button", { name: "Start chatting" })).toBeFocused({ timeout: 10_000 });
+    await expect(page.getByRole("status", { name: "Online now" })).toContainText("online", { timeout: 10_000 });
+    await expect(page.getByRole("button", { name: "Start chatting" })).toBeFocused();
     await expect(peer.getByRole("heading", { name: "Searching" })).toBeVisible();
     await expect(page.locator("figcaption")).toContainText("NO · Text");
+    await page.getByRole("button", { name: "Start chatting" }).click();
+    await expect(page.getByRole("heading", { name: "Match found" })).toBeVisible();
   } finally {
     await peer.close();
   }
@@ -139,11 +132,11 @@ test("a failed Cancel offers a retry and leaves the current search responsive", 
     });
   });
   try {
-    await start(page, baseURL!, "en", "DK", "NL");
+    await enter(page, baseURL!, "en", "DK", "NL", "text");
     await expect(page.getByRole("heading", { name: "Searching" })).toBeVisible();
     await page.getByRole("button", { name: "Cancel" }).click();
     await expect(page.getByRole("figure").getByRole("alert")).toContainText("Try again");
-    await start(peer, baseURL!, "en", "NL", "DK");
+    await enter(peer, baseURL!, "en", "NL", "DK", "text");
     await expect(page.getByRole("heading", { name: "Match found" })).toBeVisible();
     await expect(page.getByRole("figure").getByRole("alert")).toHaveCount(0);
     await page.getByRole("button", { name: "Leave", exact: true }).click();
@@ -151,4 +144,33 @@ test("a failed Cancel offers a retry and leaves the current search responsive", 
   } finally {
     await peer.close();
   }
+});
+
+test("a dropped Cancel frame cannot resume the Search", async ({ page, baseURL }) => {
+  let dropped = false;
+  let canceled = false;
+  await page.routeWebSocket((url) => url.pathname === "/socket.io/", (route) => {
+    const server = route.connectToServer();
+    route.onMessage((message) => {
+      if (typeof message === "string" && message.includes('"action":"cancel"')) {
+        if (!dropped) {
+          dropped = true;
+          void server.close();
+          void route.close();
+          return;
+        }
+        canceled = true;
+      }
+      server.send(message);
+    });
+  });
+  await enter(page, baseURL!, "en", "IS", "LU", "voice");
+  await expect(page.getByRole("heading", { name: "Searching" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("button", { name: "Start chatting" })).toBeFocused();
+  await expect.poll(() => canceled, { timeout: 10_000 }).toBe(true);
+  const observer = await page.context().newPage();
+  await observer.goto(new URL("/en", baseURL).href);
+  await expect(observer.getByRole("status", { name: "Online now" })).toContainText("online");
+  await expect(observer.getByRole("button", { name: "Start chatting" })).toBeVisible();
 });

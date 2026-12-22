@@ -1,23 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
+import { holdAcknowledgments, start, visit } from "./match-helpers";
 import { measureMotion } from "./measure-motion";
 import { slowMovement } from "./slow-movement";
-
-async function visit(page: Page, baseURL: string, origin: string, target: string, locale = "en", mode = "text") {
-  await page.context().addCookies([{ name: "ollu.origin", value: origin, url: baseURL }]);
-  await page.addInitScript(({ room, mode }) => {
-    localStorage.setItem("ollu.country-room", room);
-    localStorage.setItem("ollu.mode", mode);
-  }, { room: target, mode });
-  await page.goto(new URL("/" + locale, baseURL).href);
-  await expect(page.getByRole("status", { name: /Online now|Online agora/ })).toContainText("online");
-  await expect(page.getByRole("application")).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
-}
-
-async function start(page: Page) {
-  await page.getByRole("button", { name: /Start chatting|Começar a conversar/ }).click();
-  await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: /Continue|Continuar/ }).click();
-}
 
 async function loseContext(page: Page) {
   await page.getByRole("application").locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
@@ -42,15 +26,7 @@ test("a reservation concentrates on the territory and cancellation restores the 
 }) => {
   const peer = await browser.newPage({ viewport: page.viewportSize(), reducedMotion: "reduce" });
   try {
-    const replies: (() => void)[] = [];
-    await peer.routeWebSocket((url) => url.pathname === "/socket.io/", (socket) => {
-      const server = socket.connectToServer();
-      socket.onMessage((message) => {
-        if (typeof message === "string" && message.includes('"action":"acknowledge"')) {
-          replies.push(() => server.send(message));
-        } else server.send(message);
-      });
-    });
+    const replies = await holdAcknowledgments(peer);
     await Promise.all([
       visit(page, baseURL!, "salvador", "PT"),
       visit(peer, baseURL!, "lisboa", "BR", "pt-br"),

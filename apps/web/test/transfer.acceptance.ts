@@ -1,23 +1,11 @@
-import { expect, test, type Page } from "@playwright/test";
-
-async function start(page: Page, baseURL: string, origin: string, target: string) {
-  await page.context().addCookies([{ name: "ollu.origin", value: origin, url: baseURL }]);
-  await page.addInitScript((room) => {
-    localStorage.setItem("ollu.country-room", room);
-    localStorage.setItem("ollu.mode", "voice");
-  }, target);
-  await page.goto(new URL("/en", baseURL).href);
-  await expect(page.getByRole("status", { name: "Online now" })).toContainText("online");
-  await page.getByRole("button", { name: "Start chatting" }).click();
-  await page.getByRole("checkbox", { name: /18/ }).check();
-  await page.getByRole("button", { name: "Continue" }).click();
-}
+import { expect, test } from "@playwright/test";
+import { enter } from "./match-helpers";
 
 test("one tab takes over a search, responds in the background and hands the same match back", async ({
   page, context, browser, baseURL,
 }, info) => {
   const shots = process.env.OLLU_EVIDENCE_DIR;
-  await start(page, baseURL!, "US", "BR");
+  await enter(page, baseURL!, "en", "US", "BR", "voice");
   await expect(page.getByRole("heading", { name: "Searching" })).toBeVisible();
   const tab = await context.newPage();
   await tab.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
@@ -41,7 +29,7 @@ test("one tab takes over a search, responds in the background and hands the same
   await page.bringToFront();
   const partner = await browser.newPage({ viewport: page.viewportSize() });
   try {
-    await start(partner, baseURL!, "salvador", "US");
+    await enter(partner, baseURL!, "en", "salvador", "US", "voice");
     await expect(partner.getByRole("heading", { name: "Match found" })).toBeVisible();
     await expect(tab.getByRole("heading", { name: "Encontramos alguém" })).toBeVisible();
     await expect(tab).toHaveTitle("Encontramos alguém — Ollu.tv");

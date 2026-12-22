@@ -1,17 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-
-async function enter(page: Page, baseURL: string, locale: "en" | "pt-br", origin: string, target: string) {
-  await page.context().addCookies([{ name: "ollu.origin", value: origin, url: baseURL }]);
-  await page.addInitScript((room) => {
-    localStorage.setItem("ollu.country-room", room);
-    localStorage.setItem("ollu.mode", "video");
-  }, target);
-  await page.goto(new URL("/" + locale, baseURL).href);
-  await expect(page.getByRole("status", { name: /Online now|Online agora/ })).toContainText("online");
-  await page.getByRole("button", { name: /Start chatting|Começar a conversar/ }).click();
-  await page.getByRole("checkbox", { name: /18/ }).check();
-  await page.getByRole("button", { name: /Continue|Continuar/ }).click();
-}
+import { expect, test } from "@playwright/test";
+import { enter, holdAcknowledgments } from "./match-helpers";
 
 test("two independent browsers automatically confirm a Video match and can leave or search again", async ({
   page, browser, baseURL,
@@ -21,18 +9,10 @@ test("two independent browsers automatically confirm a Video match and can leave
   });
   try {
     // Hold one real reply to observe the reservation before either side learns the result.
-    const replies: (() => void)[] = [];
-    await peer.routeWebSocket((url) => url.pathname === "/socket.io/", (socket) => {
-      const server = socket.connectToServer();
-      socket.onMessage((message) => {
-        if (typeof message === "string" && message.includes('"action":"acknowledge"')) {
-          replies.push(() => server.send(message));
-        } else server.send(message);
-      });
-    });
-    await enter(page, baseURL!, "en", "salvador", "US");
+    const replies = await holdAcknowledgments(peer);
+    await enter(page, baseURL!, "en", "salvador", "US", "video");
     await expect(page.getByRole("heading", { name: "Searching" })).toBeVisible();
-    await enter(peer, baseURL!, "pt-br", "US", "BR");
+    await enter(peer, baseURL!, "pt-br", "US", "BR", "video");
     const shots = process.env.OLLU_EVIDENCE_DIR;
     await expect(page.getByRole("heading", { name: "Connecting" })).toBeVisible();
     await expect(peer.getByRole("heading", { name: "Conectando" })).toBeVisible();
@@ -73,8 +53,8 @@ test("Next starts a fresh search and both recent partners can wait or cancel", a
     viewport: page.viewportSize(), colorScheme: "dark", reducedMotion: "reduce",
   });
   try {
-    await enter(page, baseURL!, "en", "salvador", "US");
-    await enter(peer, baseURL!, "pt-br", "US", "BR");
+    await enter(page, baseURL!, "en", "salvador", "US", "video");
+    await enter(peer, baseURL!, "pt-br", "US", "BR", "video");
     const next = page.getByRole("button", { name: "Next", exact: true });
     await expect(next).toBeInViewport();
     await expect(peer.getByRole("button", { name: "Próximo", exact: true })).toBeInViewport();
@@ -92,5 +72,64 @@ test("Next starts a fresh search and both recent partners can wait or cancel", a
     await expect(page.getByRole("button", { name: "Start chatting" })).toBeVisible();
   } finally {
     await peer.close();
+  }
+});
+
+for (const [mode, country] of [["voice", "AT"], ["video", "SK"]] as const) {
+  test(`a domestic ${mode} match requests neither microphone nor camera`, async ({ page, browser, baseURL }) => {
+    const peer = await browser.newPage();
+    try {
+      for (const guest of [page, peer]) {
+        await guest.addInitScript(() => {
+          navigator.mediaDevices.getUserMedia = async () => {
+            sessionStorage.setItem("media-requested", "yes");
+            throw new DOMException("Permission denied", "NotAllowedError");
+          };
+        });
+      }
+      await Promise.all([
+        enter(page, baseURL!, "en", country, country, mode),
+        enter(peer, baseURL!, "pt-br", country, country, mode),
+      ]);
+      await expect(page.getByRole("heading", { name: "Match found" })).toBeVisible();
+      await expect(peer.getByRole("heading", { name: "Encontramos alguém" })).toBeVisible();
+      for (const guest of [page, peer]) {
+        expect(await guest.evaluate(() => sessionStorage.getItem("media-requested"))).toBeNull();
+      }
+      await page.getByRole("button", { name: "Leave", exact: true }).click();
+      await expect(peer.getByRole("heading", { name: "A outra pessoa saiu" })).toBeVisible();
+    } finally {
+      await peer.close();
+    }
+  });
+}
+
+test("a different Mode and a one-sided country choice stay queued while a reciprocal pair matches", async ({
+  page, browser, baseURL,
+}) => {
+  test.setTimeout(50_000);
+  const otherMode = await browser.newPage();
+  const otherCountry = await browser.newPage();
+  const peer = await browser.newPage();
+  try {
+    await Promise.all([
+      enter(page, baseURL!, "en", "CZ", "PL", "text"),
+      enter(otherMode, baseURL!, "en", "PL", "CZ", "video"),
+      enter(otherCountry, baseURL!, "en", "PL", "HU", "text"),
+    ]);
+    for (const guest of [page, otherMode, otherCountry]) {
+      await expect(guest.getByRole("heading", { name: "Searching" })).toBeVisible();
+    }
+    await enter(peer, baseURL!, "en", "PL", "CZ", "text");
+    for (const guest of [page, peer]) {
+      await expect(guest.getByRole("heading", { name: "Match found" })).toBeVisible();
+    }
+    for (const guest of [otherMode, otherCountry]) {
+      await expect(guest.getByRole("heading", { name: "Searching" })).toBeVisible();
+      await guest.getByRole("button", { name: "Cancel" }).click();
+    }
+    await page.getByRole("button", { name: "Leave", exact: true }).click();
+  } finally {
+    await Promise.all([otherMode.close(), otherCountry.close(), peer.close()]);
   }
 });
