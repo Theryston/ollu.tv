@@ -174,7 +174,7 @@ if operation == "disconnect" then
   return 1
 end
 
-if operation == "select" or operation == "resume" or operation == "origin" then
+if operation == "select" or operation == "resume" or operation == "origin" or operation == "simulate" then
   -- With no subscribers there may have been no snapshot since departure.
   local deadline = previous and tonumber(redis.call("ZSCORE", departures, id))
   if deadline and deadline <= now then
@@ -233,7 +233,13 @@ elseif not previous or not redis.call("ZSCORE", tabs, tab) then
 end
 
 redis.call("ZADD", tabs, now + ${leaseMs}, tab)
-redis.call("ZADD", departures, now + ${leaseMs + graceMs}, id)
+if operation == "simulate" then enqueueSimulation(id, tab, group) end
+if string.sub(id, 1, 11) == "simulation:" then
+  renewSimulation(id, now + ${leaseMs})
+  redis.call("ZADD", departures, now + ${leaseMs}, id)
+else
+  redis.call("ZADD", departures, now + ${leaseMs + graceMs}, id)
+end
 redis.call("PEXPIRE", tabs, ${leaseMs})
 -- Bound abandoned namespaces even if every worker stops.
 for _, key in ipairs({groups, totals, departures, origins, revisions, markers, countries}) do redis.call("EXPIRE", key, 90) end
@@ -275,7 +281,7 @@ export class PresenceRepository implements OnModuleDestroy {
     this.redis.on("error", () => {});
   }
 
-  select(connection: PresenceConnection, operation: "select" | "resume", group: PresenceResume) {
+  select(connection: PresenceConnection, operation: "select" | "resume" | "simulate", group: PresenceResume) {
     return this.update(connection, operation, group);
   }
 

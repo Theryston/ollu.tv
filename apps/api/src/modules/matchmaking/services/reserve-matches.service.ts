@@ -1,6 +1,6 @@
 import { Injectable, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
-import { CheckGuestAccessService } from "../../guests/services/check-guest-access.service.js";
 import { MatchmakingRepository } from "../matchmaking.repository.js";
+import { CheckMatchAccessService } from "./check-match-access.service.js";
 
 @Injectable()
 export class ReserveMatchesService implements OnModuleInit, OnModuleDestroy {
@@ -9,7 +9,7 @@ export class ReserveMatchesService implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     private readonly matches: MatchmakingRepository,
-    private readonly access: CheckGuestAccessService,
+    private readonly access: CheckMatchAccessService,
   ) {}
 
   onModuleInit() {
@@ -23,7 +23,7 @@ export class ReserveMatchesService implements OnModuleInit, OnModuleDestroy {
       const [arrivals, candidates] = await this.matches.pending();
       if (!arrivals.length) return;
       const ids = new Set([...arrivals.map(([id]) => id), ...candidates]);
-      const access = await Promise.all(Array.from(ids, async (id) => [id, await this.access.execute(id, true)] as const));
+      const access = await Promise.all(Array.from(ids, async (id) => [id, await this.access.execute(id)] as const));
       await this.matches.reserve(arrivals, Object.fromEntries(access));
     } catch {
       // No arrival is consumed until the reservation script commits.

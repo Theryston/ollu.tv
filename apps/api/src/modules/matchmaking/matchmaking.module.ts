@@ -3,6 +3,7 @@ import { GuestsModule } from "../guests/guests.module.js";
 import { MatchmakingRepository } from "./matchmaking.repository.js";
 import { AcknowledgeMatchService } from "./services/acknowledge-match.service.js";
 import { CancelSearchService } from "./services/cancel-search.service.js";
+import { CheckMatchAccessService } from "./services/check-match-access.service.js";
 import { LeaveMatchService } from "./services/leave-match.service.js";
 import { NextMatchService } from "./services/next-match.service.js";
 import { PublishMatchesService } from "./services/publish-matches.service.js";
@@ -19,7 +20,7 @@ const actions = [
 
 @Module({
   imports: [GuestsModule],
-  providers: [MatchmakingRepository, ReserveMatchesService, ...actions],
+  providers: [MatchmakingRepository, CheckMatchAccessService, ReserveMatchesService, ...actions],
   exports: actions,
 })
 export class MatchmakingModule {}

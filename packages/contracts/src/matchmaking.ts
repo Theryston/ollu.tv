@@ -27,6 +27,7 @@ export const searchViewSchema = z.strictObject({
 });
 export const matchPartnerSchema = z.strictObject({
   country: originCountrySchema, city: originCitySchema.optional(), region: originRegionSchema.optional(),
+  simulated: z.literal(true).optional(),
 });
 export type MatchPartner = z.infer<typeof matchPartnerSchema>;
 

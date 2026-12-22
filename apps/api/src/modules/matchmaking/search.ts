@@ -120,6 +120,7 @@ local function takeControl(state, tab, resumeId)
 end
 
 local function release(state, restore)
+  if state.simulated and (not restore or not reachable(state)) then return remove(state) end
   if not restore then
     -- Reservation or acknowledgment caught a denial before the access sweep.
     -- Leave the identity due for revocation even after removing this attempt.
@@ -132,8 +133,23 @@ local function release(state, restore)
 end
 
 local function depart(state)
+  -- A queued local visitor stays available for the lifetime of its owner.
+  if state.simulated then
+    if not reachable(state) then return remove(state) end
+    state.pairId, state.partner, state.losses, state.startedAt = nil, nil, nil, now
+    return enqueue(state)
+  end
   state.status, state.partner, state.peer = "departed", nil, nil
   save(state)
+end
+
+local function stopParticipation(id, revoked)
+  local state = load(id)
+  if not state or (state.pairId and not revoked) then return end
+  if state.status == "connecting" then release(load(state.peer), true) end
+  if paired(state) then depart(load(state.peer)) end
+  remove(state)
+  if not revoked then redis.call("SADD", prefix .. "interruptions", id) end
 end
 
 local function lost(state, since)
@@ -155,6 +171,10 @@ end
 local function expireController(state)
   local deadline = leaseEnd(state)
   if deadline > now then return false end
+  if state.simulated then
+    stopParticipation(state.id, true)
+    return true
+  end
   if not state.recoverUntil then lost(state, deadline) end
   -- Measure grace from the missed lease even when every worker was stopped.
   if state.recoverUntil <= now then
@@ -169,10 +189,7 @@ local function expire(state)
   if paired(state) then return expireController(load(state.peer)) end
   if state.status ~= "connecting" then return false end
   local peer = load(state.peer)
-  if leaseEnd(peer) <= now then
-    lost(peer, leaseEnd(peer))
-    return true
-  end
+  if expireController(peer) then return true end
   local attemptEnd = state.deadline
   if attemptEnd > now then return false end
   for _, participant in ipairs({state, peer}) do

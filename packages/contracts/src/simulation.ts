@@ -38,6 +38,7 @@ export const simulationCommandSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("origin"), location }),
   z.strictObject({
     action: z.literal("add"),
+    availability: z.enum(["online", "queued"]).optional(),
     group: presenceGroupSchema,
     locations: z.array(location).min(1).max(simulationLimit),
   }),

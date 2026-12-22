@@ -7,7 +7,7 @@ local function location(state)
   local group = state.group.countryRoom .. ":" .. state.group.mode
   local marker = redis.call("HGET", presence .. "markers", group .. ":" .. origin)
   local point = marker and cjson.decode(marker) or {}
-  return {country = state.origin, city = point.city, region = point.region}
+  return {country = state.origin, city = point.city, region = point.region, simulated = state.simulated}
 end
 
 local function confirm(state, peer, pairId, age)

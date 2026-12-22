@@ -5,7 +5,8 @@ import { recentPartners } from "./recent-partners.js";
 // claim so a worker can stop at any point without losing an arrival.
 export const pending = transitions + `
 for _, id in ipairs(redis.call("ZRANGEBYSCORE", controllers, "-inf", now, "LIMIT", 0, 256)) do
-  expire(load(id))
+  local state = load(id)
+  if state then expire(state) end
 end
 local expired = redis.call("ZRANGEBYSCORE", due, "-inf", now, "LIMIT", 0, 256)
 local arrivals, repeats, pools, ids = {}, {}, {}, {}
@@ -55,7 +56,7 @@ local function candidate(state, pool, id)
   if not other or not searching(other) or waiting(other) ~= pool then
     redis.call("ZREM", pool, id)
     redis.call("ZREM", pool .. ":priority", id)
-  elseif eligible(other) then
+  elseif not (state.simulated and other.simulated) and eligible(other) then
     return other
   end
 end
@@ -150,6 +151,7 @@ local function connect(state, peer, attemptId)
   state.deadline = now + 5000
   redis.call("ZADD", due, state.deadline, state.id)
   state.status, state.peer, state.attemptId = "connecting", peer.id, attemptId
+  if state.simulated then state.acknowledged = true end
   save(state)
 end
 

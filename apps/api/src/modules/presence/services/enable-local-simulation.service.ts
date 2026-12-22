@@ -58,12 +58,13 @@ export class EnableLocalSimulationService {
       } else {
         if (visitors.length + input.locations.length > simulationLimit) return false;
         const origins = input.locations.map(localTestOrigin);
-        if (origins.some((origin) => !origin)) return false;
+        const queued = input.availability === "queued";
+        if (origins.some((origin) => !origin || (queued && origin.precision === "unknown"))) return false;
         // The socket owns these Redis leases. No Guest credentials or users are created.
         await Promise.all(origins.map((origin) => {
           const id = `simulation:${randomUUID()}`;
           visitors.push(id);
-          return this.presence.select({ guestId: id, tab: socket.id, origin }, "resume", input.group);
+          return this.presence.select({ guestId: id, tab: socket.id, origin }, queued ? "simulate" : "resume", input.group);
         }));
       }
       return true;
