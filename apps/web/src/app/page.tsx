@@ -65,7 +65,7 @@ function PreferenceRadioGroup<Choice extends string>({
               className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border bg-background px-3 has-checked:border-ring"
             >
               <input
-                className="size-4 accent-primary"
+                className="size-4 accent-foreground"
                 type="radio"
                 name={name}
                 value={option}
