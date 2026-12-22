@@ -31,8 +31,10 @@ export class MatchmakingRepository implements OnModuleDestroy {
   private readonly redis: Redis;
   private readonly prefix: string;
   private readonly presence: string;
+  private readonly encounterAgeMs: number;
 
   constructor(config: AppConfig) {
+    this.encounterAgeMs = config.localTestEncounterAgeMs;
     this.prefix = `${config.presenceNamespace}:match:`;
     this.presence = `${config.presenceNamespace}:presence:`;
     this.redis = new Redis(config.redisUrl, {
@@ -70,7 +72,7 @@ export class MatchmakingRepository implements OnModuleDestroy {
 
   acknowledge(id: string, tab: string, attemptId: string, peer: string, allowed: boolean, peerAllowed: boolean) {
     return this.command(acknowledge, id, tab, attemptId, peer, Number(allowed), Number(peerAllowed),
-      randomUUID(), randomUUID());
+      randomUUID(), randomUUID(), this.encounterAgeMs);
   }
 
   async pending() {

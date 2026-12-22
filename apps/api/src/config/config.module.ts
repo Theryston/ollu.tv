@@ -19,6 +19,7 @@ const environment = z.object({
   PRESENCE_NAMESPACE: z.string().regex(/^[a-zA-Z0-9_-]+$/).default("ollu"),
   NODE_ENV: z.string().optional(),
   LOCAL_TEST_ORIGINS: z.enum(["true", "false"]).default("false"),
+  LOCAL_TEST_ENCOUNTER_AGE_MS: z.coerce.number().int().min(0).max(86_400_000).default(0),
   LOCAL_GEOJS: z.enum(["true", "false"]).default("false"),
   TRUSTED_PROXIES: z.string().optional(),
   CLOUDFLARE_TRUSTED_PROXIES: z.string().optional(),
@@ -46,6 +47,7 @@ export class AppConfig {
   readonly redisUrl;
   readonly presenceNamespace;
   readonly localTestOrigins;
+  readonly localTestEncounterAgeMs;
   readonly localGeoJS;
   readonly localSimulation;
   readonly trustProxy;
@@ -74,6 +76,8 @@ export class AppConfig {
     this.localGeoJS = loopback && localWeb && directDev && settings.LOCAL_GEOJS === "true";
     this.localTestOrigins = loopback && !this.localGeoJS && settings.LOCAL_TEST_ORIGINS === "true"
       && (settings.NODE_ENV === "test" || settings.NODE_ENV === "development");
+    this.localTestEncounterAgeMs = settings.NODE_ENV === "test" && this.localTestOrigins
+      ? settings.LOCAL_TEST_ENCOUNTER_AGE_MS : 0;
     this.localSimulation = loopback && localWeb && (directDev || (settings.NODE_ENV === "test" && this.localTestOrigins));
     this.trustProxy = compileTrustedProxies("TRUSTED_PROXIES", settings.TRUSTED_PROXIES);
     this.trustCloudflare = compileTrustedProxies(

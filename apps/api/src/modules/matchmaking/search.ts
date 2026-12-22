@@ -24,10 +24,23 @@ local function waiting(state)
   return prefix .. "waiting:" .. state.origin .. ":" .. state.group.countryRoom .. ":" .. state.group.mode
 end
 
+local function reciprocal(state)
+  return prefix .. "waiting:" .. state.group.countryRoom .. ":" .. state.origin .. ":" .. state.group.mode
+end
+
+local function searching(state)
+  return state.status == "searching" or state.status == "waiting-for-new"
+end
+
 local function unqueue(state)
   local pool = waiting(state)
   redis.call("ZREM", pool, state.id)
   redis.call("ZREM", pool .. ":priority", state.id)
+  if redis.call("SREM", pool .. ":repeats", state.id) == 1 then
+    for _, id in ipairs(redis.call("SMEMBERS", reciprocal(state) .. ":repeats")) do
+      redis.call("ZADD", due, now, id)
+    end
+  end
 end
 
 local function available(state)
@@ -38,6 +51,7 @@ end
 
 local function enqueue(state)
   state.status = "searching"
+  state.availableAt = now
   state.peer, state.attemptId, state.deadline, state.acknowledged = nil, nil, nil, nil
   redis.call("ZADD", due, now, state.id)
   save(state)
@@ -107,7 +121,7 @@ if not state or (searchId and state.searchId ~= searchId) then return "stale" en
 if state.tab ~= tab then return "not-controller" end
 if state.status == "connecting" then
   if not expire(state) then release(load(state.peer), true) end
-elseif state.status ~= "searching" and searchId then
+elseif not searching(state) and searchId then
   return "stale"
 elseif state.status == "matched" then
   depart(load(state.peer))
