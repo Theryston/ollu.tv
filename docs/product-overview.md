@@ -1,0 +1,60 @@
+# Ollu.tv product overview
+
+Approved product direction for the first public release. The work areas below guide the specification and implementation of each part of the product.
+
+## User experience
+
+Starting a conversation with a stranger should take only a few choices. A person selects a country room and a mode and is matched with someone in the same room and mode. They can leave and look for another conversation at any time. The interface should feel familiar to people who use random chat services, with a light, polished visual identity.
+
+- **Text** lets participants exchange messages, photos, and videos. Photos and videos can be regular or view-once.
+- **Voice** provides an audio call with the same chat alongside it.
+- **Video** provides an audio and video call with the same chat alongside it.
+
+The first release will be public, for people aged 18 and over, with country rooms for Brazil and the United States. The interface will be available in Brazilian Portuguese and English, independently of the selected room. All modes require age confirmation before entry. Guests can join without an email address or invitation and can chat, skip, and report. An optional account lets participants recover their identity on another device. Administrative access requires an authorized account.
+
+## Moderation
+
+Each report appears in the dashboard with the conversation history, including messages. Reporting an active conversation ends the match. Participants can report their last conversation for up to ten minutes after it ends. The administrator can open any conversation in an account or guest's history and review its messages and any recording. The system automatically logs who accessed each conversation and when. The official instance starts with one administrator, who intends to consult conversation history only in serious cases.
+
+The recipient can open a view-once photo or video once. The administrator can reopen it in the dashboard, where it remains labeled as view-once. The product preference is to explain this rule in the terms of use.
+
+Three valid reports from distinct people against the same participant within 30 days trigger an automatic ban. It counts toward escalation as soon as it is issued. An administrator can act on the first report. Bans apply across all rooms and modes and last 24 hours for the first ban, seven days for the second, and indefinitely for the third. Each new automatic ban requires three new reports. The administrator can reverse a ban issued in error or lift it early. A reversal removes the ban from the escalation count, and an early unban keeps it in the count. The indefinite ban screen directs the participant to request a review by email. The contact on the official instance is `devtheryston@gmail.com`.
+
+## Guest identity
+
+The backend issues a guest identifier to track the session, conversation history, and moderation status. The free version of FingerprintJS helps flag attempts to return with a new identity. IP addresses help limit high-volume abuse through temporary rate limits. Fingerprints can match across browsers and IP addresses can be shared. If it is unclear whether reports came from distinct people, the case goes to review before an automatic ban takes effect. History and bans are tied to the identity issued by the service. [FingerprintJS](https://github.com/fingerprintjs/fingerprintjs) · [FingerprintJS license](https://github.com/fingerprintjs/fingerprintjs/blob/master/docs/licensing.md) · [IP address sharing, RFC 6269](https://datatracker.ietf.org/doc/html/rfc6269)
+
+## Distribution and data
+
+The service will be an open-source monorepo with a web application and backend. It must support self-hosting with independent moderation and data. All conversations have a history. Voice calls retain the complete audio, and video calls retain the complete audio and video. Recordings are stored in S3, configured through environment variables. Video recordings are compressed in HD. The product preference is to retain history without automatic expiration and disclose recording in the terms of use. The policy for real user data still requires validation.
+
+Self-hosted LiveKit is the candidate for voice, video, and recording to S3. The decision depends on testing media quality, recording coverage from the start of each call, costs with concurrent calls, and operation on a self-hosted instance. The web application and backend remain responsible for identity, queues, chat, reports, and bans. [LiveKit Egress](https://docs.livekit.io/transport/self-hosting/egress/) · [Recording destinations](https://docs.livekit.io/transport/media/ingress-egress/egress/outputs/)
+
+## Before testing with real participants
+
+Validate the rules for audio and video recording where participants are physically located. The country room is a matchmaking preference. Also validate the lawful basis for processing, the need for retention, deletion, and the storage location. Brazil's LGPD calls for deletion once processing ends, subject to exceptions for retention. California and Florida have their own rules for consent to record communications. [LGPD, Articles 6, 15, 16, and 33](https://planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709compilado.htm) · [California, Section 632](https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=PEN&sectionNum=632.) · [Florida, Section 934.03](https://www.flsenate.gov/Laws/Statutes/2025/934.03)
+
+Validate that the entry flow meets applicable age assurance requirements. In Brazil, Article 9 of the Digital Child and Adolescent Statute prohibits relying on self-declaration alone in the situations it covers. [Digital Child and Adolescent Statute, Article 9](https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2025/lei/l15211.htm) · [ANPD age assurance guidance](https://www.gov.br/anpd/pt-br/assuntos/noticias/anpd-publica-guia-sobre-mecanismos-de-afericao-de-idade-e-estende-prazo-para-plataformas-se-adaptarem-a-implantacao-dessas-solucoes)
+
+## Work areas
+
+All work areas are part of the first public release. The [roadmap](roadmap.md) sets out the build order, expected outcomes, and work that can proceed in parallel.
+
+| Work area | Expected outcome |
+| --- | --- |
+| Foundation and interface | A locally runnable monorepo, responsive web application, backend, Brazilian Portuguese and English interface, and independent language and country selection. |
+| Identity and entry | Guest sessions, optional recoverable accounts, age confirmation in all three modes, and authorized administrative access. |
+| Matchmaking and chat | Queues by country and mode, one-to-one conversations, a Next button, shared chat, and regular or view-once photos and videos. |
+| Voice, video, and recording | Calls with chat, complete audio and video as applicable to the mode, compressed HD video recordings, and upload to S3. |
+| Moderation and review | Reporting during the conversation and for ten minutes after it ends, history review, access logs, and progressive global bans with reversal and early unbanning. |
+| Installation and launch | Reproducible self-hosting, queues and recording under concurrent use, privacy and age assurance validation, and preparation for the first public release. |
+
+The framework, database, sign-in flow, and infrastructure for the official instance can be specified within their respective work areas. This overview establishes the scope and expected outcome of each area before implementation begins.
+
+## Decision records
+
+- [Matchmaking by country room](adr/0001-matchmaking-by-country-room.md)
+- [Complete conversation history for moderation](adr/0002-conversation-history-for-moderation.md)
+- [Progressive bans with review](adr/0003-progressive-bans-with-review.md)
+- [Guest identity and abuse signals](adr/0004-guest-identity-and-abuse-signals.md)
+- [Ollu.tv glossary](../GLOSSARY.md)
