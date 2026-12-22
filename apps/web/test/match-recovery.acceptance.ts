@@ -104,7 +104,7 @@ test("Back while offline cancels before a waiting reciprocal Guest can match", a
     await enter(peer, baseURL!, "en", "NO", "SE", "text");
     await expect(peer.getByRole("heading", { name: "Searching" })).toBeVisible();
     await context.setOffline(false);
-    await expect(page.getByRole("status", { name: "Online now" })).toContainText("online", { timeout: 10_000 });
+    await expect(page.getByRole("status", { name: "Online now" })).toHaveText(/^\d+ online/, { timeout: 10_000 });
     await expect(page.getByRole("button", { name: "Start chatting" })).toBeFocused();
     await expect(peer.getByRole("heading", { name: "Searching" })).toBeVisible();
     await expect(page.locator("figcaption")).toContainText("NO · Text");
