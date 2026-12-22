@@ -61,6 +61,15 @@ test("the 2D map follows real country totals, missing origins and reconnections"
     await expect(map.getByRole("img")).toHaveAccessibleName("You · Salvador, Brazil");
     await page.getByRole("button", { name: "By country" }).click();
     await expect(countries).toHaveText(["Brazil 1"]);
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("radio", { name: "United States" }).click();
+    await expect(arc).toHaveAccessibleName("Illustrative arc · United States");
+    await mobile.getByRole("radio", { name: "Vídeo" }).tap();
+    await expect(peer.getByRole("img", { name: "Arco ilustrativo · Brasil" })).toBeVisible();
+    await expect(peer.getByText("BR · 0", { exact: true })).toBeVisible();
+    await page.getByRole("radio", { name: "Brazil" }).click();
+    await expect(peer.getByText("BR · 1", { exact: true })).toBeVisible();
   } finally {
     await Promise.all([mobile.close(), unknown.close()]);
   }

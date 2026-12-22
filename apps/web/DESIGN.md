@@ -47,6 +47,8 @@ Use thin borders, compact controls, and generous space around major sections. Us
 4. **Room preview.** Center an interactive Earth on the selected Country Room. Use fine curved grid lines, translucent green land and a stronger tint for the selected country. Keep the Room and Mode visible outside the graphics surface. Dragging, zooming and returning to the selected country leave the form unchanged. Display activity only when backed by service data.
 5. **Supporting information.** Use a compact strip below the panel for how Country Rooms work, Guest access, and leaving or reporting a Conversation. Keep safety information reachable from the footer.
 
+When the selected Country Room differs from the visitor's estimated country, keep the arc aimed at the selected country. Label its endpoint with the number of people from that country in the current room and mode. Use a hollow marker and zero when nobody in the group is from there. The header counts everyone in the group, including the viewer. When browsing their own country, visitors see the arc cycle through other participants' countries only while there are other visible points.
+
 ### Responsive layout
 
 | Layout | Behavior |

@@ -21,9 +21,11 @@ test("interrupted counts stay with their group and recover automatically in both
     await expect(peerStatus).toHaveText("2 online");
 
     const globe = peer.getByRole("application");
-    const arc = globe.getByRole("img", { name: "Arco ilustrativo · Brasil" });
+    const arc = globe.getByRole("img", { name: "Arco ilustrativo · Estados Unidos" });
+    const target = globe.getByText("US · 0", { exact: true });
     await globe.scrollIntoViewIfNeeded();
     await expect(arc).toBeVisible({ timeout: 15_000 });
+    await expect(target).toBeVisible();
     const moving = () => arc.evaluate((graphic) =>
       graphic.getAnimations({ subtree: true }).some((animation) => animation.playState === "running"),
     );
@@ -44,7 +46,9 @@ test("interrupted counts stay with their group and recover automatically in both
     await expect(countries).toHaveText(["Portugal 1"]);
     await peer.keyboard.press("Escape");
     await expect(peerStatus).toHaveText("1 online · Só você");
-    await expect(arc).toHaveCount(0);
+    await expect(arc).toBeVisible();
+    await expect(target).toBeVisible();
+    await expect(globe.getByRole("img", { name: "Brasil · 1 online" })).toHaveCount(0);
 
     await page.getByRole("radio", { name: "Voice" }).click();
     await expect(status).toHaveText("2 online");

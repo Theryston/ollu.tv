@@ -115,6 +115,13 @@
   white-space: normal;
 }
 
+.point[data-empty=true],
+.label[data-empty=true]::before {
+  background: var(--card);
+  border: 1px solid var(--primary);
+  box-shadow: none;
+}
+
 .label[data-below=true] {
   transform: translate(-50%, 18px);
 }

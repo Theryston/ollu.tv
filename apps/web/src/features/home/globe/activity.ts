@@ -22,13 +22,24 @@ function projection(view: View, width: number, height: number) {
   };
 }
 
-export function activity(presence: PresenceView, view: View, width: number, height: number, simplified: boolean) {
-  const { countries, origin } = presence;
+export function globeActivity({ countries, origin, group }: PresenceView) {
+  const target = origin.precision !== "unknown" && origin.country !== group.countryRoom
+    ? group.countryRoom : undefined;
+  const entries = Object.entries(countries);
+  // Reserve the first destination point even while the selected country has no Guests.
+  if (target && !countries[target]) entries.push([target, 0]);
+  return { entries, origin, target };
+}
+
+export function projectActivity(
+  { entries, origin }: ReturnType<typeof globeActivity>,
+  view: View, width: number, height: number, simplified: boolean,
+) {
   const project = projection(view, width, height);
   const destinations: Marker[] = [];
   const extra: Marker[] = [];
   let viewer: Marker | undefined;
-  for (const [country, count] of Object.entries(countries)) {
+  for (const [country, count] of entries) {
     const samples = atlas[country];
     if (!samples) continue;
     const local = origin.precision !== "unknown" && origin.country === country;
@@ -42,7 +53,7 @@ export function activity(presence: PresenceView, view: View, width: number, heig
     }
 
     const others = count - (local ? 1 : 0);
-    const density = Math.ceil(Math.log2(others + 1));
+    const density = count === 0 ? 1 : Math.ceil(Math.log2(others + 1));
     let rank = 0;
     let visible = 0;
     for (let index = 1; rank < density && index < samples.length; index++) {

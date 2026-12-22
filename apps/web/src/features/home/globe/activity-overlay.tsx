@@ -2,7 +2,7 @@ import type { PresenceView } from "@ollu/contracts";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useCallback, useMemo, useState, type MouseEvent } from "react";
 import { countryName } from "@/features/presence/country-name";
-import { activity, previewArc } from "./activity";
+import { globeActivity, previewArc, projectActivity } from "./activity";
 import styles from "./activity-overlay.module.css";
 import type { View } from "./view";
 
@@ -22,21 +22,24 @@ export function ActivityOverlay({ view, presence, animated, simplified }: Props)
   }, []);
   const [inspecting, inspect] = useState<string>();
   const [turn, advance] = useState(0);
-  const { viewer, points, destinations } = activity(presence, view, width, height, simplified);
-  const destination = viewer && destinations.length ? destinations[turn % destinations.length] : undefined;
+  const activity = useMemo(() => globeActivity(presence), [presence]);
+  const { target, entries } = activity;
+  const { viewer, points, destinations } = projectActivity(activity, view, width, height, simplified);
+  const destination = target
+    ? destinations.find((point) => point.country === target)
+    : viewer && destinations.length ? destinations[turn % destinations.length] : undefined;
   const path = viewer && destination && previewArc(viewer, destination, width, height);
   const selected = points.find((point) => point.id === inspecting);
   const you = t("origins.you");
   const city = presence.origin.precision === "city" ? presence.origin.city : null;
-  const labels = useMemo(() => {
-    const entries = Object.entries(presence.countries);
-    return Object.fromEntries(entries.map(([code, count]) => [
-      code, t("globe.activity", { country: countryName(code, locale), count }),
-    ]));
-  }, [presence.countries, locale, t]);
+  const labels = useMemo(() => Object.fromEntries(entries.map(([code, count]) => [
+    code, t("globe.activity", { country: countryName(code, locale), count }),
+  ])), [entries, locale, t]);
 
   const below = viewer && viewer.y < height - 46 &&
     (viewer.y < 46 || !destination || viewer.y >= destination.y);
+  const destinationBelow = destination && destination.y < height - 46 &&
+    (destination.y < 46 || !viewer || destination.y > viewer.y);
   const left = (x: number, margin: number) => Math.max(margin, Math.min(width - margin, x));
 
   // Pick the nearest point so overlapping tap areas never steal each other's events.
@@ -80,7 +83,7 @@ export function ActivityOverlay({ view, presence, animated, simplified }: Props)
             pathLength={100}
             className={styles.travel}
             onAnimationIteration={() => {
-              if (destinations.length > 1) advance((turn) => turn + 1);
+              if (!target && destinations.length > 1) advance((turn) => turn + 1);
             }}
           />
         </svg>
@@ -94,6 +97,7 @@ export function ActivityOverlay({ view, presence, animated, simplified }: Props)
             ? `${you} · ${city ? city + ", " : ""}${countryName(point.country, locale)}`
             : labels[point.country]}
           className={point === viewer ? styles.origin : styles.point}
+          data-empty={point.count === 0}
           data-highlight={point === destination || point === selected}
           style={{ left: point.x, top: point.y }}
         />
@@ -108,12 +112,13 @@ export function ActivityOverlay({ view, presence, animated, simplified }: Props)
           {you} · {city ?? viewer.country}
         </span>
       )}
-      {destination && !selected && (below ? destination.y > 46 : destination.y < height - 46) && (
+      {destination && !selected && (
         <span
           aria-hidden
           className={styles.label}
-          data-below={!below}
+          data-below={destinationBelow}
           style={{ left: left(destination.x, 52), top: destination.y }}
+          data-empty={destination.count === 0}
         >
           {destination.country} · {format.number(destination.count)}
         </span>
@@ -122,6 +127,7 @@ export function ActivityOverlay({ view, presence, animated, simplified }: Props)
         <span
           role="tooltip"
           className={styles.label}
+          data-empty={selected.count === 0}
           data-below={selected.y < 64}
           style={{ left: left(selected.x, selected === viewer ? 32 : 108), top: selected.y }}
         >
