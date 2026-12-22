@@ -1,14 +1,14 @@
 import type { CountryRoom } from "@ollu/contracts";
 import { useTheme } from "next-themes";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { countryTints, earthTexture, preparePicking } from "./texture";
+import { countryTints, earthTexture, preparePicking, type Highlight } from "./texture";
 import { radius, type View } from "./view";
 
 type MapProps = {
   view: View;
   room: CountryRoom;
   available: readonly CountryRoom[];
-  sweep: boolean;
+  highlight: Highlight;
   onReady: () => void;
   onFailure: () => void;
 };
@@ -67,7 +67,7 @@ function project(map: ImageData, frame: ImageData, view: View, tints: Float32Arr
   }
 }
 
-export function CanvasMap({ view, room, available, sweep, onReady, onFailure }: MapProps) {
+export function CanvasMap({ view, room, available, highlight, onReady, onFailure }: MapProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const territory = useRef<HTMLCanvasElement>(null);
   const [map, setMap] = useState<ImageData>();
@@ -128,12 +128,12 @@ export function CanvasMap({ view, room, available, sweep, onReady, onFailure }: 
       observer.disconnect();
       clearTimeout(idle);
     };
-  }, [map, view, room, available, resolvedTheme, onReady, onFailure, sweep]);
+  }, [map, view, room, available, resolvedTheme, onReady, onFailure, highlight]);
 
   return (
     <>
       <canvas aria-hidden ref={canvas} className="absolute inset-0 size-full" />
-      {sweep && <canvas aria-hidden ref={territory} className="absolute inset-0 size-full" data-sweep />}
+      {highlight && <canvas aria-hidden ref={territory} className="absolute inset-0 size-full" data-highlight={highlight} />}
     </>
   );
 }

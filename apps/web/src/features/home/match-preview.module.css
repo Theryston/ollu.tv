@@ -35,7 +35,15 @@
   mask-image: linear-gradient(transparent, black 9% 91%, transparent);
 }
 
-.geography [data-sweep] {
+.geography [data-highlight=pulse] {
+  animation: concentrate 1.22s ease-in-out infinite;
+}
+
+@keyframes concentrate {
+  50% { opacity: .2 }
+}
+
+.geography [data-highlight=sweep] {
   --pitch: calc(43.5cqmin * var(--zoom));
   mask-image: linear-gradient(100deg, transparent 50%, black 93%, transparent 94%);
   mask-size: var(--pitch) 100%;

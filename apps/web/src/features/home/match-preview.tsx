@@ -10,12 +10,14 @@ import { countryName } from "@/features/presence/location-name";
 import { globeActivity } from "./globe/activity";
 import { ActivityOverlay } from "./globe/activity-overlay";
 import { CanvasMap } from "./globe/canvas-map";
+import { Destination, useDestination } from "./globe/destination";
 import { useGlobeView } from "./globe/view";
 import styles from "./match-preview.module.css";
 import { PresenceStatus } from "./presence-status";
 import type { Presence } from "./use-presence";
 import { useSearchExpansion } from "./use-search-expansion";
 
+const noOtherTerritories: CountryRoom[] = [];
 const Earth = dynamic(() => import("./globe/earth"), { ssr: false });
 
 class RendererBoundary extends Component<{ children: ReactNode; onFailure: () => void }> {
@@ -40,7 +42,7 @@ type PreviewProps = {
   presence: Presence;
   available: readonly CountryRoom[];
   onSelect: (country: CountryRoom) => void;
-  searchState: MatchView["status"] | "starting";
+  searchState: Exclude<MatchView, { status: "idle" }> | "idle" | "starting";
   controls: ReactNode;
 };
 
@@ -49,6 +51,7 @@ export function MatchPreview({
 }: PreviewProps) {
   const t = useTranslations("home.globe");
   const locale = useLocale();
+  const status = useTranslations("home.search");
   const [renderer, setRenderer] = useState<"globe" | "map" | "unavailable">("globe");
   const [simplified, setSimplified] = useState(false);
   const simplify = useCallback(() => setSimplified(true), []);
@@ -59,16 +62,22 @@ export function MatchPreview({
     setRenderer("map");
   }, []);
   const unavailable = useCallback(() => setRenderer("unavailable"), []);
-  const expanded = searchState !== "idle";
-  const settled = searchState === "matched" || searchState === "departed";
-  const searching = expanded && !settled && searchState !== "connecting";
+  const state = typeof searchState === "string" ? searchState : searchState.status;
+  const expanded = state !== "idle";
+  const pair = typeof searchState !== "string" && "partner" in searchState ? searchState : undefined;
+  const result = useDestination(pair, presence.view);
+  const settled = !!pair || state === "departed";
+  const searching = state === "searching" || state === "waiting-for-new" || state === "starting";
   const activity = useMemo(() => presence.view && globeActivity(presence.view), [presence.view]);
   const [destinationId, setDestinationId] = useState<string>();
   const city = searching && activity
     ? activity.destinations.find(({ id }) => id === destinationId) ?? activity.destinations[0] : undefined;
   const { view, reset, zoom, canZoomIn, canZoomOut, observe, interactions, animated, visible, paused } =
-    useGlobeView(room, presence.view?.origin, expanded, city);
-  const sweep = searching && !city && animated && presence.status === "live";
+    useGlobeView(room, presence.view?.origin, expanded, result?.point ?? city, pair?.pairId);
+  const connecting = state === "connecting";
+  const highlight = connecting ? (animated ? "pulse" : "steady")
+    : searching && !city && animated && presence.status === "live" ? "sweep" : undefined;
+  const territories = connecting || settled ? noOtherTerritories : available;
   const panel = useSearchExpansion(expanded, settled, observe);
   const position = useId();
   const help = useId();
@@ -103,9 +112,11 @@ export function MatchPreview({
             aria-describedby={settled ? help : `${position} ${help}`}
           >
             {!ready && <p className={styles.notice}>{t("loading")}</p>}
-            <div className={styles.geography} data-cropped={expanded && view.zoom > 1.12}>
+            <div className={styles.geography} data-cropped={expanded && view.zoom > 1.12}
+              role={connecting ? "img" : undefined}
+              aria-label={connecting ? `${status("connecting")} · ${countryName(room, locale)}` : undefined}>
               {renderer === "map" ? (
-                <CanvasMap view={view} room={room} available={available} sweep={sweep}
+                <CanvasMap view={view} room={room} available={territories} highlight={highlight}
                   onReady={onReady} onFailure={unavailable} />
               ) : (
                 <RendererBoundary onFailure={showMap}>
@@ -113,8 +124,8 @@ export function MatchPreview({
                     <Earth
                       view={view}
                       room={room}
-                      available={available}
-                      sweep={sweep}
+                      available={territories}
+                      highlight={highlight}
                       visible={visible}
                       simplified={simplified}
                       onSlow={simplified ? showMap : simplify}
@@ -125,7 +136,8 @@ export function MatchPreview({
                 </RendererBoundary>
               )}
             </div>
-            {ready && presence.view && activity && (
+            {ready && result?.point && <Destination result={result} view={view} />}
+            {ready && (state === "idle" || searching) && presence.view && activity && (
               <ActivityOverlay
                 view={view}
                 presence={presence.view}
@@ -140,7 +152,7 @@ export function MatchPreview({
               />
             )}
           </div>
-          <span className="sr-only" id={help}>{t(expanded ? "searchInstructions" : "instructions")}</span>
+          <span className="sr-only" id={help}>{t(pair ? "destinationInstructions" : expanded ? "searchInstructions" : "instructions")}</span>
           {!settled && <span id={position} className={styles.position}>
             <span className="sr-only">{t("position", { coordinates })}</span>
             <span aria-hidden>{coordinates}</span>
@@ -152,7 +164,7 @@ export function MatchPreview({
               { Icon: Minus, label: t("zoomOut"), action: () => zoom(-0.25), disabled: !canZoomOut },
               {
                 Icon: LocateFixed,
-                label: expanded ? t("tracking") : room === "BR" || room === "US" ? t(`reset.${room}`) :
+                label: pair ? t("showDestination") : expanded ? t("tracking") : room === "BR" || room === "US" ? t(`reset.${room}`) :
                   t("reset.country", { country: countryName(room, locale) }),
                 action: reset, disabled: false,
               },

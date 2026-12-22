@@ -1,6 +1,8 @@
 import { countryRoomSchema, type CountryRoom } from "@ollu/contracts";
 import { radius, type View } from "./view";
 
+export type Highlight = "sweep" | "pulse" | "steady" | undefined;
+
 export const earthTexture = "/maps/earth.png";
 
 // The atlas stores a one-based ISO code index in blue. Zero is unassigned.

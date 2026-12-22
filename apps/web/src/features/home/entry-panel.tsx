@@ -43,7 +43,7 @@ export function EntryPanel() {
 
   const summary = `${countryName(room, locale)} · ${modeLabel}`;
   const searchGroup = search.active?.group ?? search.starting;
-  const searchState = search.active?.status ?? (search.starting ? "starting" : "idle");
+  const searchState = search.active ?? (search.starting ? "starting" : "idle");
   const controls = searchGroup && (
     <SearchControls group={searchGroup} active={search.active} cancel={search.cancel}
       next={search.next} leave={search.leave} start={search.start} transfer={search.transfer}

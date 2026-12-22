@@ -55,6 +55,9 @@
     "start": "Start chatting",
     "globe": {
       "tracking": "Return to search",
+      "inYourCity": "In your city",
+      "showDestination": "Show destination",
+      "destinationInstructions": "Drag to rotate. Pinch or use the wheel to zoom. Use the arrow keys to rotate, plus and minus to zoom, and Home to return to the destination.",
       "searchInstructions": "Drag to rotate. Pinch or use the wheel to zoom. Use the arrow keys to rotate, plus and minus to zoom, and Home to follow the search again.",
       "preview": "The map shows online activity. Visitors may be browsing.",
       "activity": "{country} · {count, number} online",
