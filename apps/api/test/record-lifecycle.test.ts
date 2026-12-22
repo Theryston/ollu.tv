@@ -22,7 +22,9 @@ test("User records support scoped reads, archiving, restoration and permanent de
       const guest = await repository.create({ isGuest: true, guestTokenHash });
       const other = await repository.create({ isGuest: false });
       async function checkAccess(allowed: boolean) {
-        assert.deepEqual(await repository.accessibleGuest(guestTokenHash), allowed ? { id: guest.id } : undefined);
+        assert.deepEqual(await repository.accessibleGuest(guestTokenHash), allowed ? {
+          id: guest.id, ageConfirmed: false,
+        } : undefined);
         assert.deepEqual(await repository.accessibleGuestIds([guest.id, other.id]), new Set(allowed ? [guest.id] : []));
       }
       await checkAccess(true);

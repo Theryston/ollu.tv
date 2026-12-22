@@ -1,4 +1,12 @@
 import { z } from "zod";
 
-export const guestSessionSchema = z.strictObject({ status: z.literal("ready") });
+export const guestSessionSchema = z.strictObject({
+  status: z.literal("ready"),
+  ageConfirmed: z.boolean(),
+});
 export type GuestSession = z.infer<typeof guestSessionSchema>;
+
+export const ageConfirmationSchema = z.strictObject({ ageConfirmed: z.literal(true) });
+export type AgeConfirmation = z.infer<typeof ageConfirmationSchema>;
+export const confirmedGuestSessionSchema = guestSessionSchema.extend(ageConfirmationSchema.shape);
+export type ConfirmedGuestSession = z.infer<typeof confirmedGuestSessionSchema>;

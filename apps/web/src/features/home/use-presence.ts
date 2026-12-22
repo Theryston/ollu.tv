@@ -23,7 +23,7 @@ export type Presence = {
 
 type Choice = PresenceGroup | Pick<PresenceGroup, "mode">;
 
-async function openSession(signal: AbortSignal) {
+export async function openSession(signal: AbortSignal) {
   const request = () => requestJson("/guest/session", guestSessionSchema, {
     method: "POST",
     credentials: "include",

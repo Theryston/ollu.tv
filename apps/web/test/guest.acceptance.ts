@@ -37,7 +37,51 @@ test("a rejected Guest session leaves the form usable without promising a reconn
   await page.getByRole("radio", { name: "Voice" }).click();
   await expect(page.getByRole("radio", { name: "Voice" })).toBeChecked();
   await page.getByRole("button", { name: "Start chatting" }).click();
-  await expect(page.getByRole("dialog", { name: "Before you join" })).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "Before you join" });
+  await expect(dialog).toContainText("We couldn’t check your access");
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+});
+
+test("a Guest can retry age confirmation and skip it across tabs, visits, languages and Modes", async ({
+  context, page, baseURL,
+}) => {
+  await context.addCookies([{ name: "ollu.origin", value: "BR", url: baseURL! }]);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/pt-br");
+  await expect(page.getByRole("status", { name: "Online agora" })).toContainText("online");
+  const tab = await context.newPage();
+  await tab.goto("/en");
+  await expect(tab.getByRole("status", { name: "Online now" })).toContainText("online");
+  await page.getByRole("radio", { name: "Voz" }).click();
+  const start = page.getByRole("button", { name: "Começar a conversar" });
+  await start.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Brasil · Voz");
+  await dialog.getByRole("checkbox", { name: /18/ }).check();
+  const submit = dialog.getByRole("button", { name: "Continuar" });
+  await context.setOffline(true);
+  await submit.click();
+  await expect(dialog.getByRole("alert")).toContainText("Não foi possível salvar");
+  await context.setOffline(false);
+  await submit.click();
+  await dialog.getByRole("button", { name: "Voltar à página inicial" }).click();
+
+  await tab.getByRole("radio", { name: "Video" }).click();
+  await tab.getByRole("button", { name: "Start chatting" }).click();
+  await expect(tab.getByRole("dialog", { name: "Chat is not available yet" })).toContainText("Brazil · Video");
+  await tab.close();
+  await page.reload();
+  await start.click();
+  await expect(dialog).toHaveAccessibleName("O chat ainda não está disponível");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Segurança" }).click();
+  await expect(dialog).toContainText("gravações das chamadas de voz e vídeo");
+
+  await context.clearCookies({ name: "ollu.guest" });
+  await page.reload();
+  await start.click();
+  await expect(dialog.getByRole("checkbox", { name: /18/ })).not.toBeChecked();
+  await expect(submit).toBeDisabled();
 });
 
 test("a forbidden reconnect clears the last count and the Guest's city marker", async ({ context, page, baseURL }) => {

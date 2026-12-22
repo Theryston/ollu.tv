@@ -40,7 +40,7 @@ export async function startApiWithTargets(context: TestContext, namespace?: stri
 export async function guest(url: string) {
   const response = await fetch(new URL("/guest/session", url), { method: "POST" });
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { status: "ready" });
+  assert.deepEqual(await response.json(), { status: "ready", ageConfirmed: false });
   const cookie = response.headers.get("set-cookie");
   assert.ok(cookie && cookie.includes("HttpOnly"));
   return cookie.split(";")[0]!;

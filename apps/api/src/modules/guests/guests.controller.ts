@@ -1,8 +1,10 @@
-import { Controller, Header, Headers, HttpCode, Post, Res } from "@nestjs/common";
-import type { GuestSession } from "@ollu/contracts";
+import { Body, Controller, Header, Headers, HttpCode, Post, Res } from "@nestjs/common";
+import { ageConfirmationSchema, type AgeConfirmation, type ConfirmedGuestSession, type GuestSession } from "@ollu/contracts";
 import { stringifySetCookie } from "cookie";
 import type { IncomingHttpHeaders, ServerResponse } from "node:http";
 import { AppConfig } from "../../config/config.module.js";
+import { ZodValidationPipe } from "../../shared/http/zod-validation.pipe.js";
+import { ConfirmAgeService } from "./services/confirm-age.service.js";
 import { OpenSessionService } from "./services/open-session.service.js";
 import { guestCookie } from "./services/resolve-guest.service.js";
 
@@ -10,6 +12,7 @@ import { guestCookie } from "./services/resolve-guest.service.js";
 export class GuestsController {
   constructor(
     private readonly openSession: OpenSessionService,
+    private readonly confirmAge: ConfirmAgeService,
     private readonly config: AppConfig,
   ) {}
 
@@ -20,7 +23,7 @@ export class GuestsController {
     @Headers() headers: IncomingHttpHeaders,
     @Res({ passthrough: true }) response: ServerResponse,
   ): Promise<GuestSession> {
-    const token = await this.openSession.execute(headers);
+    const { token, ageConfirmed } = await this.openSession.execute(headers);
     if (token) {
       response.setHeader("Set-Cookie", stringifySetCookie({
         name: guestCookie,
@@ -32,6 +35,17 @@ export class GuestsController {
         maxAge: 365 * 24 * 60 * 60,
       }));
     }
-    return { status: "ready" };
+    return { status: "ready", ageConfirmed };
+  }
+
+  @Post("confirm-age")
+  @HttpCode(200)
+  @Header("Cache-Control", "private, no-store")
+  async confirm(
+    @Headers() headers: IncomingHttpHeaders,
+    @Body(new ZodValidationPipe(ageConfirmationSchema)) declaration: AgeConfirmation,
+  ): Promise<ConfirmedGuestSession> {
+    await this.confirmAge.execute(headers);
+    return { status: "ready", ageConfirmed: declaration.ageConfirmed };
   }
 }

@@ -54,13 +54,20 @@ test("keyboard selection, age confirmation and recording disclosure precede vide
   const next = dialog.getByRole("button", { name: "Continue" });
   await expect(next).toBeDisabled();
   await dialog.getByRole("checkbox", { name: /18/ }).press("Space");
+  await page.keyboard.press("Escape");
+  await expect(start).toBeFocused();
+  await start.press("Enter");
+  await expect(dialog.getByRole("checkbox")).not.toBeChecked();
+  await expect(next).toBeDisabled();
+  await dialog.getByRole("checkbox").press("Space");
   await next.click();
   await dialog.getByRole("button", { name: "Back to homepage" }).click();
   await expect(start).toBeFocused();
   await expect(video).toBeChecked();
 
   await start.click();
-  await expect(dialog.getByRole("checkbox")).not.toBeChecked();
+  await expect(dialog).toHaveAccessibleName("Chat is not available yet");
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(start).toBeFocused();
 });
@@ -71,6 +78,7 @@ test("the footer opens safety information and restores focus on dismissal", asyn
   await safety.click();
   const dialog = page.getByRole("dialog", { name: "Conversation safety" });
   await expect(dialog).toContainText(/report/i);
+  await expect(dialog).toContainText(/recordings of voice and video calls/);
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(safety).toBeFocused();
 });

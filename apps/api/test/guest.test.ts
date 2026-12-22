@@ -3,6 +3,51 @@ import { test } from "node:test";
 import { io } from "socket.io-client";
 import { connect, guest, nextEvent, startApi } from "./presence-client.js";
 
+function confirmAge(url: string, cookie: string, body: unknown = { ageConfirmed: true }) {
+  return fetch(new URL("/guest/confirm-age", url), {
+    method: "POST",
+    headers: { cookie, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+test("the first age confirmation follows only the same Guest across API instances", async (context) => {
+  const first = await startApi(context);
+  const second = await startApi(context);
+  const cookie = await guest(first);
+  const other = await guest(first);
+  const session = async (cookie: string) => {
+    const response = await fetch(new URL("/guest/session", second), { method: "POST", headers: { cookie } });
+    assert.equal(response.headers.get("set-cookie"), null);
+    return response.json();
+  };
+  const unconfirmed = { status: "ready", ageConfirmed: false };
+  const confirmed = { status: "ready", ageConfirmed: true };
+  assert.deepEqual(await session(cookie), unconfirmed);
+  const responses = await Promise.all([confirmAge(first, cookie), confirmAge(second, cookie)]);
+  for (const response of [...responses, await confirmAge(first, cookie)]) {
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), confirmed);
+  }
+  assert.deepEqual(await session(cookie), confirmed);
+  assert.deepEqual(await session(other), unconfirmed);
+});
+
+test("age confirmation requires an explicit declaration and a valid Guest cookie", async (context) => {
+  const url = await startApi(context);
+  const cookie = await guest(url);
+  for (const invalid of ["", "ollu.guest=invalid"]) {
+    const denied = await confirmAge(url, invalid);
+    assert.equal(denied.status, 403);
+    assert.equal(denied.headers.get("set-cookie"), null);
+  }
+  for (const body of [{}, { ageConfirmed: false }, { ageConfirmed: "true" }, { ageConfirmed: true, id: "other" }]) {
+    assert.equal((await confirmAge(url, cookie, body)).status, 400);
+  }
+  const response = await fetch(new URL("/guest/session", url), { method: "POST", headers: { cookie } });
+  assert.deepEqual(await response.json(), { status: "ready", ageConfirmed: false });
+});
+
 test("local Guest sessions and WebSockets accept localhost on the configured web port", async (context) => {
   const previous = process.env;
   process.env = {

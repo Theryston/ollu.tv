@@ -23,11 +23,22 @@ export class UsersRepository {
   }
 
   async accessibleGuest(guestTokenHash: string) {
-    const [guest] = await this.db.select({ id: users.id }).from(users).where(and(
+    const [guest] = await this.db.select({
+      id: users.id,
+      ageConfirmed: sql<boolean>`${users.ageConfirmedAt} is not null`,
+    }).from(users).where(and(
       guestAccess,
       eq(users.guestTokenHash, guestTokenHash),
     ));
     return guest;
+  }
+
+  async confirmGuestAge(id: string) {
+    const [guest] = await this.db.update(users)
+      .set({ ageConfirmedAt: sql`coalesce(${users.ageConfirmedAt}, statement_timestamp())` })
+      .where(and(guestAccess, eq(users.id, id)))
+      .returning({ id: users.id });
+    return !!guest;
   }
 
   async accessibleGuestIds(ids: string[]) {
