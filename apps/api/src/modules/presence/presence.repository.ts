@@ -90,7 +90,7 @@ end
 // connection's lease without re-applying a tab's earlier selection.
 const updateMembership = clock + counts + `
 local tabs = KEYS[7]
-local id, tab, operation, group, origin, marker, expected = unpack(ARGV)
+local id, tab, operation, group, origin, marker, expected, override = unpack(ARGV)
 local previous = redis.call("HGET", groups, id)
 local revision = 1
 redis.call("ZREMRANGEBYSCORE", tabs, "-inf", now)
@@ -103,13 +103,19 @@ end
 
 if operation == "disconnect" then
   if redis.call("ZREM", tabs, tab) == 0 then return 0 end
+  -- Unwind a local override only if another connection has not replaced it.
+  if override and previous and override ~= origin and redis.call("HGET", origins, id) == override then
+    count(previous, override, -1)
+    redis.call("HSET", origins, id, origin)
+    count(previous, origin, 1, marker)
+  end
   if redis.call("ZCARD", tabs) == 0 then
     redis.call("ZADD", departures, now + ${graceMs}, id)
   end
   return 1
 end
 
-if operation == "select" or operation == "resume" then
+if operation == "select" or operation == "resume" or operation == "origin" then
   -- With no subscribers there may have been no snapshot since departure.
   local deadline = previous and tonumber(redis.call("ZSCORE", departures, id))
   if deadline and deadline <= now then
@@ -118,8 +124,10 @@ if operation == "select" or operation == "resume" then
   end
   -- A saved preference seeds a new membership. An offline edit is safe to
   -- apply only while no other tab has made a more recent explicit choice.
+  local subscribed = previous and redis.call("ZSCORE", tabs, tab)
+  if operation == "origin" and not subscribed then return 0 end
   local current = redis.call("HGET", revisions, id)
-  if operation == "resume" and previous and current ~= expected then
+  if operation == "origin" or (operation == "resume" and previous and current ~= expected) then
     group = previous
     revision = tonumber(current)
   elseif not current then
@@ -132,9 +140,8 @@ if operation == "select" or operation == "resume" then
     revision = redis.call("HINCRBY", revisions, id, 1)
   end
   local previousOrigin = redis.call("HGET", origins, id) or ""
-  -- Only a new connection supplies an estimate. A choice made in an older
-  -- tab must not restore the city it had before a network change.
-  if previous and redis.call("ZSCORE", tabs, tab) then
+  -- A room change on an existing tab preserves the most recent origin.
+  if subscribed and operation ~= "origin" then
     origin = previousOrigin
     if #origin > 2 then marker = redis.call("HGET", markers, previous .. ":" .. origin) end
   end
@@ -193,6 +200,10 @@ export class PresenceRepository implements OnModuleDestroy {
     return this.update(connection, operation, group);
   }
 
+  changeOrigin(guestId: string, tab: string, origin: VisitorOrigin) {
+    return this.update({ guestId, tab, origin }, "origin");
+  }
+
   revoke(guestId: string) {
     return this.update({ guestId, tab: "" }, "revoke");
   }
@@ -201,17 +212,18 @@ export class PresenceRepository implements OnModuleDestroy {
     return this.update({ guestId: id, tab }, "heartbeat");
   }
 
-  disconnect(id: string, tab: string) {
-    return this.update({ guestId: id, tab }, "disconnect");
+  disconnect(id: string, tab: string, restore?: { original: VisitorOrigin; override: VisitorOrigin }) {
+    return this.update({ guestId: id, tab, origin: restore?.original }, "disconnect", undefined, restore?.override);
   }
 
   private async update(
-    { guestId, tab, origin }: PresenceConnection, operation: string, group?: PresenceResume,
+    { guestId, tab, origin }: PresenceConnection, operation: string, group?: PresenceResume, override?: VisitorOrigin,
   ) {
     const { key, marker } = publicOrigin(origin);
     const result = await this.redis.eval(
       updateMembership, this.keys.length + 1, ...this.keys, this.prefix + "tabs:" + guestId,
       guestId, tab, operation, group ? groupKey(group) : "", key, marker, group?.ifRevision ?? "",
+      ...(override ? [publicOrigin(override).key] : []),
     );
     if (typeof result !== "number") throw new Error("Invalid membership result");
     return result;

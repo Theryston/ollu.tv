@@ -9,5 +9,9 @@ export default getRequestConfig(async ({ locale: override }) => {
   const locale = override ?? await rootLocale();
   if (!hasLocale(routing.locales, locale)) notFound();
 
-  return { locale, messages: messagesByLanguage[locale] };
+  const { simulation, ...messages } = messagesByLanguage[locale];
+  return {
+    locale,
+    messages: process.env.NODE_ENV === "development" ? { ...messages, simulation } : messages,
+  };
 });

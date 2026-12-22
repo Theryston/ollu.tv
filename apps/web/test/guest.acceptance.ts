@@ -46,13 +46,11 @@ test("a forbidden reconnect clears the last count and the Guest's city marker", 
   await expect(marker).toBeVisible({ timeout: 15_000 });
   await context.setOffline(true);
   await expect(status).toContainText("Reconnecting");
-  await page.getByRole("button", { name: "By location" }).click();
-  await expect(page.getByRole("dialog")).toContainText("Salvador");
+  await expect(marker).toBeVisible();
   await context.addCookies([{ name: "ollu.guest", value: "invalid", url: baseURL! }]);
   await context.setOffline(false);
   await expect(status).toHaveText("Live count unavailable", { timeout: 10_000 });
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "By location" })).toHaveCount(0);
+  await expect(page.getByRole("application").getByRole("img")).toHaveCount(0);
   await expect(marker).toHaveCount(0);
   await page.getByRole("radio", { name: "Video" }).click();
   await expect(page.getByRole("radio", { name: "Video" })).toBeChecked();
@@ -88,6 +86,5 @@ test("a selection recovers from malformed or missing acknowledgements and a malf
   await page.getByRole("radio", { name: "Voice" }).click();
   await expect(status).toHaveText(/^\d+ online/, { timeout: 20_000 });
   expect(faults).toEqual([]);
-  await page.getByRole("button", { name: "By location" }).click();
-  await expect(page.getByRole("dialog")).toContainText("Brazil · Voice");
+  await expect(page.locator("figcaption")).toContainText("BR · Voice");
 });

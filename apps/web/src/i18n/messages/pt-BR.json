@@ -6,6 +6,25 @@
     "theme": "Tema",
     "themes": { "system": "Sistema", "light": "Claro", "dark": "Escuro" }
   },
+  "simulation": {
+    "open": "Simular presença",
+    "description": "Só no ambiente local. Ao recarregar ou desconectar esta aba, a simulação termina.",
+    "mine": "Minha localização",
+    "automatic": "Automática pelo IP",
+    "unknown": "Origem desconhecida",
+    "country": "Só o país",
+    "selectCountry": "Escolha o país",
+    "visitors": "Visitantes · {room} · {mode}",
+    "location": "Cidade dos visitantes",
+    "quantity": "Quantidade",
+    "add": "Adicionar",
+    "distribute": "Distribuir em {count} cidades",
+    "total": "{count, plural, =0 {Nenhum visitante simulado} one {# visitante simulado} other {# visitantes simulados}}",
+    "limit": "Limite de {limit} visitantes por aba.",
+    "remove": "Remover todos",
+    "close": "Ver globo",
+    "failed": "Não foi possível atualizar a simulação. Tente novamente."
+  },
   "home": {
     "navigation": "Página inicial",
     "how": "Como funciona",
@@ -24,16 +43,7 @@
       "unavailable": "Contagem indisponível"
     },
     "origins": {
-      "open": "Por local",
-      "title": "Online por local",
       "you": "Você",
-      "unknown": "Origem desconhecida",
-      "city": "Cidade estimada pelo seu endereço IP",
-      "testCity": "Cidade de teste",
-      "country": "Estimativa do país",
-      "cities": "Cidades",
-      "list": "Países",
-      "empty": "Nenhum país identificado ainda.",
       "notice": "Todos nesta sala e neste modo podem ver os totais por cidade e país, mesmo com um único visitante. Estimamos a localização pelo endereço IP. Os pontos são ilustrativos e podem indicar a cidade da operadora ou da VPN."
     },
     "room": "Sala por país",
@@ -42,9 +52,6 @@
     "modes": { "text": "Texto", "voice": "Voz", "video": "Vídeo" },
     "start": "Começar a conversar",
     "globe": {
-      "preview": "Prévia da sala",
-      "testLocation": "Origem de teste",
-      "publicCity": "Cidade pública · via IP",
       "activity": "{country} · {count, number} online",
       "arc": "Arco ilustrativo · {country}",
       "exploreMap": "Explorar o mapa 2D",

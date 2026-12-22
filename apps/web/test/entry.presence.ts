@@ -13,11 +13,9 @@ test("browsing counts people once across tabs, reloads and languages without joi
   for (const visitor of [page, tab]) {
     await expect(status(visitor)).toHaveText("1 online · Only you", { timeout: 15_000 });
   }
-  await page.getByRole("figure").getByRole("button", { name: "By location" }).click();
-  const origins = page.getByRole("dialog", { name: "Online by location" });
-  await expect(origins).toContainText("Origin unknown");
-  await expect(origins).toContainText("No country estimates yet.");
-  await page.keyboard.press("Escape");
+  const globe = page.getByRole("application");
+  await expect(globe).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+  await expect(globe.getByRole("img")).toHaveCount(0);
 
   const visitor = await browser.newPage({
     viewport: { width: 320, height: 720 }, isMobile: true, hasTouch: true,
@@ -124,29 +122,17 @@ test("city markers and country totals follow the selected US room and mode", asy
     await expect(globe.getByRole("tooltip")).toHaveText("United States · 0 online");
     await origin.hover();
     await expect(globe.getByRole("tooltip")).toHaveText("You");
-    const details = first.getByRole("button", { name: "By location" });
-    await expect(details).toBeVisible();
-    await expect(first.getByRole("figure")).toContainText("Test location");
-    await details.press("Enter");
-    const dialog = first.getByRole("dialog", { name: "Online by location" });
-    const list = dialog.getByRole("list", { name: "Countries" });
-    const cities = dialog.getByRole("list", { name: "Cities" }).getByRole("listitem");
-    await expect(dialog).toContainText("Salvador, Brazil");
-    await expect(dialog).toContainText("Test city");
-    await expect(dialog).toContainText("IP address");
-    await expect(dialog).toContainText("illustrative");
-    await expect(list.getByRole("listitem")).toHaveText(["Brazil 1"]);
-    await expect(cities).toHaveText(["Salvador, Brazil 1"]);
+    const caption = first.locator("figcaption");
+    await expect(caption.getByRole("button")).toHaveCount(0);
+    await expect(caption).toHaveText(/^(US · Video\s*1 online · Only you|1 online · Only you\s*US · Video)$/);
+
     const second = await visit("BR", "video", true);
-    await expect(list.getByRole("listitem")).toHaveText(["Brazil 2"]);
-    await expect(cities).toHaveText(["Salvador, Brazil 1"]);
-    await first.keyboard.press("Escape");
+    await expect(status(first)).toHaveText("2 online");
     await expect(arc).toHaveAccessibleName("Illustrative arc · United States");
     const destination = globe.getByRole("img", { name: "Brazil · 2 online", exact: true });
     await destination.hover();
     await expect(globe.getByRole("tooltip")).toHaveText("Brazil · 2 online");
     const initial = await destination.boundingBox();
-    await details.press("Enter");
     const mobileGlobe = second.getByRole("application");
     await expect(mobileGlobe.getByText("Você · BR", { exact: true })).toBeVisible();
     await expect(mobileGlobe.getByText("US · 0", { exact: true })).toBeVisible();
@@ -157,18 +143,14 @@ test("city markers and country totals follow the selected US room and mode", asy
     await mobileGlobe.getByRole("img", { name: "Você · Brasil" }).tap();
     await expect(mobileGlobe.getByRole("tooltip")).toHaveText("Você");
     await expect(mobileGlobe.getByRole("img", { name: "Arco ilustrativo · Estados Unidos" })).toBeVisible();
-    await second.getByRole("button", { name: "Por local" }).tap();
-    const mobile = second.getByRole("dialog", { name: "Online por local" });
-    const mobileCountries = mobile.getByRole("list", { name: "Países" }).getByRole("listitem");
-    const mobileCities = mobile.getByRole("list", { name: "Cidades" }).getByRole("listitem");
-    await expect(mobile).toContainText("Estimativa do país");
-    await expect(mobileCities).toHaveText(["Salvador, Brasil 1"]);
-    await expect(mobile).toContainText("endereço IP");
-    expect(await mobile.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    const mobileCaption = second.locator("figcaption");
+    await expect(mobileCaption.getByRole("button")).toHaveCount(0);
+    await expect(mobileCaption).toHaveText(/^(US · Vídeo\s*2 online|2 online\s*US · Vídeo)$/);
+    expect(await mobileCaption.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 
     const abroad = await visit("PT");
     await expect(status(abroad)).toHaveText("3 online");
-    await expect(list.getByRole("listitem")).toHaveText(["Brazil 2", "Portugal 1"]);
+    await expect(globe.getByRole("img", { name: "Portugal · 1 online" })).toBeVisible();
     const voice = await visit("new-york", "voice");
     await expect(status(voice)).toHaveText("1 online · Only you");
     const local = await visit();
@@ -177,14 +159,12 @@ test("city markers and country totals follow the selected US room and mode", asy
     await expect(unknown.getByRole("img", { name: "Portugal · 1 online" })).toBeVisible();
     await expect(unknown.getByRole("img", { name: "Salvador, Brazil · 1 online" })).toBeVisible();
     await expect(unknown.getByRole("img", { name: /You|Illustrative arc/ })).toHaveCount(0);
-    await local.getByRole("button", { name: "By location" }).click();
-    await expect(local.getByRole("dialog")).toContainText("Origin unknown");
-    await expect(dialog).toContainText("4 online");
-    await expect(list.getByRole("listitem")).toHaveText(["Brazil 2", "Portugal 1"]);
-    await expect(mobileCountries).toHaveText(["Brasil 2", "Portugal 1"]);
-    await expect(mobileCities).toHaveText(["Salvador, Brasil 1"]);
-    await first.keyboard.press("Escape");
-    await expect(details).toBeFocused();
+    await expect(unknown.getByRole("img", { name: "Brazil · 2 online", exact: true })).toBeVisible();
+    await expect(status(first)).toHaveText("4 online");
+    await expect(status(second)).toHaveText("4 online");
+    await expect(mobileGlobe.getByRole("img", { name: "Salvador, Brasil · 1 online" })).toBeVisible();
+    const mobileNewYork = mobileGlobe.getByRole("img", { name: "New York, Estados Unidos · 1 online" });
+    await expect(mobileNewYork).toHaveCount(0);
     expect(await destination.boundingBox()).toEqual(initial);
     await expect(arc).toHaveAccessibleName("Illustrative arc · United States");
     await globe.getByRole("img", { name: "Portugal · 1 online" }).hover();
@@ -203,15 +183,16 @@ test("city markers and country totals follow the selected US room and mode", asy
     await expect(emptyTarget).toBeVisible();
     await voice.getByRole("radio", { name: "Video" }).click();
     await expect(status(voice)).toHaveText("5 online");
-    await expect(mobileCountries).toHaveText(["Brasil 2", "Estados Unidos 1", "Portugal 1"]);
-    await expect(mobileCities).toHaveText(["Salvador, Brasil 1", "New York, Estados Unidos 1"]);
+    await expect(status(second)).toHaveText("5 online");
+    await expect(mobileNewYork).toBeVisible();
+    await expect(mobileGlobe.getByRole("img", { name: "Salvador, Brasil · 1 online" })).toBeVisible();
     await expect(newYork).toBeVisible();
     await globe.getByRole("img", { name: "New York, United States · 1 online" }).hover();
     await expect(globe.getByRole("tooltip")).toHaveText("New York, United States · 1 online");
     await voice.getByRole("radio", { name: "Voice" }).click();
     await expect(status(first)).toHaveText("4 online");
     await expect(emptyTarget).toBeVisible();
-    await expect(mobileCities).toHaveText(["Salvador, Brasil 1"]);
+    await expect(mobileNewYork).toHaveCount(0);
     await expect(arc).toHaveAccessibleName("Illustrative arc · United States");
     await voice.getByRole("radio", { name: "Video" }).click();
     await expect(status(first)).toHaveText("5 online");
@@ -320,23 +301,18 @@ test("Guests in the same city share one destination and different cities get sep
     await expect(globe.getByRole("tooltip")).toHaveText("Salvador, Brazil · 2 online");
     await globe.getByRole("img", { name: "You · Salvador, Brazil" }).hover();
     await expect(globe.getByRole("tooltip")).toHaveText("You");
+    await status(page).hover();
 
     await visit(visitor, "sao-paulo");
     const other = globe.getByRole("img", { name: "São Paulo, Brazil · 1 online" });
     await expect(other).toBeVisible();
     await expect(shared).toBeVisible();
     await expect(globe.getByRole("img", { name: "Brazil · 3 online", exact: true })).toHaveCount(0);
-    await page.getByRole("button", { name: "By location" }).click();
-    const dialog = page.getByRole("dialog");
-    const countries = dialog.getByRole("list", { name: "Countries" }).getByRole("listitem");
-    const cities = dialog.getByRole("list", { name: "Cities" }).getByRole("listitem");
-    await expect(countries).toHaveText(["Brazil 3"]);
-    await expect(cities).toHaveText(["Salvador, Brazil 2", "São Paulo, Brazil 1"]);
+    const visitorGlobe = visitor.getByRole("application");
+    await expect(visitorGlobe.getByRole("img", { name: "Salvador, Brazil · 2 online" })).toBeVisible();
 
     await neighbor.getByRole("radio", { name: "Voice" }).click();
-    await expect(countries).toHaveText(["Brazil 2"]);
-    await expect(cities).toHaveText(["Salvador, Brazil 1", "São Paulo, Brazil 1"]);
-    await page.keyboard.press("Escape");
+    await expect(visitorGlobe.getByRole("img", { name: "Salvador, Brazil · 1 online" })).toBeVisible();
     await expect(globe.getByRole("img", { name: /Salvador, Brazil · \d+ online/ })).toHaveCount(0);
     await expect(other).toBeVisible();
     await expect(globe.getByText("São Paulo · 1", { exact: true })).toBeVisible();

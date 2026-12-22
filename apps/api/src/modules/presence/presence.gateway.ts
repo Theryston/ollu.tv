@@ -6,15 +6,17 @@ import { ResolveVisitorOriginService } from "../geolocation/services/resolve-vis
 import { CheckGuestAccessService } from "../guests/services/check-guest-access.service.js";
 import { ResolveGuestService } from "../guests/services/resolve-guest.service.js";
 import { PresenceRepository } from "./presence.repository.js";
+import { EnableLocalSimulationService, type LocalSimulation } from "./services/enable-local-simulation.service.js";
 import { SelectGroupService } from "./services/select-group.service.js";
 
-type Visitor = Socket & {
+export type Visitor = Socket & {
   data: {
     guestId: string;
     origin: VisitorOrigin;
     revision?: number;
     lastView?: string;
     lastOrigin?: string;
+    simulation?: LocalSimulation;
   };
 };
 
@@ -41,6 +43,7 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
     private readonly resolveOrigin: ResolveVisitorOriginService,
     private readonly selectGroup: SelectGroupService,
     private readonly presence: PresenceRepository,
+    private readonly enableSimulation: EnableLocalSimulationService,
   ) {}
 
   afterInit(server: Server) {
@@ -63,11 +66,20 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
     }, 5_000);
   }
 
+  handleConnection(socket: Visitor) {
+    if (socket.handshake.auth?.simulation === true) {
+      socket.data.simulation = this.enableSimulation.execute(socket, () => this.forbid(socket));
+    }
+  }
+
   private async renew(socket: Visitor) {
     try {
       if (!await this.checkAccess.execute(socket.data.guestId)) return this.forbid(socket);
       if (!socket.connected) return;
-      if (await this.presence.heartbeat(socket.data.guestId, socket.id)) return;
+      if (await this.presence.heartbeat(socket.data.guestId, socket.id)) {
+        await socket.data.simulation?.renew();
+        return;
+      }
     } catch {
       // A failed or missing lease needs a fresh handshake and snapshot.
     }
@@ -87,7 +99,13 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
 
   async handleDisconnect(socket: Visitor) {
     try {
-      await this.presence.disconnect(socket.data.guestId, socket.id);
+      const { guestId, origin, simulation } = socket.data;
+      const restore = simulation && origin !== simulation.original
+        ? { original: simulation.original, override: origin } : undefined;
+      await Promise.all([
+        this.presence.disconnect(guestId, socket.id, restore),
+        simulation?.clear(),
+      ]);
     } catch {
       // The abandoned connection's lease still expires.
     }

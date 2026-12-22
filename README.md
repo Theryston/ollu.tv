@@ -54,9 +54,19 @@ Redis holds temporary connections and distinct Guest totals under `PRESENCE_NAME
 
 ### City presence
 
-Choose **By location** next to the live total to see the estimated origin and the city and country counts for the current Country Room and Mode. Public counts start with one Guest and include the viewer. A Guest with a country estimate alone contributes to that country. Unknown origins contribute only to the group total. Changing rooms leaves the estimate unchanged.
+The globe header shows the live total, Country Room and Mode. Hover over or tap a point to see its location and count. The viewer's own point shows **You**. Public counts start with one Guest and include the viewer. A Guest with a country estimate alone contributes to that country. Unknown origins contribute only to the group total. Changing rooms leaves the estimate unchanged. The **Safety** dialog explains how location estimates work.
 
 The API estimates origin on each connection without asking the browser for location access. The server groups Guests by country, normalized city name and region code when available. Cities with the same name in the same country can be grouped together when the provider omits the region. The public marker uses coordinates rounded to one decimal place and stays fixed while the city has active members. Each snapshot includes up to 192 cities, prioritizing those with more Guests and keeping a destination in the selected country when possible. Country and group totals include all Guests regardless of this limit. Redis holds current membership and coarse markers temporarily. The service stores no location history.
+
+### Simulate presence locally
+
+Run `nub run dev` and choose **Simulate presence** below the globe on [localhost](http://localhost:3000/en). With the default local setup, the simulator works without an external location provider.
+
+- **My location** changes your marker to a sample city, a country, or an unknown origin. **Automatic by IP** restores the estimate from the current connection. Your room, mode and identity stay the same.
+- Select a city and quantity, then choose **Add**. Alternatively, **Spread across cities** adds one person per sample city in the selected country. Each simulated visitor stays in the room and mode selected at creation. Switch groups or open a private window to compare totals.
+- **Remove all** clears every simulated visitor created by this tab across groups. Each tab can create up to 50 temporary visitors. They use the same Redis presence counters as regular visitors and disappear on disconnection. No account or Guest session is created for them.
+
+The web simulator requires a development build and direct loopback access to both applications. The API requires a local allowed Origin, a Guest connection, and development mode with no trusted proxies. Isolated integration tests can enable the same controls with `NODE_ENV=test` and `LOCAL_TEST_ORIGINS=true`. Production ignores simulation commands.
 
 ### Estimate origins locally
 
@@ -79,7 +89,7 @@ document.cookie = "ollu.origin=salvador; Path=/; SameSite=Strict"
 document.cookie = "ollu.origin=PT; Path=/; SameSite=Strict"
 ```
 
-Both visitors see Salvador and the totals for Brazil and Portugal. The cookie accepts `salvador`, `sao-paulo`, `new-york`, `unknown`, or an ISO 3166-1 alpha-2 country code. Clear it with `document.cookie = "ollu.origin=; Path=/; Max-Age=0"` and reload. No city is simulated by default. The fixture requires a loopback listener and peer and an explicit `development` or `test` environment. Guest Identity, Socket.IO and Redis remain active throughout.
+The visitors see each other's markers when both points are in view. The cookie accepts a [sample city key](packages/contracts/src/simulation.ts), `unknown`, or an ISO 3166-1 alpha-2 country code. Clear it with `document.cookie = "ollu.origin=; Path=/; Max-Age=0"` and reload. No city is simulated by default. The fixture requires a loopback listener and peer and an explicit `development` or `test` environment. Guest Identity, Socket.IO and Redis remain active throughout.
 
 ### Recover presence across two API instances
 

@@ -40,6 +40,7 @@ export function usePresence(
 ) {
   const { mutateAsync: establish } = useMutation({ mutationFn: openSession });
   const socket = useRef<Socket | null>(null);
+  const [simulator, setSimulator] = useState<Socket>();
   const subscribed = useRef<string | undefined>(undefined);
   const revision = useRef(0);
   const pending = useRef<Choice | null>(null);
@@ -126,12 +127,19 @@ export function usePresence(
       }
       if (signal.aborted) return;
       const url = new URL(baseUrl);
+      const local = process.env.NODE_ENV === "development"
+        && [window.location.hostname, url.hostname].every((name) => ["localhost", "127.0.0.1", "[::1]"].includes(name));
       const client = io(url.origin, {
         path: `${url.pathname.replace(/\/$/, "")}/socket.io`,
         transports: ["websocket"],
         withCredentials: true,
+        ...(local && { auth: { simulation: true } }),
       });
       socket.current = client;
+      if (local) {
+        client.on("dev:ready", () => setSimulator(client));
+        client.on("disconnect", () => setSimulator(undefined));
+      }
       client.on("connect", () => resume());
       client.on("presence:view", (message: unknown) => receive(client, message));
       client.on("disconnect", (reason) => reason === "io server disconnect" ? denied() : interrupted());
@@ -163,5 +171,5 @@ export function usePresence(
   }, [ready]);
 
   const group = presence.view?.group ?? presence.requested ?? preferred;
-  return { presence, select, group };
+  return { presence, select, group, simulator };
 }

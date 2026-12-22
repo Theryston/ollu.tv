@@ -47,6 +47,7 @@ export class AppConfig {
   readonly presenceNamespace;
   readonly localTestOrigins;
   readonly localGeoJS;
+  readonly localSimulation;
   readonly trustProxy;
   readonly trustCloudflare;
   readonly ipinfoToken;
@@ -67,11 +68,13 @@ export class AppConfig {
     this.redisUrl = settings.REDIS_URL;
     this.presenceNamespace = settings.PRESENCE_NAMESPACE;
     const loopback = settings.API_HOST === "127.0.0.1" || settings.API_HOST === "::1";
-    this.localGeoJS = loopback && settings.LOCAL_GEOJS === "true" && settings.NODE_ENV === "development"
-      && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(this.webOrigin).hostname)
-      && !settings.TRUSTED_PROXIES?.trim() && !settings.CLOUDFLARE_TRUSTED_PROXIES?.trim();
+    const localWeb = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(this.webOrigin).hostname);
+    const directDev = settings.NODE_ENV === "development" &&
+      !settings.TRUSTED_PROXIES?.trim() && !settings.CLOUDFLARE_TRUSTED_PROXIES?.trim();
+    this.localGeoJS = loopback && localWeb && directDev && settings.LOCAL_GEOJS === "true";
     this.localTestOrigins = loopback && !this.localGeoJS && settings.LOCAL_TEST_ORIGINS === "true"
       && (settings.NODE_ENV === "test" || settings.NODE_ENV === "development");
+    this.localSimulation = loopback && localWeb && (directDev || (settings.NODE_ENV === "test" && this.localTestOrigins));
     this.trustProxy = compileTrustedProxies("TRUSTED_PROXIES", settings.TRUSTED_PROXIES);
     this.trustCloudflare = compileTrustedProxies(
       "CLOUDFLARE_TRUSTED_PROXIES",

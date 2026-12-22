@@ -2,6 +2,7 @@
 
 import { countryRoomSchema, modeSchema, type CountryRoom, type Mode } from "@ollu/contracts";
 import { Check, MessageSquareMore, Mic, Video } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -10,6 +11,9 @@ import { useBrowserPreference } from "@/lib/browser-preference";
 import { EntryDialog } from "./entry-dialog";
 import { MatchPreview } from "./match-preview";
 import { usePresence } from "./use-presence";
+
+const PresenceSimulator = process.env.NODE_ENV === "development"
+  ? dynamic(() => import("./presence-simulator"), { ssr: false }) : null;
 
 const modes = [
   { value: "text", icon: MessageSquareMore },
@@ -31,7 +35,7 @@ export function EntryPanel() {
   const suggestion = useCountryRoomSuggestion(manualRoom === null);
   const preferred = { countryRoom: manualRoom ?? suggestion.data ?? "BR", mode: savedMode ?? "text" };
   const ready = manualRoom !== undefined && (manualRoom !== null || !suggestion.isPending);
-  const { presence, select, group } = usePresence(preferred, ready, (group) => {
+  const { presence, select, group, simulator } = usePresence(preferred, ready, (group) => {
     // Correct stale saved choices without turning suggestions into manual picks.
     if (manualRoom && manualRoom !== group.countryRoom) selectRoom(group.countryRoom);
     if (savedMode && savedMode !== group.mode) selectMode(group.mode);
@@ -134,6 +138,9 @@ export function EntryPanel() {
           <MatchPreview room={room} mode={modeLabel} presence={presence} />
         </CardContent>
       </Card>
+      {PresenceSimulator && simulator && (
+        <PresenceSimulator socket={simulator} group={group} ready={presence.status === "live"} />
+      )}
     </section>
   );
 }

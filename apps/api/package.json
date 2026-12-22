@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "nub watch src/main.ts",
+    "dev": "NODE_ENV=${NODE_ENV:-development} nub watch src/main.ts",
     "start": "node --env-file-if-exists=.env dist/main.js",
     "build": "tsc --project tsconfig.build.json",
     "lint": "eslint .",

@@ -6,6 +6,25 @@
     "theme": "Theme",
     "themes": { "system": "System", "light": "Light", "dark": "Dark" }
   },
+  "simulation": {
+    "open": "Simulate presence",
+    "description": "Local development only. The simulation ends when this tab reloads or disconnects.",
+    "mine": "My location",
+    "automatic": "Automatic by IP",
+    "unknown": "Unknown origin",
+    "country": "Country only",
+    "selectCountry": "Choose country",
+    "visitors": "Visitors in {room} · {mode}",
+    "location": "Visitor city",
+    "quantity": "Quantity",
+    "add": "Add",
+    "distribute": "Spread across {count} cities",
+    "total": "{count, plural, =0 {No simulated visitors} one {# simulated visitor} other {# simulated visitors}}",
+    "limit": "Limit of {limit} visitors per tab.",
+    "remove": "Remove all",
+    "close": "View globe",
+    "failed": "Could not update the simulation. Please try again."
+  },
   "home": {
     "navigation": "Homepage",
     "how": "How it works",
@@ -24,16 +43,7 @@
       "unavailable": "Live count unavailable"
     },
     "origins": {
-      "open": "By location",
-      "title": "Online by location",
       "you": "You",
-      "unknown": "Origin unknown",
-      "city": "City estimated from your IP address",
-      "testCity": "Test city",
-      "country": "Country estimate",
-      "cities": "Cities",
-      "list": "Countries",
-      "empty": "No country estimates yet.",
       "notice": "Everyone in this room and mode can see city and country totals, even for a single visitor. We estimate locations from the IP address. Points are illustrative and may reflect the location of a network provider or VPN."
     },
     "room": "Country room",
@@ -42,9 +52,6 @@
     "modes": { "text": "Text", "voice": "Voice", "video": "Video" },
     "start": "Start chatting",
     "globe": {
-      "preview": "Room preview",
-      "testLocation": "Test location",
-      "publicCity": "Public city · via IP",
       "activity": "{country} · {count, number} online",
       "arc": "Illustrative arc · {country}",
       "exploreMap": "Explore the 2D map",

@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { originRegionSchema, visitorOriginSchema, type VisitorOrigin } from "@ollu/contracts";
+import { simulationCities } from "@ollu/contracts/simulation";
 import { parseCookie } from "cookie";
 import { iso31661Alpha2ToAlpha3 } from "iso-3166";
 import type { IncomingMessage } from "node:http";
@@ -18,16 +19,10 @@ function coordinate(value: unknown) {
   if (typeof value === "string" && /^[-+]?\d+(?:\.\d+)?$/.test(value)) return Number(value);
 }
 
-function localTestOrigin(value: string | undefined): VisitorOrigin | undefined {
-  if (value === "sao-paulo") {
-    return { precision: "city", country: "BR", city: "São Paulo", latitude: -23.55, longitude: -46.63, simulated: true };
-  }
-  if (value === "salvador") {
-    return { precision: "city", country: "BR", city: "Salvador", latitude: -12.97, longitude: -38.5, simulated: true };
-  }
-  if (value === "new-york") {
-    return { precision: "city", country: "US", city: "New York", latitude: 40.71, longitude: -74.01, simulated: true };
-  }
+export function localTestOrigin(value: string | undefined): VisitorOrigin | undefined {
+  if (!value) return;
+  const city = Object.hasOwn(simulationCities, value) && simulationCities[value];
+  if (city) return { precision: "city", ...city, simulated: true };
   if (value === "unknown") return { precision: "unknown" };
   const country = countryCode(value);
   if (country) return { precision: "country", country };

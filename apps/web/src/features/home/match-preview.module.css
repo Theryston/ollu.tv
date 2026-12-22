@@ -79,18 +79,11 @@
 
 .caption {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 4px 12px;
   padding: 14px 18px 0;
-}
-
-.room {
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-  gap: 4px;
-  font-family: var(--font-mono);
 }
 
 .position {
@@ -111,16 +104,7 @@
   }
 
   .caption {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 2px;
     padding-inline: 14px;
-  }
-
-  .room {
-    flex-direction: row;
-    align-items: baseline;
-    justify-content: space-between;
   }
 
   .position {

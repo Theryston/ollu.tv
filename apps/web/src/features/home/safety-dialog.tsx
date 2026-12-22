@@ -31,6 +31,7 @@ export function SafetyDialog() {
             {t("safetyBody")}
           </DialogDescription>
         </DialogHeader>
+        <p className="text-[15px] leading-relaxed text-muted-foreground">{t("origins.notice")}</p>
         <p className="text-[15px] leading-relaxed text-muted-foreground">{t("history")}</p>
       </DialogContent>
     </Dialog>
