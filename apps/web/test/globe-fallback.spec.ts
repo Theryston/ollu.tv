@@ -21,15 +21,15 @@ test("a 2D map, entry and safety remain available when 3D cannot start", async (
   expect(errors).toEqual([]);
   await map.press("ArrowRight");
   await map.press("+");
-  await expect(map).toHaveAccessibleDescription(/12°S 43°W.*125%/);
+  await expect(map).toHaveAccessibleDescription(/4°S 43°W.*175%/);
   await page.getByRole("radio", { name: "Voice" }).click();
-  await expect(map).toHaveAccessibleDescription(/12°S 43°W.*125%/);
+  await expect(map).toHaveAccessibleDescription(/4°S 43°W.*175%/);
   await page.getByRole("radio", { name: "United States" }).click();
-  await expect(map).toHaveAccessibleDescription(/39°N 98°W.*100%/);
+  await expect(map).toHaveAccessibleDescription(/34°N 84°W.*150%/);
   await expect(page.getByRole("radio", { name: "Voice" })).toBeChecked();
 });
 
-test("dragging explores without changing the form or blocking touch scrolling", async ({
+test("the wheel zooms and dragging explores without changing the form or blocking touch scrolling", async ({
   page, isMobile,
 }) => {
   await exploreMap(page, isMobile, "Explore the 2D map");

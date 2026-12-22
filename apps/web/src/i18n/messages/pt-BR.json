@@ -48,7 +48,7 @@
       "exploreMap": "Explorar o mapa 2D",
       "explore": "Explorar o globo",
       "position": "Vista centrada em {coordinates}",
-      "instructions": "Use as setas para girar, mais e menos para ajustar o zoom e Home para voltar ao país da sala.",
+      "instructions": "Use as setas para girar, a roda do mouse ou as teclas de mais e menos para ajustar o zoom e Home para voltar ao país da sala.",
       "zoomIn": "Aproximar",
       "zoomOut": "Afastar",
       "reset": { "BR": "Centralizar no Brasil", "US": "Centralizar nos Estados Unidos" },

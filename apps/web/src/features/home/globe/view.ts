@@ -15,9 +15,10 @@ export function radius(view: View, width: number, height: number) {
   return 0.435 * Math.min(width, height) * view.zoom;
 }
 
+// Leave space for the other end of a Brazil–US arc on narrow screens.
 export const roomViews = {
-  BR: { latitude: -12, longitude: -53, zoom: 1 },
-  US: { latitude: 39, longitude: -98, zoom: 1 },
+  BR: { latitude: -4, longitude: -53, zoom: 1.5 },
+  US: { latitude: 34, longitude: -84, zoom: 1.5 },
 } satisfies Record<CountryRoom, View>;
 
 const wrap = (angle: number) => ((angle % 360 + 540) % 360) - 180;
@@ -92,14 +93,29 @@ export function useGlobeView(room: CountryRoom) {
     }
   }, [animated]);
 
-  function zoom(delta: number) {
+  const zoom = useCallback((delta: number) => {
     cancelAnimationFrame(frame.current);
     frame.current = 0;
-    setView((current) => ({
-      ...current,
-      zoom: Math.max(minZoom, Math.min(maxZoom, current.zoom + delta)),
-    }));
-  }
+    setView((current) => {
+      const next = Math.max(minZoom, Math.min(maxZoom, current.zoom + delta));
+      return next === current.zoom ? current : { ...current, zoom: next };
+    });
+  }, []);
+
+  const bindWheel = useCallback((surface: HTMLDivElement) => {
+    function onWheel(event: WheelEvent) {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const unit = event.deltaMode;
+      if (!event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+      event.preventDefault();
+      // Preserve small trackpad deltas and cap each wheel tick at one button step.
+      const step = unit === WheelEvent.DOM_DELTA_PIXEL ? 100 : unit === WheelEvent.DOM_DELTA_LINE ? 3 : 1;
+      zoom(-0.25 * Math.max(-1, Math.min(1, event.deltaY / step)));
+    }
+
+    surface.addEventListener("wheel", onWheel, { passive: false });
+    return () => surface.removeEventListener("wheel", onWheel);
+  }, [zoom]);
 
   function rotate(east: number, north: number) {
     cancelAnimationFrame(frame.current);
@@ -158,6 +174,7 @@ export function useGlobeView(room: CountryRoom) {
   return {
     view, reset, zoom, observe, animated, visible,
     interactions: {
+      ref: bindWheel,
       onKeyDown,
       onPointerDown,
       onPointerMove,

@@ -11,7 +11,7 @@ test("losing WebGL keeps the live Guest, group and camera on the 2D map", async 
   await expect(origin).toBeVisible({ timeout: 15_000 });
   await globe.press("ArrowRight");
   await globe.press("+");
-  await expect(globe).toHaveAccessibleDescription(/12°S 43°W.*125%/);
+  await expect(globe).toHaveAccessibleDescription(/4°S 43°W.*175%/);
 
   const connections: string[] = [];
   page.on("request", (request) => {
@@ -28,12 +28,12 @@ test("losing WebGL keeps the live Guest, group and camera on the 2D map", async 
 
   const map = page.getByRole("application", { name: "Explore the 2D map" });
   await expect(map).toHaveAttribute("aria-busy", "false");
-  await expect(map).toHaveAccessibleDescription(/12°S 43°W.*125%/);
+  await expect(map).toHaveAccessibleDescription(/4°S 43°W.*175%/);
   await expect(origin).toBeVisible();
   await expect(page.getByRole("radio", { name: "Brazil" })).toBeChecked();
   await expect(page.getByRole("radio", { name: "Text" })).toBeChecked();
   await map.press("Home");
-  await expect(map).toHaveAccessibleDescription(/12°S 53°W.*100%/);
+  await expect(map).toHaveAccessibleDescription(/4°S 53°W.*150%/);
   await page.getByRole("radio", { name: "Voice" }).click();
   await page.getByRole("button", { name: "By country" }).click();
   await expect(page.getByRole("dialog")).toContainText("Brazil · Voice");
