@@ -94,3 +94,25 @@ test("a suspended search cannot resume in a different country", async (context) 
   assert.ok(fresh.ok && fresh.view.status === "searching");
   assert.notEqual(fresh.view.searchId, paused.searchId);
 });
+
+test("a departed Guest with an unknown Origin can retry after choosing Search again", async (context) => {
+  const [first, second] = await workers(context);
+  const guest = await player(context, first, "salvador", "US");
+  const peer = await player(context, second, "US", "BR");
+  await Promise.all([guest.start(), peer.start()]);
+  const [one, two] = await Promise.all([guest.wait("connecting"), peer.wait("connecting")]);
+  await Promise.all([
+    guest.command({ action: "acknowledge", attemptId: one.attemptId }),
+    peer.command({ action: "acknowledge", attemptId: two.attemptId }),
+  ]);
+  const pair = await peer.wait("matched");
+  await move(context, second, guest, "unknown");
+  await peer.command({ action: "leave", pairId: pair.pairId });
+  const departed = await guest.wait("departed");
+  assert.deepEqual(await guest.start(departed.version), { ok: false, reason: "unknown-origin" });
+  const home = await guest.wait("idle", departed.version);
+  const restored = await move(context, second, guest, "BR");
+  const retry = await restored.start(home.version);
+  assert.ok(retry.ok && retry.view.status === "searching");
+  assert.deepEqual(retry.view.group, guest.group);
+});

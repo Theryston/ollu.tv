@@ -195,7 +195,11 @@ if state then
 end
 if version(id) ~= tonumber(expected) then return "stale" end
 local origin = country(id)
-if origin == "" then return "unknown-origin" end
+if origin == "" then
+  -- Return a departed Guest to the entry form where Try again is available.
+  if state then remove(state) end
+  return "unknown-origin"
+end
 state = {
   id = id, tab = tab, origin = origin, group = {countryRoom = target, mode = mode},
   startedAt = now, searchId = searchId, resumeId = resumeId
