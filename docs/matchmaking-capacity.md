@@ -1,10 +1,10 @@
 # Local matchmaking capacity
 
-Both profiles met the one-second p95 reservation target with **5,000 connected Guests**. The p95 upper bound was **106 ms distributed** and **152 ms concentrated**. No first-round reservation exceeded one second. Every Guest reached Match found exactly once in that round.
+Both profiles met the one-second p95 reservation target with **5,000 connected Guests**. The p95 upper bound was **147 ms distributed** and **154 ms concentrated**. No first-round reservation exceeded one second. Every Guest reached Match found exactly once in that round.
 
 ## What the measurements cover
 
-On December 22, 2026, two NestJS processes shared PostgreSQL and Redis on one Linux workstation. The [load generator](../apps/api/test/capacity/matchmaking.ts) opened one Socket.IO WebSocket per Guest, with automatic transport reconnection disabled. Each [client](../apps/api/test/capacity/queue-client.ts) used a fresh HTTP session, confirmed age through `POST /guest/confirm-age`, resumed presence, answered controller probes and acknowledged reservations automatically. Only Origin estimates came from local fixtures. The runs used no browser or simulated visitors.
+On December 22, 2026, two NestJS processes shared PostgreSQL and Redis on one Linux workstation. Both runs used the API, contracts and capacity harness from `96ca4e2`. The [load generator](../apps/api/test/capacity/matchmaking.ts) opened one Socket.IO WebSocket per Guest, with automatic transport reconnection disabled. Each [client](../apps/api/test/capacity/queue-client.ts) used a fresh HTTP session, confirmed age through `POST /guest/confirm-age`, resumed presence, answered controller probes and acknowledged reservations automatically. Only Origin estimates came from local fixtures. The runs used no browser or simulated visitors.
 
 The generator counted distinct server-issued Guest cookies separately from live sockets and required an independent, controlling search and confirmation for every identity. Both profiles reached **5,000 simultaneous connections for 5,000 confirmed identities**, 2,500 per API.
 
@@ -16,10 +16,10 @@ The generator counted distinct server-issued Guest cookies separately from live 
 
 | Profile | Interval | Samples | p50 | p95 | p99 | Maximum |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Distributed | Start to reservation | 2,500 | 90 ms | 106 ms | 208 ms | 209 ms |
-| Distributed | Reservation to confirmation | 5,000 | 102 ms | 109 ms | 114 ms | 117 ms |
-| Concentrated | Start to reservation | 2,500 | 97 ms | 152 ms | 153 ms | 252 ms |
-| Concentrated | Reservation to confirmation | 5,000 | 100 ms | 170 ms | 179 ms | 197 ms |
+| Distributed | Start to reservation | 2,500 | 66 ms | 147 ms | 158 ms | 159 ms |
+| Distributed | Reservation to confirmation | 5,000 | 100 ms | 115 ms | 164 ms | 166 ms |
+| Concentrated | Start to reservation | 2,500 | 95 ms | 154 ms | 263 ms | 264 ms |
+| Concentrated | Reservation to confirmation | 5,000 | 99 ms | 108 ms | 197 ms | 209 ms |
 
 The timer starts just before the later Guest sends Start, when an eligible pool is already waiting, and stops at that Guest's first `connecting` event. The public protocol exposes no reservation timestamp. This gives a conservative upper bound that includes command transport, access checks and publication to the tab. Queue time before a reciprocal Guest arrives is excluded. A separate sample on **each tab** runs from `connecting` to `matched`, covering automatic acknowledgments, server confirmation and delivery. Percentiles use nearest rank on a monotonic clock, rounded up to milliseconds. The one-second p95 target applies to reservation.
 
@@ -31,7 +31,7 @@ The two workers served disjoint sets of Origins. The generator validated every m
 
 Both profiles required exactly one reservation and one confirmation per identity in the first round, distinct participant tokens, no intervening state change and continued control through confirmation. All 2,500 waiting Guests progressed. For the first six, the last four wins had to follow the arrival order of the contenders who had lost twice. The [follow-up scenarios](../apps/api/test/capacity/queue-scenarios.ts) used these six known pairs while the other 2,494 stayed matched.
 
-With the first contender numbered 1, distributed winners were 4, 1, 2, 3, 5 and 6. Concentrated winners were 2, 4, 1, 3, 5 and 6. Each profile had zero missing confirmations, duplicate reservations, conflicting confirmations, self-matches, country or Mode mismatches and unexpected disconnections.
+With the first contender numbered 1, distributed winners were 5, 4, 1, 2, 3 and 6. Concentrated winners were 1, 4, 2, 3, 5 and 6. Each profile had zero missing confirmations, duplicate reservations, conflicting confirmations, self-matches, country or Mode mismatches and unexpected disconnections.
 
 An early run exposed a fairness problem. Two fresh installations picked the same nine winning positions from nine successive groups of ten near-simultaneous candidates. The API now supplies a fresh random seed for each atomic reservation batch. On rerun, the [cold-start test](../apps/api/test/capacity/startup-draws.ts) saw different sequences across installations. It allows repeated individual winners and checks for replay of the whole sequence. Estimating selection probabilities would require a larger sample.
 
@@ -39,8 +39,8 @@ After a quiet repeat, three former participants competed for two new arrivals. W
 
 | Profile | Repeat with no new arrival | Time beyond 15 s | Release after one missing acknowledgment | Race outcome |
 | --- | ---: | ---: | ---: | --- |
-| Distributed | 15,047 ms | 47 ms | 5,111 ms | Confirmed |
-| Concentrated | 15,041 ms | 41 ms | 5,107 ms | Canceled |
+| Distributed | 15,030 ms | 30 ms | 5,168 ms | Canceled |
+| Concentrated | 15,098 ms | 98 ms | 5,108 ms | Canceled |
 
 Both timed checks start when the later Guest sends Start. The repeat ends on Connecting and the failed reservation ends when the responsive Guest sees Searching again. These deliberate waits were separate from the first round. The three retries in each profile produced zero extra searches, reservations or confirmations. Each race produced one accepted command and one stale reply.
 
@@ -50,8 +50,8 @@ The generator sent SIGKILL to the second API with all 5,000 clients still connec
 
 | Profile | Loss detected | Search resumed | New match confirmed | All 2,494 pairs recovered |
 | --- | ---: | ---: | ---: | ---: |
-| Distributed | 2,937 ms | 3,000 ms | 3,234 ms | 5,396 ms |
-| Concentrated | 2,902 ms | 2,964 ms | 3,215 ms | 5,168 ms |
+| Distributed | 3,018 ms | 3,064 ms | 3,220 ms | 5,863 ms |
+| Concentrated | 2,874 ms | 2,974 ms | 3,155 ms | 5,676 ms |
 
 In each run the worker loss disconnected 2,500 tabs. All 2,495 requested resumes succeeded. Five callers from the earlier scenarios stayed offline by design, leaving **4,995 connections on one API**. Each returning member of the 2,494 tracked pairs then sent Leave. The other side observed exactly 2,494 departures with matching local pair tokens.
 
@@ -67,8 +67,8 @@ The host used Linux 7.3.6 x86-64, AMD Ryzen 7 5700X (8 cores, 16 threads), 15.5 
 
 | Profile | All sessions open | All pairs confirmed | Mean host CPU | Available RAM | Peak RSS, generator / first API / second API |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Distributed | 12.99 s | 22.14 s | 14% | 3,966 MiB | 427 / 482 / 483 MiB |
-| Concentrated | 13.70 s | 22.79 s | 13% | 4,168 MiB | 414 / 491 / 424 MiB |
+| Distributed | 13.90 s | 23.31 s | 13% | 4,119 MiB | 418 / 441 / 459 MiB |
+| Concentrated | 13.40 s | 22.53 s | 19% | 4,077 MiB | 396 / 479 / 464 MiB |
 
 Elapsed times start after service setup. CPU usage averages the whole host through first-round confirmation, including unrelated processes. Memory figures come from Linux at that checkpoint.
 
