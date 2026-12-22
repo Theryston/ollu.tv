@@ -5,11 +5,12 @@
   display: flex;
   flex-direction: column;
   min-height: 370px;
-  background:
+  --sky:
     radial-gradient(ellipse 49% 73% at 50% 46%, var(--glow), transparent),
     linear-gradient(90deg, var(--grid) 1px, transparent 1px) center / 32px 32px,
     linear-gradient(var(--grid) 1px, transparent 1px) center / 32px 32px,
     color-mix(in srgb, var(--background) 56%, var(--card));
+  background: var(--sky);
 }
 
 .surface {
@@ -49,6 +50,110 @@
 .surface:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -3px;
+}
+
+html:has(.preview[data-expanded]) {
+  overflow: hidden;
+}
+
+/* Reserve the preview's place while it covers the page so a scrolled phone
+   returns to the same point on cancellation. */
+:has(> .preview[data-expanded])::after {
+  content: "";
+  min-height: 370px;
+}
+
+[data-entry-form]:has(~ .preview[data-expanded]) {
+  opacity: 0;
+}
+
+[data-entry-form]:has(~ .preview[data-expanded]) [data-start] {
+  opacity: 0;
+  transition: none;
+}
+
+.preview[data-expanded] {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  border: none;
+  background: none;
+  min-height: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--sky);
+}
+
+.preview[data-expanded]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background: var(--background);
+  animation: recede 380ms ease-out;
+}
+
+@keyframes recede {
+  from { opacity: 0 }
+  to { opacity: 1 }
+}
+
+.pulse {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 14px;
+  height: 14px;
+  opacity: 0;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 9px var(--primary), 0 0 0 8px var(--glow), 0 0 32px var(--primary);
+  pointer-events: none;
+}
+
+.preview[data-expanded] .caption {
+  padding: clamp(12px, 3vw, 32px) clamp(16px, 4vw, 52px) 0;
+}
+
+.preview[data-expanded] .surface {
+  min-height: 0;
+  margin: 0;
+}
+
+.preview[data-expanded] .position {
+  display: none;
+}
+
+.preview[data-expanded] .controls {
+  position: relative;
+  inset: auto;
+  align-self: center;
+  flex-direction: row;
+}
+
+.preview[data-expanded] .controls button + button {
+  border-left: 1px solid var(--divider);
+  border-top: none;
+}
+
+.actions {
+  display: none;
+}
+
+.preview[data-expanded] .actions {
+  display: block;
+  position: relative;
+  width: min(100% - 32px, 480px);
+  margin: 12px auto 32px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--card);
+  box-shadow: 0 8px 36px color-mix(in srgb, var(--foreground) 7%, transparent);
 }
 
 .controls {

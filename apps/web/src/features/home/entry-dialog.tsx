@@ -69,11 +69,11 @@ type EntryProps = {
 export function EntryDialog({ summary, group, onStart }: EntryProps) {
   const t = useTranslations("home");
   const [selection, setSelection] = useState({ summary, group });
-  const [step, setStep] = useState<"closed" | "age" | "failed">("closed");
+  const [open, setOpen] = useState(false);
   const session = useMutation({ mutationFn: openSession, networkMode: "always" });
 
   function enter(reviewed: PresenceGroup) {
-    setStep("closed");
+    setOpen(false);
     onStart(reviewed);
   }
 
@@ -81,13 +81,13 @@ export function EntryDialog({ summary, group, onStart }: EntryProps) {
     // Recheck the active cookie on every Start, including in tabs opened before confirmation.
     setSelection({ summary, group });
     session.mutate(AbortSignal.timeout(8_000), {
-      onSuccess: ({ ageConfirmed }) => ageConfirmed ? enter(group) : setStep("age"),
-      onError: () => setStep("failed"),
+      onSuccess: ({ ageConfirmed }) => ageConfirmed ? enter(group) : setOpen(true),
+      onError: () => setOpen(true),
     });
   }
 
   return (
-    <Dialog open={step !== "closed"} onOpenChange={(open) => open ? start() : setStep("closed")}>
+    <Dialog open={open} onOpenChange={(next) => next ? start() : setOpen(false)}>
       <DialogTrigger asChild>
         <Button data-start disabled={session.isPending}
           className="min-h-[46px] w-full justify-between text-[15px] font-[650] has-[>svg]:px-[18px]">
@@ -95,15 +95,20 @@ export function EntryDialog({ summary, group, onStart }: EntryProps) {
           <ArrowUpRight aria-hidden className="size-[18px]" />
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent onCloseAutoFocus={(event) => {
+        const action = document.querySelector<HTMLButtonElement>("[data-search-actions] button");
+        if (!action) return;
+        event.preventDefault();
+        action.focus({ preventScroll: true });
+      }}>
         <DialogHeader>
           <DialogTitle>{t("beforeJoining")}</DialogTitle>
           <p className="text-sm font-semibold text-primary">{selection.summary}</p>
           <DialogDescription className="text-[15px] leading-relaxed" aria-live="polite">
-            {step === "failed" ? t("accessFailed") : t("history")}
+            {session.isError ? t("accessFailed") : t("history")}
           </DialogDescription>
         </DialogHeader>
-        {step === "age" ? (
+        {!session.isError ? (
           <AgeForm onConfirmed={() => enter(selection.group)} />
         ) : (
           <DialogClose asChild>

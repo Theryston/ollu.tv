@@ -46,6 +46,7 @@ export function EntryPanel() {
   const searchState = search.active?.status ?? (search.starting ? "starting" : "idle");
   const controls = searchGroup && (
     <SearchControls group={searchGroup} active={search.active} cancel={search.cancel}
+      leave={search.leave} start={search.start}
       available={available} change={(next) => search.change(next, () => {
         selectRoom(next.countryRoom);
         selectMode(next.mode);
@@ -76,7 +77,7 @@ export function EntryPanel() {
           </span>
         </CardHeader>
         <CardContent className="grid px-0 min-[761px]:grid-cols-[minmax(340px,1fr)_minmax(0,1.38fr)]">
-          <div data-entry-form inert={searchState !== "idle"} hidden={!!searchGroup}
+          <div data-entry-form inert={!!searchGroup} aria-hidden={!!searchGroup}
             className="grid min-w-0 content-center gap-4 p-3.5 min-[761px]:gap-[22px] min-[761px]:p-[23px]">
             <CountryPicker room={room} available={available} ready={ready}
               live={presence.status === "live"} onSelect={chooseRoom} />
@@ -100,8 +101,8 @@ export function EntryPanel() {
               </div>
             )}
           </div>
-          {controls}
-          <MatchPreview room={room} mode={modeLabel} presence={presence} available={available} onSelect={chooseRoom} />
+          <MatchPreview room={room} mode={modeLabel} presence={presence} available={available} onSelect={chooseRoom}
+            searchState={searchState} controls={controls} />
         </CardContent>
       </Card>
       {PresenceSimulator && simulator && (

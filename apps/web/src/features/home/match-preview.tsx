@@ -1,6 +1,6 @@
 "use client";
 
-import type { CountryRoom } from "@ollu/contracts";
+import type { CountryRoom, MatchView } from "@ollu/contracts";
 import { LocateFixed, Minus, Plus } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useLocale, useTranslations } from "next-intl";
@@ -13,6 +13,7 @@ import { useGlobeView } from "./globe/view";
 import styles from "./match-preview.module.css";
 import { PresenceStatus } from "./presence-status";
 import type { Presence } from "./use-presence";
+import { useSearchExpansion } from "./use-search-expansion";
 
 const Earth = dynamic(() => import("./globe/earth"), { ssr: false });
 
@@ -38,9 +39,13 @@ type PreviewProps = {
   presence: Presence;
   available: readonly CountryRoom[];
   onSelect: (country: CountryRoom) => void;
+  searchState?: MatchView["status"] | "starting";
+  controls?: ReactNode;
 };
 
-export function MatchPreview({ room, mode, presence, available, onSelect }: PreviewProps) {
+export function MatchPreview({
+  room, mode, presence, available, onSelect, searchState = "idle", controls,
+}: PreviewProps) {
   const t = useTranslations("home.globe");
   const locale = useLocale();
   const [renderer, setRenderer] = useState<"globe" | "map" | "unavailable">("globe");
@@ -55,6 +60,8 @@ export function MatchPreview({ room, mode, presence, available, onSelect }: Prev
   const unavailable = useCallback(() => setRenderer("unavailable"), []);
   const { view, reset, zoom, canZoomIn, canZoomOut, observe, interactions, animated, visible } =
     useGlobeView(room, presence.view?.origin);
+  const expanded = searchState !== "idle";
+  const panel = useSearchExpansion(expanded, searchState === "matched" || searchState === "departed", observe);
   const position = useId();
   const help = useId();
   const { latitude, longitude } = view;
@@ -65,13 +72,14 @@ export function MatchPreview({ room, mode, presence, available, onSelect }: Prev
   ].join(" ");
   return (
     <figure
-      ref={observe}
+      ref={panel}
       className={`${styles.preview} relative isolate overflow-hidden border-divider max-[761px]:border-t min-[761px]:border-l`}
     >
       <figcaption className={styles.caption}>
         <PresenceStatus {...presence} />
         <span className="shrink-0 font-mono text-xs font-semibold text-primary">{room} · {mode}</span>
       </figcaption>
+      {expanded && <span aria-hidden className={styles.backdrop} data-backdrop />}
       {renderer === "unavailable" ? (
         <p className={styles.notice}>{t("unavailable")}</p>
       ) : (
@@ -121,7 +129,7 @@ export function MatchPreview({ room, mode, presence, available, onSelect }: Prev
             <span className="sr-only">{t("position", { coordinates })}</span>
             <span aria-hidden>{coordinates}</span>
           </span>
-          <div className={styles.controls}>
+          <div className={styles.controls} data-navigation>
             {[
               { Icon: Plus, label: t("zoomIn"), action: () => zoom(0.25), disabled: !canZoomIn },
               { Icon: Minus, label: t("zoomOut"), action: () => zoom(-0.25), disabled: !canZoomOut },
@@ -149,6 +157,8 @@ export function MatchPreview({ room, mode, presence, available, onSelect }: Prev
           </div>
         </>
       )}
+      {expanded && <div className={styles.actions} data-search-actions>{controls}</div>}
+      {expanded && <span aria-hidden className={styles.pulse} data-pulse />}
     </figure>
   );
 }
