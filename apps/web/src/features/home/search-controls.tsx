@@ -9,6 +9,7 @@ type Props = SearchChoices & {
   active: Exclude<MatchView, { status: "idle" }> | null;
   cancel: () => void;
   leave: () => void;
+  transfer: () => void;
   start: (group: PresenceGroup) => void;
 };
 
@@ -16,7 +17,7 @@ function elapsed(startedAt: number) {
   return Math.max(0, Math.floor((Date.now() - startedAt) / 1_000));
 }
 
-export function SearchControls({ group, active, cancel, leave, start, available, change }: Props) {
+export function SearchControls({ group, active, cancel, leave, start, transfer, available, change }: Props) {
   const t = useTranslations("home");
   const locale = useLocale();
   const startedAt = active && "startedAt" in active ? active.startedAt : null;
@@ -54,7 +55,10 @@ export function SearchControls({ group, active, cancel, leave, start, available,
         <ChangeSearch key={active.searchId} group={group} available={available} change={change} />
       )}
       {active && !active.controls ? (
-        <p className="text-sm text-muted-foreground">{t("search.otherTab")}</p>
+        <>
+          <p className="text-sm text-muted-foreground">{t(paired ? "search.controlledElsewhere" : "search.otherTab")}</p>
+          <Button type="button" className="min-h-11" onClick={transfer}>{t("search.transfer")}</Button>
+        </>
       ) : paired ? (
         <>
           {active.status === "departed" && (

@@ -107,7 +107,9 @@
       "position": "Uma nova busca reinicia sua posição na fila. Continue esperando para manter seu lugar.",
       "restart": "Iniciar nova busca",
       "keep": "Continuar esperando",
-      "otherTab": "Sua busca está aberta em outra aba."
+      "otherTab": "Sua busca está aberta em outra aba.",
+      "controlledElsewhere": "Outra aba está no controle.",
+      "transfer": "Assumir controle"
     },
     "back": "Voltar à página inicial"
   }

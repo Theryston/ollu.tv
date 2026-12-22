@@ -107,7 +107,9 @@
       "position": "Starting a new search resets your place. Keep waiting to hold your current place.",
       "restart": "Start new search",
       "keep": "Keep waiting",
-      "otherTab": "Your search is open in another tab."
+      "otherTab": "Your search is open in another tab.",
+      "controlledElsewhere": "Another tab has control.",
+      "transfer": "Take control"
     },
     "back": "Back to homepage"
   }

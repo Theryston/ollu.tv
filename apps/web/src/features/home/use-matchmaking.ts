@@ -42,7 +42,11 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
       // A reconnect always gets its own snapshot. Never replay a buffered action.
       if (client.id !== connection) return;
       if (!reply.ok) {
-        if (input.action !== "acknowledge") setFailure(reply.reason);
+        // A newer snapshot resolves races between tabs. Avoid showing a
+        // failed Start when a former controller's reply arrives late.
+        if (input.action !== "acknowledge" && reply.reason !== "stale" && reply.reason !== "not-controller") {
+          setFailure(reply.reason);
+        }
         return;
       }
       accept(reply.view);
@@ -139,6 +143,10 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
   }
 
   const active = view && view.status !== "idle" ? view : null;
+  function transfer() {
+    if (active && !active.controls) void send({ action: "transfer", version: active.version });
+  }
+
   const controls = active ? active.controls && "searchId" in active : !!starting;
   const dismiss = useEffectEvent(cancel);
   useEffect(() => {
@@ -161,5 +169,5 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
     };
   }, [controls]);
 
-  return { bind, reset, start, retry, change, cancel, leave, active, starting, failure };
+  return { bind, reset, start, retry, change, cancel, leave, transfer, active, starting, failure };
 }
