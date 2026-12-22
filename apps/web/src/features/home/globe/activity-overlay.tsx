@@ -13,10 +13,16 @@ type Props = {
   animated: boolean;
   simplified: boolean;
   available: readonly CountryRoom[];
-  onSelect: (country: CountryRoom) => void;
+  onSelect: ((country: CountryRoom) => void) | undefined;
+  activity: ReturnType<typeof globeActivity>;
+  searching: boolean;
+  destinationId: string | undefined;
+  setDestinationId: (id: string) => void;
 };
 
-export function ActivityOverlay({ view, presence, animated, simplified, available, onSelect }: Props) {
+export function ActivityOverlay({
+  view, presence, animated, simplified, available, onSelect, activity, searching, destinationId, setDestinationId,
+}: Props) {
   const t = useTranslations("home");
   const locale = useLocale();
   const format = useFormatter();
@@ -30,8 +36,6 @@ export function ActivityOverlay({ view, presence, animated, simplified, availabl
   }, []);
   const [inspecting, inspect] = useState<string>();
   const [hovered, hover] = useState<CountryRoom>();
-  const [destinationId, setDestinationId] = useState<string>();
-  const activity = useMemo(() => globeActivity(presence), [presence]);
   const { target, entries } = activity;
   const { viewer, points, destinations, routeStart } = projectActivity(activity, view, width, height, simplified);
   // Live counts can reorder the list mid-flight. Follow the city until the
@@ -74,10 +78,10 @@ export function ActivityOverlay({ view, presence, animated, simplified, availabl
       }
     }
     const country = available.find((code) => code === (nearest?.country ?? land));
-    const selectable = country && country !== target && nearest?.id !== "you" ? country : undefined;
+    const selectable = onSelect && country && country !== target && nearest?.id !== "you" ? country : undefined;
     inspect(nearest?.id);
     hover(activate ? undefined : selectable);
-    if (activate && selectable) onSelect(selectable);
+    if (activate && selectable) onSelect?.(selectable);
   }
 
   function clearHover() {
@@ -85,12 +89,13 @@ export function ActivityOverlay({ view, presence, animated, simplified, availabl
     hover(undefined);
   }
 
-  const candidate = hovered && available.includes(hovered) && hovered !== target ? hovered : undefined;
+  const candidate = onSelect && hovered && available.includes(hovered) && hovered !== target ? hovered : undefined;
   return (
     <div
       ref={observe}
       className={styles.overlay}
       data-animated={animated}
+      data-searching={searching}
       data-simplified={simplified}
       data-selectable={Boolean(candidate)}
       onPointerMove={(event) => {
@@ -107,13 +112,19 @@ export function ActivityOverlay({ view, presence, animated, simplified, availabl
       )}
       {path && destination && (
         <svg
-          key={`arc-${destination.id}-${cycling}`}
+          key={`arc-${destination.id}-${cycling}-${searching}`}
           role="img"
           aria-label={t("globe.arc", { country: countryName(destination.country, locale) })}
           className={styles.arc}
           data-cycling={cycling}
         >
           <path d={path} pathLength={100} className={styles.route} />
+          {searching && animated && (
+            <>
+              <path d={path} pathLength={100} className={`${styles.travel} ${styles.trail}`} />
+              <path d={path} pathLength={100} className={`${styles.travel} ${styles.tail}`} />
+            </>
+          )}
           <path
             d={path}
             pathLength={100}

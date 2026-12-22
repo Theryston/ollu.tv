@@ -44,7 +44,8 @@ export function globeActivity({ countries, cities, origin, group }: PresenceView
     const place = countryPlace(country, countries[country] ?? 0);
     if (place) entries.push(place);
   }
-  return { entries, viewer, target: group.countryRoom };
+  const destinations = entries.filter((entry) => entry.country === group.countryRoom && entry.city && entry.count > 0);
+  return { entries, destinations, viewer, target: group.countryRoom };
 }
 
 export function projectActivity(

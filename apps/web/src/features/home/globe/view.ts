@@ -63,11 +63,15 @@ function roomZoom(focus: View, room: CountryRoom, origin?: VisitorOrigin) {
   return distance > 0.46 ? focus.zoom * 0.46 / distance : focus.zoom;
 }
 
-export function useGlobeView(room: CountryRoom, origin?: VisitorOrigin) {
+type Point = Pick<View, "latitude" | "longitude">;
+
+export function useGlobeView(room: CountryRoom, origin: VisitorOrigin | undefined, expanded: boolean, city?: Point) {
   const focus = roomView(room);
   const initialZoom = roomZoom(focus, room, origin);
   const [view, setView] = useState<View>({ ...focus, zoom: initialZoom });
-  const exploring = useRef<CountryRoom | null>(null);
+  const scene = expanded ? `search-${room}` : room;
+  const [exploring, setExploring] = useState<string>();
+  const paused = exploring === scene;
   const frame = useRef(0);
   const [visible, setVisible] = useState(false);
   const [animated, setAnimated] = useState(false);
@@ -94,7 +98,8 @@ export function useGlobeView(room: CountryRoom, origin?: VisitorOrigin) {
   }, []);
 
   function reset() {
-    exploring.current = null;
+    setExploring(undefined);
+    if (expanded) return;
     const target = { ...focus, zoom: initialZoom };
     cancelAnimationFrame(frame.current);
     frame.current = 0;
@@ -124,20 +129,52 @@ export function useGlobeView(room: CountryRoom, origin?: VisitorOrigin) {
 
   const followRoom = useEffectEvent(reset);
   useEffect(() => {
-    if (exploring.current === room) return;
+    if (expanded || paused) return;
     frame.current = requestAnimationFrame(() => followRoom());
     return () => cancelAnimationFrame(frame.current);
-  }, [room, initialZoom]);
+  }, [room, initialZoom, expanded, paused]);
 
   useEffect(() => {
-    if (!animated && frame.current) {
+    if (!expanded && !animated && frame.current) {
       cancelAnimationFrame(frame.current);
       frame.current = requestAnimationFrame(() => followRoom());
     }
-  }, [animated]);
+  }, [animated, expanded]);
+
+  // Ease towards the current illustrative route, keeping the whole globe
+  // in frame. A distant origin still enters at the horizon.
+  const { latitude, longitude } = city ?? focus;
+  const near = origin?.precision === "city" && city;
+  const east = near ? Math.min(50, Math.max(-50, wrap(origin.longitude - longitude))) : 0;
+  const north = near ? Math.min(40, Math.max(-40, origin.latitude - latitude)) : 0;
+  useEffect(() => {
+    if (!expanded || paused || !visible) return;
+    const start = performance.now();
+    let previous = start;
+    function track(now: number) {
+      const time = Math.max(0, now - start);
+      const drift = animated ? Math.sin(time / 2_800) : 0;
+      const along = .26 - .12 * drift;
+      const target = {
+        latitude: Math.max(-90, Math.min(90, latitude + north * along + 1.8 * drift)),
+        longitude: wrap(longitude + east * along + 5 * drift),
+        zoom: 1.02,
+      };
+      const weight = animated ? 1 - Math.exp(-Math.max(0, now - previous) / 330) : 1;
+      previous = now;
+      setView((current) => ({
+        latitude: current.latitude + (target.latitude - current.latitude) * weight,
+        longitude: wrap(current.longitude + wrap(target.longitude - current.longitude) * weight),
+        zoom: current.zoom + (target.zoom - current.zoom) * weight,
+      }));
+      frame.current = animated ? requestAnimationFrame(track) : 0;
+    }
+    frame.current = requestAnimationFrame(track);
+    return () => cancelAnimationFrame(frame.current);
+  }, [expanded, paused, visible, animated, latitude, longitude, east, north]);
 
   const zoom = useCallback((change: number | { scale: number }) => {
-    exploring.current = room;
+    setExploring(scene);
     cancelAnimationFrame(frame.current);
     frame.current = 0;
     setView((current) => {
@@ -145,7 +182,7 @@ export function useGlobeView(room: CountryRoom, origin?: VisitorOrigin) {
       const next = Math.max(minZoom, Math.min(maxZoom, value));
       return next === current.zoom ? current : { ...current, zoom: next };
     });
-  }, [room]);
+  }, [scene]);
 
   const bindWheel = useCallback((surface: HTMLDivElement) => {
     function onWheel(event: WheelEvent) {
@@ -163,7 +200,7 @@ export function useGlobeView(room: CountryRoom, origin?: VisitorOrigin) {
   }, [zoom]);
 
   function rotate(east: number, north: number) {
-    exploring.current = room;
+    setExploring(scene);
     cancelAnimationFrame(frame.current);
     frame.current = 0;
     setView((current) => ({
@@ -228,7 +265,7 @@ export function useGlobeView(room: CountryRoom, origin?: VisitorOrigin) {
   }
 
   return {
-    view, reset, zoom, observe, animated, visible,
+    view, reset, zoom, observe, animated, visible, paused,
     interactions: {
       ref: bindWheel,
       onKeyDown,

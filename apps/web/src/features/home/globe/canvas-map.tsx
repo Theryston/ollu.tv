@@ -8,6 +8,7 @@ type MapProps = {
   view: View;
   room: CountryRoom;
   available: readonly CountryRoom[];
+  sweep: boolean;
   onReady: () => void;
   onFailure: () => void;
 };
@@ -28,7 +29,7 @@ async function geography() {
 
 // Project the same Natural Earth mask as the WebGL surface. Only the alpha
 // channel is needed here: CSS supplies the active theme's surface and ink.
-function project(map: ImageData, frame: ImageData, view: View, tints: Float32Array) {
+function project(map: ImageData, frame: ImageData, view: View, tints: Float32Array, territory?: ImageData) {
   const { width, height } = frame;
   const r = radius(view, width, height);
   const tilt = view.latitude * Math.PI / 180;
@@ -58,14 +59,17 @@ function project(map: ImageData, frame: ImageData, view: View, tints: Float32Arr
         Math.abs(lon - step * Math.round(lon / step)) * Math.cos(lat),
       );
       const line = Math.max(0, 1 - grid * r);
-      frame.data[(row * width + col) * 4 + 3] =
+      const alpha = (row * width + col) * 4 + 3;
+      if (territory && selected === 1) territory.data[alpha] = 138;
+      frame.data[alpha] =
         land * 0.25 + selected * 79 + (line * 60 + outline * 0.66) * Math.min(1, z * 3);
     }
   }
 }
 
-export function CanvasMap({ view, room, available, onReady, onFailure }: MapProps) {
+export function CanvasMap({ view, room, available, sweep, onReady, onFailure }: MapProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const territory = useRef<HTMLCanvasElement>(null);
   const [map, setMap] = useState<ImageData>();
   const { resolvedTheme } = useTheme();
 
@@ -84,17 +88,31 @@ export function CanvasMap({ view, room, available, onReady, onFailure }: MapProp
     const context = element.getContext("2d");
     if (!context) return onFailure();
     const tints = countryTints(room, available);
+    const mask = territory.current?.getContext("2d");
+    const color = getComputedStyle(element).getPropertyValue("--primary").trim();
+
+    function tint(layer: CanvasRenderingContext2D, image: ImageData) {
+      layer.putImageData(image, 0, 0);
+      layer.globalCompositeOperation = "source-in";
+      layer.fillStyle = color;
+      layer.fillRect(0, 0, image.width, image.height);
+    }
 
     const paint = (height: number) => {
       if (!element.clientHeight || !element.clientWidth) return;
       element.height = height;
       element.width = Math.round(height * element.clientWidth / element.clientHeight);
       const frame = context.createImageData(element.width, height);
-      project(map, frame, view, tints);
-      context.putImageData(frame, 0, 0);
-      context.globalCompositeOperation = "source-in";
-      context.fillStyle = getComputedStyle(element).getPropertyValue("--primary").trim();
-      context.fillRect(0, 0, element.width, height);
+      // A CSS gradient moves over just the selected land, without
+      // reprojecting the world when the Guest pauses the camera.
+      const selected = mask?.createImageData(element.width, height);
+      project(map, frame, view, tints, selected);
+      tint(context, frame);
+      if (mask && selected) {
+        mask.canvas.width = element.width;
+        mask.canvas.height = height;
+        tint(mask, selected);
+      }
       onReady();
     };
 
@@ -110,7 +128,12 @@ export function CanvasMap({ view, room, available, onReady, onFailure }: MapProp
       observer.disconnect();
       clearTimeout(idle);
     };
-  }, [map, view, room, available, resolvedTheme, onReady, onFailure]);
+  }, [map, view, room, available, resolvedTheme, onReady, onFailure, sweep]);
 
-  return <canvas aria-hidden ref={canvas} className="absolute inset-0 size-full" />;
+  return (
+    <>
+      <canvas aria-hidden ref={canvas} className="absolute inset-0 size-full" />
+      {sweep && <canvas aria-hidden ref={territory} className="absolute inset-0 size-full" data-sweep />}
+    </>
+  );
 }

@@ -4,9 +4,10 @@ import type { CountryRoom, MatchView } from "@ollu/contracts";
 import { LocateFixed, Minus, Plus } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useLocale, useTranslations } from "next-intl";
-import { Component, type CSSProperties, type ReactNode, Suspense, useCallback, useId, useState } from "react";
+import { Component, type CSSProperties, type ReactNode, Suspense, useCallback, useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { countryName } from "@/features/presence/location-name";
+import { globeActivity } from "./globe/activity";
 import { ActivityOverlay } from "./globe/activity-overlay";
 import { CanvasMap } from "./globe/canvas-map";
 import { useGlobeView } from "./globe/view";
@@ -39,12 +40,12 @@ type PreviewProps = {
   presence: Presence;
   available: readonly CountryRoom[];
   onSelect: (country: CountryRoom) => void;
-  searchState?: MatchView["status"] | "starting";
-  controls?: ReactNode;
+  searchState: MatchView["status"] | "starting";
+  controls: ReactNode;
 };
 
 export function MatchPreview({
-  room, mode, presence, available, onSelect, searchState = "idle", controls,
+  room, mode, presence, available, onSelect, searchState, controls,
 }: PreviewProps) {
   const t = useTranslations("home.globe");
   const locale = useLocale();
@@ -58,10 +59,17 @@ export function MatchPreview({
     setRenderer("map");
   }, []);
   const unavailable = useCallback(() => setRenderer("unavailable"), []);
-  const { view, reset, zoom, canZoomIn, canZoomOut, observe, interactions, animated, visible } =
-    useGlobeView(room, presence.view?.origin);
   const expanded = searchState !== "idle";
-  const panel = useSearchExpansion(expanded, searchState === "matched" || searchState === "departed", observe);
+  const settled = searchState === "matched" || searchState === "departed";
+  const searching = expanded && !settled && searchState !== "connecting";
+  const activity = useMemo(() => presence.view && globeActivity(presence.view), [presence.view]);
+  const [destinationId, setDestinationId] = useState<string>();
+  const city = searching && activity
+    ? activity.destinations.find(({ id }) => id === destinationId) ?? activity.destinations[0] : undefined;
+  const { view, reset, zoom, canZoomIn, canZoomOut, observe, interactions, animated, visible, paused } =
+    useGlobeView(room, presence.view?.origin, expanded, city);
+  const sweep = searching && !city && animated && presence.status === "live";
+  const panel = useSearchExpansion(expanded, settled, observe);
   const position = useId();
   const help = useId();
   const { latitude, longitude } = view;
@@ -92,66 +100,78 @@ export function MatchPreview({
             {...interactions}
             aria-label={t(renderer === "map" ? "exploreMap" : "explore")}
             aria-busy={!ready}
-            aria-describedby={`${position} ${help}`}
+            aria-describedby={settled ? help : `${position} ${help}`}
           >
             {!ready && <p className={styles.notice}>{t("loading")}</p>}
-            {renderer === "map" ? (
-              <CanvasMap view={view} room={room} available={available} onReady={onReady} onFailure={unavailable} />
-            ) : (
-              <RendererBoundary onFailure={showMap}>
-                <Suspense fallback={null}>
-                  <Earth
-                    view={view}
-                    room={room}
-                    available={available}
-                    visible={visible}
-                    simplified={simplified}
-                    onSlow={simplified ? showMap : simplify}
-                    onReady={onReady}
-                    onFailure={showMap}
-                  />
-                </Suspense>
-              </RendererBoundary>
-            )}
-            {ready && presence.view && (
+            <div className={styles.geography} data-cropped={expanded && view.zoom > 1.12}>
+              {renderer === "map" ? (
+                <CanvasMap view={view} room={room} available={available} sweep={sweep}
+                  onReady={onReady} onFailure={unavailable} />
+              ) : (
+                <RendererBoundary onFailure={showMap}>
+                  <Suspense fallback={null}>
+                    <Earth
+                      view={view}
+                      room={room}
+                      available={available}
+                      sweep={sweep}
+                      visible={visible}
+                      simplified={simplified}
+                      onSlow={simplified ? showMap : simplify}
+                      onReady={onReady}
+                      onFailure={showMap}
+                    />
+                  </Suspense>
+                </RendererBoundary>
+              )}
+            </div>
+            {ready && presence.view && activity && (
               <ActivityOverlay
                 view={view}
                 presence={presence.view}
+                activity={activity}
+                searching={searching}
+                destinationId={destinationId}
+                setDestinationId={setDestinationId}
                 available={available}
-                onSelect={onSelect}
+                onSelect={expanded ? undefined : onSelect}
                 simplified={simplified}
                 animated={animated && presence.status === "live"}
               />
             )}
           </div>
-          <span className="sr-only" id={help}>{t("instructions")}</span>
-          <span id={position} className={styles.position}>
+          <span className="sr-only" id={help}>{t(expanded ? "searchInstructions" : "instructions")}</span>
+          {!settled && <span id={position} className={styles.position}>
             <span className="sr-only">{t("position", { coordinates })}</span>
             <span aria-hidden>{coordinates}</span>
-          </span>
+          </span>}
+          {searching && <p className={styles.legend} data-navigation>{t("preview")}</p>}
           <div className={styles.controls} data-navigation>
             {[
               { Icon: Plus, label: t("zoomIn"), action: () => zoom(0.25), disabled: !canZoomIn },
               { Icon: Minus, label: t("zoomOut"), action: () => zoom(-0.25), disabled: !canZoomOut },
               {
                 Icon: LocateFixed,
-                label: room === "BR" || room === "US" ? t(`reset.${room}`) :
+                label: expanded ? t("tracking") : room === "BR" || room === "US" ? t(`reset.${room}`) :
                   t("reset.country", { country: countryName(room, locale) }),
                 action: reset, disabled: false,
               },
-            ].map(({ Icon, label, action, disabled }) => (
+            ].map(({ Icon, label, action, disabled }) => expanded && action === reset && !paused ? null : (
               <Button
                 key={label}
                 type="button"
                 variant="ghost"
-                size="icon"
+                size={expanded && action === reset ? "default" : "icon"}
                 title={label}
                 aria-label={label}
                 onClick={action}
                 disabled={disabled}
-                className="rounded-none focus-visible:z-10 focus-visible:ring-ring max-[761px]:size-11"
+                className={`rounded-none focus-visible:z-10 focus-visible:ring-ring ${
+                  expanded && action === reset ? "text-primary" : "max-[761px]:size-11"
+                }`}
               >
                 <Icon aria-hidden strokeWidth={1.7} />
+                {expanded && action === reset && label}
               </Button>
             ))}
           </div>

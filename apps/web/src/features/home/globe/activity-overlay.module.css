@@ -55,6 +55,40 @@
   animation: travel var(--route-duration) ease-in-out infinite;
 }
 
+.overlay[data-searching=true] {
+  --route-duration: 4.8s;
+}
+
+.overlay[data-searching=true] .arc {
+  stroke-width: 1.75;
+}
+
+.overlay[data-searching=true] .travel {
+  stroke-width: 5;
+  stroke-dasharray: 2 134;
+}
+
+.overlay[data-searching=true] .trail {
+  opacity: .4;
+  stroke-width: 4;
+  stroke-dasharray: 13 134;
+}
+
+.overlay[data-searching=true] .tail {
+  opacity: .2;
+  stroke-width: 2.5;
+  stroke-dasharray: 25 134;
+}
+
+.overlay[data-searching=true][data-animated=true] .travel {
+  animation-name: search;
+}
+
+@keyframes search {
+  0%, 6% { stroke-dashoffset: 26 }
+  82%, 100% { stroke-dashoffset: -102 }
+}
+
 /* Retract to the origin before drawing the next route. An endpoint never
    slides through unoccupied locations between two cities. */
 .overlay[data-animated=true] .arc[data-cycling=true] .route {

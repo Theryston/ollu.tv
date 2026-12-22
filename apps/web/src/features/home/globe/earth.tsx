@@ -2,7 +2,7 @@ import type { CountryRoom } from "@ollu/contracts";
 import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
 import { useTheme } from "next-themes";
 import { useCallback, useMemo, useRef } from "react";
-import { Color, MathUtils, TextureLoader } from "three";
+import { Color, MathUtils, TextureLoader, type ShaderMaterial } from "three";
 import { countryTints, earthTexture, preparePicking } from "./texture";
 import { radius, type View } from "./view";
 
@@ -10,12 +10,14 @@ type EarthProps = {
   view: View;
   room: CountryRoom;
   available: readonly CountryRoom[];
+  sweep: boolean;
   visible: boolean;
   onReady: () => void;
   onSlow: () => void;
 };
 
-function Surface({ view, room, available, onReady, visible, onSlow }: EarthProps) {
+function Surface({ view, room, available, sweep, onReady, visible, onSlow }: EarthProps) {
+  const shader = useRef<ShaderMaterial>(null);
   const rendered = useRef(false);
   const sample = useRef({ view, pending: false, seconds: 0, frames: 0 });
   useFrame(({ invalidate }, delta) => {
@@ -35,7 +37,9 @@ function Surface({ view, room, available, onReady, visible, onSlow }: EarthProps
     }
     window.pending = active && view !== window.view;
     window.view = view;
-    if (window.pending) invalidate();
+    const phase = shader.current?.uniforms.sweep;
+    if (phase) phase.value = sweep ? (performance.now() % 3_200) / 3_200 : -1;
+    if (window.pending || (sweep && active)) invalidate();
   });
   const map = useLoader(TextureLoader, earthTexture);
   const { width, height } = useThree((state) => state.size);
@@ -49,6 +53,7 @@ function Surface({ view, room, available, onReady, visible, onSlow }: EarthProps
       accent: { value: color("--primary") },
       isDark: { value: resolvedTheme === "dark" },
       tints: { value: countryTints(room, available) },
+      sweep: { value: -1 },
     };
   }, [map, resolvedTheme, room, available]);
 
@@ -68,6 +73,7 @@ function Surface({ view, room, available, onReady, visible, onSlow }: EarthProps
       >
         <sphereGeometry args={[1, 96, 64]} />
         <shaderMaterial
+          ref={shader}
           uniforms={uniforms}
           vertexShader={vertexShader}
           fragmentShader={fragmentShader}
@@ -96,6 +102,7 @@ export default function Earth({ onFailure, simplified, ...props }: EarthProps & 
   return (
     <Canvas
       ref={monitor}
+      resize={{ offsetSize: true }}
       orthographic
       camera={{ position: [0, 0, 1600], far: 3200 }}
       frameloop="demand"
@@ -124,6 +131,7 @@ const fragmentShader = `
   uniform vec3 accent;
   uniform bool isDark;
   uniform vec4 tints[64];
+  uniform float sweep;
   varying vec3 direction;
   varying vec2 coordinates;
 
@@ -158,6 +166,10 @@ const fragmentShader = `
     color = mix(color, accent, grid * (isDark ? .20 : .26));
     color = mix(color, accent, shore * (isDark ? .77 : .86));
     color = mix(color, accent, rim * (.25 + .63 * light));
+    if (selected > .9 && sweep >= 0.) {
+      float stripe = fract(n.x - .18 * n.y - sweep);
+      color = mix(color, accent, .54 * smoothstep(.55, .99, stripe));
+    }
 
     gl_FragColor = vec4(color, 1.);
   }
