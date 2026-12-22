@@ -109,6 +109,12 @@ for (const viewport of viewports) {
       await portugueseRoomSelector.selectOption({ label: "Estados Unidos" });
       await expect(portugueseRoomSelector).toHaveValue("US");
 
+      const themeSelector = page.getByRole("combobox", { name: "Tema" });
+      await themeSelector.selectOption({ label: "Escuro" });
+      await expect(themeSelector).toHaveValue("dark");
+      await expect(portugueseLanguageSelector).toHaveValue("pt-BR");
+      await expect(portugueseRoomSelector).toHaveValue("US");
+
       await portugueseLanguageSelector.selectOption({ label: "Inglês" });
       await expect(englishLanguageSelector).toHaveValue("en");
       await expect(englishRoomSelector).toHaveValue("US");

@@ -55,7 +55,7 @@ export default function Home() {
       <Card className="w-full max-w-sm">
         <CardHeader className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight">Ollu.tv</h1>
-          <ThemeControl />
+          <ThemeControl language={language} />
         </CardHeader>
         <CardContent>
           <div className="grid gap-4">
