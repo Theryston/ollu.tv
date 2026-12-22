@@ -31,6 +31,8 @@ Open [Ollu.tv](http://127.0.0.1:3000/). Turborepo 2.11.17 starts the Next.js web
 | API | `http://127.0.0.1:3001` |
 | PostgreSQL | `127.0.0.1:54329` |
 
+The local Compose network uses `10.245.112.0/28` to avoid relying on Docker's automatic subnet pool. If that subnet overlaps a network on your machine, set `OLLU_DOCKER_SUBNET` to an unused private CIDR in your shell or the repository root `.env` before starting Compose.
+
 The browser requests the Country Room suggestion directly from `NEXT_PUBLIC_API_URL`. Set the API's `WEB_ORIGIN` to the origin you use to open the web app. Use `127.0.0.1` in both places with the provided setup.
 
 ## Country Room suggestions
