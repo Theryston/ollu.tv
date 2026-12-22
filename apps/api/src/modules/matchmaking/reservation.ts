@@ -37,6 +37,8 @@ return {arrivals, ids}
 
 export const reserve = transitions + recentPartners + `
 local access = cjson.decode(ARGV[1])
+-- Give each batch a fresh seed so restarting Redis cannot replay the same draws.
+math.randomseed(tonumber(ARGV[2]))
 
 local function eligible(state)
   if access[state.id] == nil then return false end
@@ -155,7 +157,7 @@ local function connect(state, peer, attemptId)
   save(state)
 end
 
-for i = 2, #ARGV, 4 do
+for i = 3, #ARGV, 4 do
   local id = ARGV[i]
   local state = load(id)
   if state and searching(state) and state.version == tonumber(ARGV[i + 1])

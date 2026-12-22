@@ -1,7 +1,7 @@
 import { Injectable, type OnModuleDestroy } from "@nestjs/common";
 import { matchReplySchema, matchViewSchema, type StartCommand, type MatchReply, type MatchView } from "@ollu/contracts";
 import { Redis } from "ioredis";
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { AppConfig } from "../../config/config.module.js";
 import { acknowledge } from "./confirmation.js";
@@ -91,7 +91,7 @@ export class MatchmakingRepository implements OnModuleDestroy {
   }
 
   reserve(arrivals: [string, number][], access: Record<string, boolean>) {
-    return this.redis.eval(reserve, 2, this.prefix, this.presence, JSON.stringify(access),
+    return this.redis.eval(reserve, 2, this.prefix, this.presence, JSON.stringify(access), randomInt(2 ** 31),
       ...arrivals.flatMap(([id, version]) => [id, version, randomUUID(), randomUUID()]));
   }
 
