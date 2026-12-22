@@ -2,7 +2,8 @@
   "name": "ollu.tv",
   "private": true,
   "workspaces": [
-    "apps/*"
+    "apps/*",
+    "packages/*"
   ],
   "devEngines": {
     "packageManager": {
@@ -11,16 +12,25 @@
     }
   },
   "scripts": {
+    "db:up": "docker compose up --detach --wait postgres && nub run db:migrate",
+    "db:generate": "nub run --filter @ollu/api db:generate",
+    "db:migrate": "nub run --filter @ollu/api db:migrate",
     "dev": "turbo run dev",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "check": "nub run --filter @ollu/api db:check && turbo run lint typecheck test && nub run build",
     "test:readiness": "nub run --filter @ollu/api test:readiness",
     "test:country-room": "nub run --filter @ollu/api test:country-room",
     "test:browser:country-room": "nub run --filter @ollu/web test:browser:country-room",
     "test:browser": "nub run --filter @ollu/web test:browser"
   },
   "devDependencies": {
-    "turbo": "2.11.17"
+    "@eslint/js": "9.39.5",
+    "eslint": "9.39.5",
+    "turbo": "2.11.17",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.76.0"
   }
 }

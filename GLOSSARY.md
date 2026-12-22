@@ -34,6 +34,10 @@ A photo or video sent in chat that the recipient can open once. An **Administrat
 
 ## Access
 
+**User**
+
+A person who uses Ollu.tv as a **Guest** or through an **Account**.
+
 **Guest**
 
 A person who uses Ollu.tv with a **Guest Identity**, without signing in to an **Account** or providing an email address.

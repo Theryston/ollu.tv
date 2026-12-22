@@ -1,0 +1,28 @@
+import { Module } from "@nestjs/common";
+import { DrizzleModule } from "@nestjs/drizzle";
+import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
+import { AppConfig, ConfigModule } from "../../config/config.module.js";
+import { users } from "../users/users.schema.js";
+
+const schema = { users };
+
+export type Database = NodePgDatabase<typeof schema>;
+
+@Module({
+  imports: [
+    DrizzleModule.forRootAsync<typeof drizzle>({
+      imports: [ConfigModule],
+      inject: [AppConfig],
+      useFactory: (config: AppConfig) => ({
+        drizzle,
+        connection: {
+          connectionString: config.databaseUrl,
+          connectionTimeoutMillis: 2_000,
+          query_timeout: 2_000,
+        },
+        schema,
+      }),
+    }),
+  ],
+})
+export class DatabaseModule {}

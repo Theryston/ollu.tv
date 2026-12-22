@@ -1,10 +1,9 @@
 {
+  "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "target": "ES2023",
     "module": "NodeNext",
-    "strict": true,
-    "skipLibCheck": true,
-    "esModuleInterop": true,
+    "noEmitOnError": true,
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true
   },

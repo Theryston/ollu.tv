@@ -1,0 +1,58 @@
+import { Global, Module } from "@nestjs/common";
+import { z } from "zod";
+import { compileTrustedProxies } from "../shared/http/trusted-proxies.js";
+
+const environment = z.object({
+  API_HOST: z.union([
+    z.ipv4(),
+    z.ipv6(),
+    z.hostname().refine((host) => !/^[\d.]+$/.test(host)),
+  ]).default("127.0.0.1"),
+  API_PORT: z.string().regex(/^\d+$/).transform(Number)
+    .pipe(z.int().min(1).max(65_535)).default(3001),
+  WEB_ORIGIN: z.url({ protocol: /^https?$/, hostname: /^[^*]+$/ })
+    .refine((value) => /^https?:\/\/[^/?#@\\]+\/?$/i.test(value))
+    .transform((value) => new URL(value).origin)
+    .default("http://127.0.0.1:3000"),
+  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/, hostname: /.+/ }),
+  TRUSTED_PROXIES: z.string().optional(),
+  CLOUDFLARE_TRUSTED_PROXIES: z.string().optional(),
+  IPINFO_TOKEN: z.string().trim().optional(),
+});
+
+export class AppConfig {
+  readonly apiHost;
+  readonly apiPort;
+  readonly webOrigin;
+  readonly databaseUrl;
+  readonly trustProxy;
+  readonly trustCloudflare;
+  readonly ipinfoToken;
+
+  constructor(env: NodeJS.ProcessEnv) {
+    const result = environment.safeParse(env);
+    if (!result.success) {
+      const names = new Set(result.error.issues.map((issue) => issue.path[0]));
+      throw new Error(`Missing or invalid environment variables: ${[...names].join(", ")}`);
+    }
+
+    const settings = result.data;
+    this.apiHost = settings.API_HOST;
+    this.apiPort = settings.API_PORT;
+    this.webOrigin = settings.WEB_ORIGIN;
+    this.databaseUrl = settings.DATABASE_URL;
+    this.trustProxy = compileTrustedProxies("TRUSTED_PROXIES", settings.TRUSTED_PROXIES);
+    this.trustCloudflare = compileTrustedProxies(
+      "CLOUDFLARE_TRUSTED_PROXIES",
+      settings.CLOUDFLARE_TRUSTED_PROXIES,
+    );
+    this.ipinfoToken = settings.IPINFO_TOKEN || undefined;
+  }
+}
+
+@Global()
+@Module({
+  providers: [{ provide: AppConfig, useFactory: () => new AppConfig(process.env) }],
+  exports: [AppConfig],
+})
+export class ConfigModule {}

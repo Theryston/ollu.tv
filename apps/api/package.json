@@ -4,32 +4,39 @@
   "type": "module",
   "scripts": {
     "dev": "nub watch src/main.ts",
-    "start": "node dist/main.js",
+    "start": "node --env-file-if-exists=.env dist/main.js",
     "build": "tsc --project tsconfig.build.json",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "db:check": "drizzle-kit check",
+    "db:migrate": "drizzle-kit migrate",
+    "test": "node --test test/*.test.ts",
+    "test:record-lifecycle": "node --test test/record-lifecycle.test.ts",
     "test:readiness": "node --test test/readiness.test.ts",
     "test:country-room": "node --test test/country-room.test.ts"
   },
   "dependencies": {
     "@nestjs/common": "11.2.14",
     "@nestjs/core": "11.2.14",
+    "@nestjs/drizzle": "0.0.2",
     "@nestjs/platform-express": "11.2.14",
+    "@ollu/contracts": "workspace:*",
     "drizzle-orm": "0.45.4",
     "ipaddr.js": "2.5.0",
     "iso-3166": "4.4.0",
     "pg": "8.23.1",
     "proxy-addr": "2.0.8",
     "reflect-metadata": "0.2.2",
-    "rxjs": "7.8.2"
+    "rxjs": "7.8.2",
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@eslint/js": "9.39.5",
     "@types/node": "26.6.12",
     "@types/pg": "8.20.0",
     "@types/proxy-addr": "2.0.3",
+    "drizzle-kit": "0.31.11",
     "eslint": "9.39.5",
-    "typescript": "5.9.3",
-    "typescript-eslint": "8.76.0"
+    "typescript": "5.9.3"
   }
 }

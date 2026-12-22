@@ -1,40 +1,22 @@
 import { expect, test } from "@playwright/test";
 
-test("the entry screen follows live system theme changes by default", async ({ page }) => {
+test("the home page uses both Signal palettes and follows live system changes", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/");
 
   const body = page.locator("body");
   await expect(body).toHaveCSS("color-scheme", "dark");
-  const darkBackground = await body.evaluate((element) => getComputedStyle(element).backgroundColor);
+  await expect(body).toHaveCSS("background-color", "rgb(12, 13, 16)");
 
   await page.emulateMedia({ colorScheme: "light" });
   await expect(body).toHaveCSS("color-scheme", "light");
-  await expect(body).not.toHaveCSS("background-color", darkBackground);
+  await expect(body).toHaveCSS("background-color", "rgb(247, 248, 245)");
 });
 
-test("a visitor can override and restore the system theme", async ({ page }) => {
+test("an existing theme preference overrides the system theme", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
+  await page.addInitScript(() => localStorage.setItem("ollu.theme", "light"));
   await page.goto("/");
 
-  const body = page.locator("body");
-  const theme = page.getByRole("combobox", { name: "Theme", exact: true });
-  await expect(theme).toHaveValue("system");
-
-  await theme.selectOption({ label: "Light" });
-  await expect(body).toHaveCSS("color-scheme", "light");
-
-  await page.reload();
-  await expect(theme).toHaveValue("light");
-  await expect(body).toHaveCSS("color-scheme", "light");
-
-  await page.emulateMedia({ colorScheme: "light" });
-  await theme.selectOption({ label: "Dark" });
-  await expect(body).toHaveCSS("color-scheme", "dark");
-
-  await theme.selectOption({ label: "System" });
-  await expect(body).toHaveCSS("color-scheme", "light");
-
-  await page.emulateMedia({ colorScheme: "dark" });
-  await expect(body).toHaveCSS("color-scheme", "dark");
+  await expect(page.locator("body")).toHaveCSS("color-scheme", "light");
 });

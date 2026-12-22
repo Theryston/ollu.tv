@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { countryRoomSuggestionSchema } from "@ollu/contracts";
 import type { IncomingMessage, Server } from "node:http";
 import { test, type TestContext } from "node:test";
 import { createApplication } from "../src/application.js";
@@ -29,7 +30,7 @@ async function getSuggestion(
     });
   }
 
-  const app = await createApplication();
+  const app = await createApplication({ logger: false });
   context.after(() => app.close());
   if (peer) {
     const server: Server = app.getHttpServer();
@@ -44,7 +45,8 @@ async function getSuggestion(
   });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "private, no-store");
-  return await response.json();
+  const body = await response.json();
+  return countryRoomSuggestionSchema.strict().parse(body);
 }
 
 test("a trusted Cloudflare country can suggest the United States", async (context) => {
@@ -70,7 +72,9 @@ test("direct traffic uses the server-resolved public IP for IPinfo Lite", async 
 
   assert.deepEqual(result, { countryRoom: "US" });
   assert.equal(ipinfo.mock.callCount(), 1);
-  const [url, options] = ipinfo.mock.calls[0].arguments;
+  const [call] = ipinfo.mock.calls;
+  assert.ok(call);
+  const [url, options] = call.arguments;
   assert.equal(String(url), "https://api.ipinfo.io/lite/8.8.4.4");
   assert.equal(new Headers(options?.headers).get("authorization"), "Bearer test-token");
 });
@@ -84,7 +88,7 @@ test("IPinfo Lite uses the trusted Cloudflare visitor IP when its country is una
   );
   assert.deepEqual(result, { countryRoom: "US" });
   assert.equal(ipinfo.mock.callCount(), 1);
-  assert.equal(String(ipinfo.mock.calls[0].arguments[0]), "https://api.ipinfo.io/lite/2001%3A4860%3A4860%3A%3A8888");
+  assert.equal(String(ipinfo.mock.calls[0]?.arguments[0]), "https://api.ipinfo.io/lite/2001%3A4860%3A4860%3A%3A8888");
 });
 
 for (const country of ["T1", "ZZ"]) {
@@ -109,7 +113,7 @@ test("IPinfo Lite uses the first client address outside the trusted proxy chain"
   );
   assert.deepEqual(result, { countryRoom: "US" });
   assert.equal(ipinfo.mock.callCount(), 1);
-  assert.equal(String(ipinfo.mock.calls[0].arguments[0]), "https://api.ipinfo.io/lite/9.9.9.9");
+  assert.equal(String(ipinfo.mock.calls[0]?.arguments[0]), "https://api.ipinfo.io/lite/9.9.9.9");
 });
 
 test("a malformed Cloudflare IP falls back to the trusted proxy chain", async (context) => {
@@ -129,7 +133,7 @@ test("a malformed Cloudflare IP falls back to the trusted proxy chain", async (c
   );
   assert.deepEqual(result, { countryRoom: "US" });
   assert.equal(ipinfo.mock.callCount(), 1);
-  assert.equal(String(ipinfo.mock.calls[0].arguments[0]), "https://api.ipinfo.io/lite/9.9.9.9");
+  assert.equal(String(ipinfo.mock.calls[0]?.arguments[0]), "https://api.ipinfo.io/lite/9.9.9.9");
 });
 
 test("forwarded geolocation information has no authority for an untrusted peer", async (context) => {
@@ -211,5 +215,5 @@ test("the suggestion falls back to Brazil when the IPinfo Lite response body tim
   const result = await getSuggestion(context, { IPINFO_TOKEN: "test-token" }, {}, "8.8.8.8");
   assert.deepEqual(result, { countryRoom: "BR" });
   assert.equal(ipinfo.mock.callCount(), 1);
-  assert.equal(ipinfo.mock.calls[0].arguments[1]?.signal?.aborted, true);
+  assert.equal(ipinfo.mock.calls[0]?.arguments[1]?.signal?.aborted, true);
 });

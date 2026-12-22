@@ -6,19 +6,23 @@
     "start": "next start --hostname 127.0.0.1",
     "build": "next build",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "node --test test/*.test.ts",
     "test:browser": "playwright test",
-    "test:browser:country-room": "playwright test --config playwright.country-room.config.ts",
+    "test:browser:country-room": "playwright test country-room.acceptance.ts",
     "install:browser": "playwright install chromium"
   },
   "dependencies": {
+    "@ollu/contracts": "workspace:*",
     "@tanstack/react-query": "5.108.9",
     "clsx": "2.1.1",
     "next": "16.5.3",
+    "next-intl": "4.17.4",
     "next-themes": "0.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "tailwind-merge": "3.7.3"
+    "tailwind-merge": "3.7.3",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
@@ -30,5 +34,8 @@
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3"
+  },
+  "allowScripts": {
+    "@swc/core": false
   }
 }

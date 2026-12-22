@@ -1,5 +1,6 @@
 {
   "$schema": "https://turbo.build/schema.json",
+  "globalDependencies": ["tsconfig.base.json", "eslint.config.mjs"],
   "tasks": {
     "dev": {
       "cache": false,
@@ -11,18 +12,21 @@
         "DATABASE_URL",
         "IPINFO_TOKEN",
         "NEXT_PUBLIC_API_URL",
-        "NEXT_PUBLIC_IPINFO_ATTRIBUTION",
         "TRUSTED_PROXIES",
         "WEB_ORIGIN"
       ]
     },
     "build": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "^typecheck"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "env": ["NEXT_PUBLIC_API_URL", "NEXT_PUBLIC_IPINFO_ATTRIBUTION"],
+      "env": ["NEXT_PUBLIC_API_URL"],
       "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**", "dist/**"]
     },
-    "lint": {},
-    "typecheck": {}
+    "lint": { "dependsOn": ["^lint"] },
+    "typecheck": { "dependsOn": ["^typecheck"] },
+    "test": {
+      "cache": false,
+      "passThroughEnv": ["DATABASE_URL", "NEXT_PUBLIC_API_URL"]
+    }
   }
 }

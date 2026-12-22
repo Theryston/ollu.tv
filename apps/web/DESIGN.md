@@ -1,0 +1,80 @@
+# Ollu.tv Web Design
+
+Signal, the selected homepage concept, is the visual reference for the web app. It pairs neutral surfaces and fine borders with green accents. The homepage leads with the entry panel so visitors can choose a Country Room and a Mode as soon as they understand what Ollu.tv does.
+
+Use this document for visual and interaction decisions. Product behavior and terminology live in the [product overview](../../docs/product-overview.md) and [glossary](../../GLOSSARY.md).
+
+## Visual foundations
+
+### Color
+
+Use colors by role so components adapt to the System, Light, and Dark preferences. Light uses a deep green on off-white surfaces. Dark uses lime on graphite surfaces.
+
+| Role | Light value | Dark value | Use |
+| --- | --- | --- | --- |
+| Background | `#F7F8F5` | `#0C0D10` | Page canvas |
+| Surface | `#FFFFFF` | `#15171D` | Panels and dialogs |
+| Raised surface | `#F0F2ED` | `#171A20` | Panel headers and muted surfaces |
+| Foreground | `#1A2218` | `#F5F6F7` | Headings, body text, and control labels |
+| Muted foreground | `#536052` | `#A0A6B2` | Descriptions and supporting labels |
+| Divider | `#E2E7DF` | `#2B2E36` | Decorative separators |
+| Panel border | `#D7DED3` | `#363A44` | Container outlines |
+| Input border | `#778371` | `#626B7A` | Control outlines |
+| Primary | `#3F6212` | `#C8F983` | Primary actions and small selection highlights |
+| Primary foreground | `#FFFFFF` | `#12190A` | Text on primary buttons |
+| Selected surface | `#EAF4DE` | `#202921` | Selected Country Room and Mode options |
+| Selected foreground | `#263B1C` | `#F5F6F7` | Text on selected options |
+| Selected border | `#5D793D` | `#7D9F60` | Outline of a selected option |
+| Focus ring | `#4D721F` | `#B9F36D` | Visible keyboard focus |
+| Destructive | `#B42330` | `#F28B90` | Destructive actions and error emphasis |
+| Destructive foreground | `#FFFFFF` | `#261013` | Text on destructive buttons |
+
+Keep large surfaces neutral. Use the primary color for the next action and selection indicators. Pair error and destructive colors with explicit text. Check control boundaries, selected states, and focus against their actual backgrounds.
+
+### Typography
+
+Use Geist for interface copy and a system monospace for short room codes and diagram annotations. Use sentence case for headings, labels, and buttons. Start body copy at 15–17 px and control labels at 13–14 px. Reserve the large display scale for the homepage headline. Signal uses a fluid 49–92 px headline on wide layouts and 41–66 px on compact layouts. Let translated headlines wrap naturally.
+
+### Shape and spacing
+
+Use thin borders, compact controls, and generous space around major sections. Use about 6 px of corner radius for buttons and options, 8 px for supporting panels, and 12 px for the entry panel. Start with 4, 8, 12, 16, 24, and 32 px for component spacing. Separate adjacent panel regions with a single divider.
+
+## Homepage
+
+1. **Header.** Keep the wordmark on the left and the Interface Language control in reach. Secondary navigation can move out of the compact header when its destinations remain available on the page.
+2. **Introduction.** Center a short headline and one supporting sentence. Explain that people meet one-to-one in a Country Room over text, voice, or video.
+3. **Entry panel.** Put the Country Room selector first, then the Mode selector, then the full-width **Start chatting** button. Keep Guest access and the 18+ requirement visible near the panel heading.
+4. **Match illustration.** Use a wireframe globe and a link between two points to illustrate the flow. Label it as a preview. The real selection belongs in the form and the illustration can be hidden from assistive technology. Display live presence or queue information only when backed by service data.
+5. **Supporting information.** Use a compact strip below the panel for how Country Rooms work, Guest access, and leaving or reporting a Conversation. Keep safety information reachable from the footer.
+
+### Responsive layout
+
+| Layout | Behavior |
+| --- | --- |
+| Wide | Center the page in a container up to 1160 px wide with roughly 40 px side gutters when space permits. Place the form on the left and the illustration on the right under a shared panel header. |
+| Compact | Use about 18 px side gutters. Stack the form above the illustration so the primary action comes first. Stack the supporting information in a single column. |
+
+Start the compact layout around 760 px and adjust where the content needs more room. At 320 px, both languages must fit without horizontal scrolling or clipped controls. Let option groups wrap or stack when their labels need the space.
+
+## Interaction patterns
+
+| Pattern | Guidance |
+| --- | --- |
+| Primary action | Pair the theme's primary color and primary foreground for the next step. Keep the label visible when adding an icon. |
+| Country Room and Mode | Use single-choice groups with visible labels, keyboard navigation, and a clear selected state. Treat a room suggestion as an editable selection. Keep the Interface Language independent of the Country Room. |
+| Entry confirmation | Before joining a queue, show the selected Country Room and Mode and present the applicable age check and disclosures. Preserve selections when the visitor closes the confirmation or returns to edit them. Use the [product overview](../../docs/product-overview.md#before-testing-with-real-participants) for the age assurance scope and the [recording ADR](../../docs/adr/0002-conversation-history-for-moderation.md) for recording behavior. |
+| Feedback | Put validation and retry feedback next to the affected control or action. Use a short state label and make the next available action clear. |
+| Dialogs | Give each dialog a heading and an explicit way to close it. Move focus into the dialog when it opens and return it to the trigger when it closes. |
+
+## Accessibility and localization
+
+- Give interactive controls a visible focus indicator and prefer touch targets of at least 44 × 44 px on compact layouts.
+- Use text, shape, or an indicator alongside color for selection, errors, and status. Keep decorative grids and glow out of the text and control surfaces.
+- Keep page copy, form labels, accessible names, and feedback in English and Brazilian Portuguese. Test both languages with keyboard navigation and at narrow widths.
+- Respect reduced-motion preferences. The match illustration works as a static visual.
+
+## Implementation
+
+Map the palette to the existing semantic theme variables in [the web stylesheet](src/app/globals.css). Reuse the web app's shared UI primitives, locale routes, and theme provider. A saved Country Room choice takes precedence over the [suggestion](src/features/country-room/suggestion.ts). When displaying IPinfo-backed suggestions, include [country data attribution](../../README.md#country-room-suggestions).
+
+Use these foundations for subsequent screens. The detailed layouts for matchmaking, Conversations, Accounts, and moderation are open.
