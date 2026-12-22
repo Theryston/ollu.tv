@@ -8,6 +8,7 @@ import { ResolveGuestService } from "../guests/services/resolve-guest.service.js
 import { AcknowledgeMatchService } from "../matchmaking/services/acknowledge-match.service.js";
 import { CancelSearchService } from "../matchmaking/services/cancel-search.service.js";
 import { LeaveMatchService } from "../matchmaking/services/leave-match.service.js";
+import { NextMatchService } from "../matchmaking/services/next-match.service.js";
 import { PublishMatchesService } from "../matchmaking/services/publish-matches.service.js";
 import { StartSearchService } from "../matchmaking/services/start-search.service.js";
 import { PresenceRepository } from "./presence.repository.js";
@@ -52,6 +53,7 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
     private readonly startSearch: StartSearchService,
     private readonly acknowledgeMatch: AcknowledgeMatchService,
     private readonly leaveMatch: LeaveMatchService,
+    private readonly nextMatch: NextMatchService,
     private readonly cancelSearch: CancelSearchService,
     private readonly publishMatches: PublishMatchesService,
     private readonly selectGroup: SelectGroupService,
@@ -133,6 +135,9 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
     try {
       if (command.data.action === "acknowledge") {
         return await this.acknowledgeMatch.execute(socket.data.guestId, socket.id, command.data.attemptId);
+      }
+      if (command.data.action === "next") {
+        return await this.nextMatch.execute(socket.data.guestId, socket.id, command.data.pairId);
       }
       if (command.data.action === "leave") {
         return await this.leaveMatch.execute(socket.data.guestId, socket.id, command.data.pairId);

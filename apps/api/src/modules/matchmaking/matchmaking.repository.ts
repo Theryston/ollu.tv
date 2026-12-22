@@ -6,6 +6,7 @@ import { z } from "zod";
 import { AppConfig } from "../../config/config.module.js";
 import { acknowledge } from "./confirmation.js";
 import { pending, reserve } from "./reservation.js";
+import { next } from "./next.js";
 import { cancel, changes, leave, start } from "./search.js";
 
 const record = z.object({
@@ -49,6 +50,10 @@ export class MatchmakingRepository implements OnModuleDestroy {
 
   leave(id: string, tab: string, pairId: string) {
     return this.command(leave, id, tab, pairId);
+  }
+
+  next(id: string, tab: string, pairId: string) {
+    return this.command(next, id, tab, pairId, randomUUID());
   }
 
   async peer(id: string, attemptId: string) {

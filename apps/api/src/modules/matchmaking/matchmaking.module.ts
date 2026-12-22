@@ -4,12 +4,14 @@ import { MatchmakingRepository } from "./matchmaking.repository.js";
 import { AcknowledgeMatchService } from "./services/acknowledge-match.service.js";
 import { CancelSearchService } from "./services/cancel-search.service.js";
 import { LeaveMatchService } from "./services/leave-match.service.js";
+import { NextMatchService } from "./services/next-match.service.js";
 import { PublishMatchesService } from "./services/publish-matches.service.js";
 import { ReserveMatchesService } from "./services/reserve-matches.service.js";
 import { StartSearchService } from "./services/start-search.service.js";
 
 const actions = [
-  StartSearchService, CancelSearchService, AcknowledgeMatchService, LeaveMatchService, PublishMatchesService,
+  StartSearchService, CancelSearchService, AcknowledgeMatchService, NextMatchService, LeaveMatchService,
+  PublishMatchesService,
 ];
 
 @Module({

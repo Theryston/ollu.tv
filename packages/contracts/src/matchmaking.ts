@@ -7,6 +7,7 @@ const version = z.int().nonnegative();
 export const matchCommandSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("start"), version, group: presenceGroupSchema }),
   z.strictObject({ action: z.literal("acknowledge"), attemptId: z.uuid() }),
+  z.strictObject({ action: z.literal("next"), pairId: z.uuid() }),
   z.strictObject({ action: z.literal("leave"), pairId: z.uuid() }),
   z.strictObject({ action: z.literal("cancel"), searchId: z.uuid() }),
 ]);
