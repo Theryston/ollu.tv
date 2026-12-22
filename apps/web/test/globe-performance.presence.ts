@@ -56,7 +56,7 @@ test("slow movement lowers globe detail before switching to a live 2D map", asyn
     await peer.goto("/pt-br");
     await peer.getByRole("radio", { name: "Brasil" }).click();
     await expect(map.getByRole("img", { name: "Uruguay · 1 online" })).toBeVisible();
-    await page.getByRole("button", { name: "By country" }).tap();
+    await page.getByRole("button", { name: "By location" }).tap();
     await expect(page.getByRole("dialog")).toContainText("Uruguay 1");
     await peer.getByRole("radio", { name: "Voz" }).click();
     await expect(page.getByRole("dialog")).not.toContainText("Uruguay");

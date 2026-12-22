@@ -19,7 +19,7 @@ const environment = z.object({
   PRESENCE_NAMESPACE: z.string().regex(/^[a-zA-Z0-9_-]+$/).default("ollu"),
   NODE_ENV: z.string().optional(),
   LOCAL_TEST_ORIGINS: z.enum(["true", "false"]).default("false"),
-  LOCAL_TEST_CITY: z.enum(["salvador", "new-york"]).optional(),
+  LOCAL_GEOJS: z.enum(["true", "false"]).default("false"),
   TRUSTED_PROXIES: z.string().optional(),
   CLOUDFLARE_TRUSTED_PROXIES: z.string().optional(),
   IPINFO_TOKEN: z.string().trim().optional(),
@@ -46,7 +46,7 @@ export class AppConfig {
   readonly redisUrl;
   readonly presenceNamespace;
   readonly localTestOrigins;
-  readonly localTestCity;
+  readonly localGeoJS;
   readonly trustProxy;
   readonly trustCloudflare;
   readonly ipinfoToken;
@@ -66,11 +66,12 @@ export class AppConfig {
     this.databaseUrl = settings.DATABASE_URL;
     this.redisUrl = settings.REDIS_URL;
     this.presenceNamespace = settings.PRESENCE_NAMESPACE;
-    this.localTestOrigins = settings.LOCAL_TEST_ORIGINS === "true"
-      && (settings.NODE_ENV === "test" || settings.NODE_ENV === "development")
-      && (settings.API_HOST === "127.0.0.1" || settings.API_HOST === "::1");
-    this.localTestCity = this.localTestOrigins && settings.NODE_ENV === "development"
-      ? settings.LOCAL_TEST_CITY : undefined;
+    const loopback = settings.API_HOST === "127.0.0.1" || settings.API_HOST === "::1";
+    this.localGeoJS = loopback && settings.LOCAL_GEOJS === "true" && settings.NODE_ENV === "development"
+      && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(this.webOrigin).hostname)
+      && !settings.TRUSTED_PROXIES?.trim() && !settings.CLOUDFLARE_TRUSTED_PROXIES?.trim();
+    this.localTestOrigins = loopback && !this.localGeoJS && settings.LOCAL_TEST_ORIGINS === "true"
+      && (settings.NODE_ENV === "test" || settings.NODE_ENV === "development");
     this.trustProxy = compileTrustedProxies("TRUSTED_PROXIES", settings.TRUSTED_PROXIES);
     this.trustCloudflare = compileTrustedProxies(
       "CLOUDFLARE_TRUSTED_PROXIES",

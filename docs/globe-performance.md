@@ -10,8 +10,8 @@ The [Playwright regression](../apps/web/test/globe-performance.presence.ts) deli
 
 ## Reproduce on a phone
 
-1. Use a clean development database and the [local setup](../README.md#local-development). Run `nub run build`. In separate terminals start `NODE_ENV=development LOCAL_TEST_ORIGINS=true PRESENCE_NAMESPACE=mobile_trial nub run --filter @ollu/api start` and `nub run --filter @ollu/web start`. Keep both listeners on loopback. The local origin fixture only runs in the API.
-2. Forward device loopback ports 3000 and 3001 to the same workstation ports over USB. Open `http://127.0.0.1:3000/en` on the phone. Use its remote browser console to set `document.cookie = "ollu.origin=salvador; Path=/; SameSite=Strict"`, then reload. Choose Brazil and Video. Confirm the private marker and a total of one.
+1. Use a clean development database and the [local setup](../README.md#local-development). Run `nub run build`. In separate terminals start `NODE_ENV=development LOCAL_GEOJS=false LOCAL_TEST_ORIGINS=true PRESENCE_NAMESPACE=mobile_trial nub run --filter @ollu/api start` and `nub run --filter @ollu/web start`. Keep both listeners on loopback. The local origin fixture only runs in the API.
+2. Forward device loopback ports 3000 and 3001 to the same workstation ports over USB. Open `http://127.0.0.1:3000/en` on the phone. Use its remote browser console to set `document.cookie = "ollu.origin=salvador; Path=/; SameSite=Strict"`, then reload. Choose Brazil and Video. Confirm the **You** marker and a total of one.
 3. From the repository root, run this local set of 256 independent Socket.IO Guests. It alternates eight people between Video and Text once per second. Expect 249 or 257 online in Video, including the phone, across 16 countries. Use Ctrl+C after the trial. Closing the sockets starts the usual 30-second grace period.
 
 ```sh

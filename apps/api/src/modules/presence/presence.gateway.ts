@@ -1,6 +1,6 @@
 import { ForbiddenException, type OnModuleDestroy } from "@nestjs/common";
 import { type OnGatewayInit, SubscribeMessage, WebSocketGateway } from "@nestjs/websockets";
-import type { VisitorOrigin } from "@ollu/contracts";
+import { presenceCityKey, type PresenceCity, type VisitorOrigin } from "@ollu/contracts";
 import type { Server, Socket } from "socket.io";
 import { ResolveVisitorOriginService } from "../geolocation/services/resolve-visitor-origin.service.js";
 import { CheckGuestAccessService } from "../guests/services/check-guest-access.service.js";
@@ -14,14 +14,19 @@ type Visitor = Socket & {
     origin: VisitorOrigin;
     revision?: number;
     lastView?: string;
-    lastCountry?: string;
+    lastOrigin?: string;
   };
 };
 
-function currentOrigin(origin: VisitorOrigin, country: string): VisitorOrigin {
+function currentOrigin(origin: VisitorOrigin, country: string, city?: PresenceCity): VisitorOrigin {
   if (!country) return { precision: "unknown" };
-  if (origin.precision === "city" && origin.country === country) return origin;
-  return { precision: "country", country };
+  if (!city) return { precision: "country", country };
+  if (origin.precision === "city" && presenceCityKey(origin) === presenceCityKey(city)) return origin;
+  // A newer tab moved networks. Only its coarse city marker is shared.
+  return {
+    precision: "city", country, city: city.city, region: city.region,
+    latitude: city.latitude, longitude: city.longitude,
+  };
 }
 
 @WebSocketGateway({ transports: ["websocket"] })
@@ -101,8 +106,7 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
   private async subscribe(socket: Visitor, operation: "select" | "resume", selection: unknown) {
     try {
       const { guestId, origin } = socket.data;
-      const country = origin.precision === "unknown" ? undefined : origin.country;
-      const connection = { guestId, tab: socket.id, country };
+      const connection = { guestId, tab: socket.id, origin };
       const revision = await this.selectGroup.execute(connection, operation, selection);
       if (!socket.connected) return this.handleDisconnect(socket);
       if (!revision) {
@@ -133,13 +137,13 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
         if (!view || !current || view.revision < current) continue;
         const { summary, revision, country } = view;
         if (revision === current && socket.data.lastView === summary.signature &&
-          socket.data.lastCountry === country) continue;
+          socket.data.lastOrigin === view.origin) continue;
         socket.data.revision = revision;
         socket.data.lastView = summary.signature;
-        socket.data.lastCountry = country;
-        const { group, online, countries } = summary;
-        const origin = currentOrigin(socket.data.origin, country);
-        socket.emit("presence:view", { group, revision, online, countries, origin });
+        socket.data.lastOrigin = view.origin;
+        const { group, online, countries, cities } = summary;
+        const origin = currentOrigin(socket.data.origin, country, view.city);
+        socket.emit("presence:view", { group, revision, online, countries, cities, origin });
       }
     } catch {
       for (const socket of server.sockets.sockets.values()) socket.conn.close();

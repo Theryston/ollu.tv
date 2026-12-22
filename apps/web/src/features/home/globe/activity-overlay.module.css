@@ -81,9 +81,10 @@
 }
 
 .label {
+  --offset: 18px;
   position: absolute;
   pointer-events: none;
-  transform: translate(-50%, calc(-100% - 18px));
+  transform: translate(-50%, calc(-100% - var(--offset)));
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--card);
@@ -113,6 +114,25 @@
 .label[role=tooltip] {
   max-width: 208px;
   white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.readout {
+  display: inline-flex;
+  max-width: calc(100% - 13px);
+  gap: 4px;
+  vertical-align: middle;
+}
+
+.readout > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.total {
+  display: block;
+  padding-left: 13px;
+  color: var(--muted-foreground);
 }
 
 .point[data-empty=true],
@@ -123,5 +143,9 @@
 }
 
 .label[data-below=true] {
-  transform: translate(-50%, 18px);
+  transform: translate(-50%, var(--offset));
+}
+
+.label[data-stacked=true] {
+  --offset: 50px;
 }

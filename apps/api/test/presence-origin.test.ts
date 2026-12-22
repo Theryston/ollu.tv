@@ -22,7 +22,7 @@ function configure(context: TestContext, settings: Record<string, string>) {
   }
 }
 
-test("a trusted city is private to its Guest in a different Country Room", async (context) => {
+test("a trusted city estimate follows its Guest into a different Country Room", async (context) => {
   configure(context, { CLOUDFLARE_TRUSTED_PROXIES: "127.0.0.1" });
   const url = await startApi(context);
   const visitor = await connect(context, url, await guest(url), locationHeaders);
@@ -32,26 +32,26 @@ test("a trusted city is private to its Guest in a different Country Room", async
   });
 });
 
-test("a local preview city needs a real Guest and respects a per-browser override", async (context) => {
+test("test cities require an explicit fixture and never become the development default", async (context) => {
   configure(context, {
-    NODE_ENV: "development", LOCAL_TEST_ORIGINS: "true", LOCAL_TEST_CITY: "salvador",
+    NODE_ENV: "development", LOCAL_TEST_ORIGINS: "true", LOCAL_GEOJS: "false",
   });
   const url = await startApi(context);
   const visitor = await connect(context, url, await guest(url));
   visitor.emit("presence:select", video);
   assert.deepEqual(await nextActivity(visitor), {
-    group: video, online: 1, countries: { BR: 1 }, origin: { ...salvador, simulated: true },
+    group: video, online: 1, countries: {}, origin: { precision: "unknown" },
   });
-  const peer = await connect(context, url, `${await guest(url)}; ollu.origin=unknown`);
+  const peer = await connect(context, url, `${await guest(url)}; ollu.origin=salvador`);
   peer.emit("presence:select", video);
   assert.deepEqual(await nextActivity(peer), {
-    group: video, online: 2, countries: { BR: 1 }, origin: { precision: "unknown" },
+    group: video, online: 2, countries: { BR: 1 }, origin: { ...salvador, simulated: true },
   });
 });
 
 test("production ignores the test city, cookie and untrusted location headers on loopback", async (context) => {
   configure(context, {
-    NODE_ENV: "production", LOCAL_TEST_ORIGINS: "true", LOCAL_TEST_CITY: "salvador",
+    NODE_ENV: "production", LOCAL_TEST_ORIGINS: "true", LOCAL_GEOJS: "true",
     TRUSTED_PROXIES: "", CLOUDFLARE_TRUSTED_PROXIES: "",
   });
   const url = await startApi(context);
@@ -115,7 +115,7 @@ test("a second network replaces the Guest's country once, including in the origi
   for (const view of await views()) assert.deepEqual(view, { group: voice, ...current });
 });
 
-test("clients receive only their own origin and the countries in their selected group", async (context) => {
+test("clients receive their own estimate and aggregates for their selected group", async (context) => {
   configure(context, { NODE_ENV: "test", LOCAL_TEST_ORIGINS: "true" });
   const url = await startApi(context);
   async function join(location: string) {

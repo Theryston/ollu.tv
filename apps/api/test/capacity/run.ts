@@ -58,7 +58,8 @@ async function subscribe(person: Guest, node: number, saved = person.group) {
       assert.deepEqual(view.group, groups[person.group]);
     }
     assert.equal(view.origin.precision === "unknown" ? undefined : view.origin.country, person.country);
-    if (view.origin.precision === "city") {
+    if (person.country === "BR" || person.country === "US") {
+      assert.equal(view.origin.precision, "city");
       assert.equal(view.origin.city, person.country === "BR" ? "Salvador" : "New York");
     }
     tab.view = view;
@@ -115,7 +116,11 @@ async function settle(people = observers, timeout = 10_000) {
     const pending = people.find(({ group, revision, tabs }) => tabs.some(({ socket, view }) => {
       assert.ok(socket.connected, "Unexpected disconnection");
       const total = totals[group]!;
+      // The two city fixtures are the only origins in Brazil and the US.
+      const expectedCities = Number(Boolean(total.countries.BR)) + Number(Boolean(total.countries.US));
       return !view || view.revision !== revision || view.online !== total.online ||
+        view.cities.length !== expectedCities || view.cities.some(({ country, city, count }) =>
+          count !== total.countries[country] || city !== (country === "BR" ? "Salvador" : "New York")) ||
         !isDeepStrictEqual(view.group, groups[group]) || !isDeepStrictEqual(view.countries, total.countries);
     }));
     if (!pending) return;

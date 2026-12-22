@@ -1,11 +1,11 @@
-import type { PresenceView } from "@ollu/contracts";
+import { presenceCityKey, type PresenceView } from "@ollu/contracts";
 import { ChevronRight, MapPin } from "lucide-react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
-import { countryName } from "@/features/presence/country-name";
+import { cityName, countryName } from "@/features/presence/location-name";
 
 function OriginSummary({ view, stale }: { view: PresenceView; stale: boolean }) {
   const t = useTranslations("home");
@@ -15,6 +15,9 @@ function OriginSummary({ view, stale }: { view: PresenceView; stale: boolean }) 
   const countries = Object.entries(view.countries)
     .map(([code, count]) => ({ code, count, name: countryName(code, locale) }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, locale));
+  const cities = view.cities
+    .map((item) => ({ ...item, name: countryName(item.country, locale) }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, locale) || a.city.localeCompare(b.city, locale));
 
   return (
     <>
@@ -32,7 +35,7 @@ function OriginSummary({ view, stale }: { view: PresenceView; stale: boolean }) 
         <div className="text-sm [overflow-wrap:anywhere]">
           <p className="font-semibold">
             {t("origins.you")} ·{" "}
-            {origin.precision === "city" && `${origin.city}, `}
+            {origin.precision === "city" && `${cityName(origin)}, `}
             {origin.precision === "unknown"
               ? t("origins.unknown")
               : countryName(origin.country, locale)}
@@ -45,20 +48,34 @@ function OriginSummary({ view, stale }: { view: PresenceView; stale: boolean }) 
           )}
         </div>
       </div>
+      <p className="text-[13px] leading-relaxed text-muted-foreground">{t("origins.notice")}</p>
+      {cities.length > 0 && (
+        <section>
+          <h3 className="text-xs font-semibold text-muted-foreground">{t("origins.cities")}</h3>
+          <ul aria-label={t("origins.cities")} className="divide-y divide-divider text-sm">
+            {cities.map((item) => (
+              <li key={presenceCityKey(item)} className="flex items-baseline justify-between gap-3 py-2">
+                <span className="[overflow-wrap:anywhere]">{cityName(item)}, {item.name}</span>{" "}
+                <strong className="font-semibold tabular-nums">{format.number(item.count)}</strong>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {countries.length ? (
-        <ul aria-label={t("origins.list")} className="divide-y divide-divider text-sm">
-          {countries.map(({ code, name, count }) => (
-            <li key={code} className="flex items-baseline justify-between gap-3 py-2">
-              {name} <strong className="font-semibold tabular-nums">{format.number(count)}</strong>
-            </li>
-          ))}
-        </ul>
+        <section>
+          <h3 className="text-xs font-semibold text-muted-foreground">{t("origins.list")}</h3>
+          <ul aria-label={t("origins.list")} className="divide-y divide-divider text-sm">
+            {countries.map(({ code, name, count }) => (
+              <li key={code} className="flex items-baseline justify-between gap-3 py-2">
+                {name} <strong className="font-semibold tabular-nums">{format.number(count)}</strong>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : (
         <p className="text-sm">{t("origins.empty")}</p>
       )}
-      <p className="border-t border-divider pt-4 text-[13px] leading-relaxed text-muted-foreground">
-        {t("origins.notice")}
-      </p>
     </>
   );
 }

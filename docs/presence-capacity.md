@@ -1,10 +1,23 @@
 # Local presence capacity
 
-## Results
+## City presence
+
+On December 22, 2026, the concentrated profile reached **5,000 connections across 4,750 Guests** in Brazil Text in 13.13 seconds. Each API handled 2,500 connections. The checks covered 948 Guests in Salvador, 948 in New York, two country-only origins and unknown origins. All 5,850 changes converged within three seconds. The runner checked group, country and city totals through room changes, reconnections, expiration and the loss of one API.
+
+| Effective changes | Samples | p50 | p95 | p99 | Maximum |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Arrivals | 4,738 | 109 ms | 268 ms | 278 ms | 281 ms |
+| Observer moves | 10 | 176 ms | 176 ms | 176 ms | 176 ms |
+| Switches | 1,002 | 167 ms | 216 ms | 218 ms | 225 ms |
+| Departures after grace | 100 | 261 ms | 263 ms | 263 ms | 263 ms |
+
+The run processed 150,730 views over 97.69 seconds. Recovery after losing one API took 38.71 seconds including lease and grace periods, leaving 2,548 distinct Guests. On the workstation described below, memory available at peak was 5,836 MiB. The generator and two API processes had resident memory high-water marks of 449 / 299 / 299 MiB at that point. Host CPU usage averaged 13% during the ramp. This workload exercised two city markers. It does not establish performance with hundreds of distinct cities.
+
+## Earlier country-only results
 
 Both profiles reached **5,000 concurrent connections across 4,750 Guest Identities**, with 2,500 connections on each API. Each run took about 12.61 seconds to reach the peak and held the full population for 12 seconds before exercising changes.
 
-All 5,840 distributed and 5,850 concentrated changes met the three-second target. The runs took 97.68 and 97.66 seconds respectively, excluding environment setup and cleanup. No unexpected disconnects, protocol errors, private city disclosures to observers or count mismatches occurred across 132,961 and 151,757 views.
+All 5,840 distributed and 5,850 concentrated changes met the three-second target. The runs took 97.68 and 97.66 seconds respectively, excluding environment setup and cleanup. No unexpected disconnects, protocol errors or count mismatches occurred across 132,961 and 151,757 views.
 
 | Profile | Effective changes | Samples | p50 | p95 | p99 | Maximum | Within 3 s |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -66,7 +79,7 @@ Exit, Ctrl+C and SIGTERM stop the created processes and containers. Docker remov
 - One Node process creates synthetic Guests with `POST /guest/session`. It opens Socket.IO WebSockets using the issued cookies and sends `presence:resume`. The first 250 load Guests at full scale have one tab per API. Twelve additional Guests serve as observers. The other 4,488 Guests have one tab each.
 - The distributed profile uses both APIs for all six groups, with two observers per group. The concentrated profile starts everyone in Brazil Text, then moves ten observers to cover the other five groups. Load origins cycle through Salvador, New York, Portugal, Japan and unknown. All observers have unknown origin. Every received view must pass the strict shared schema and report the expected private origin. Unknown origins increase only the online total.
 - After each batch of up to 125 new Guests the runner waits for the observers to agree with a separate count of the synthetic population. After reaching the target it waits another 12 seconds. A two-tab Guest switches to United States Video and back while the other four groups stay quiet. Then 500 Guests move from Brazil Text to the five other groups and back.
-- One hundred single-tab Guests disconnect and reconnect through the opposite API after two seconds with stale saved choices. Another 100 disconnect permanently. After those memberships expire the runner kills one API without shutdown hooks. One hundred affected Guests resume on the survivor. The remaining abandoned memberships expire. At each checkpoint every connected socket must show the expected group, revision, online count and exact country totals.
+- One hundred single-tab Guests disconnect and reconnect through the opposite API after two seconds with stale saved choices. Another 100 disconnect permanently. After those memberships expire the runner kills one API without shutdown hooks. One hundred affected Guests resume on the survivor. The remaining abandoned memberships expire. At each checkpoint every connected socket must show the expected group, revision, online count and exact city and country totals.
 
 Each sample ends when the last observer in the affected groups receives the complete aggregate for a batch. Changes within a batch move counts in one direction. A single view can confirm many changes. Using the final aggregate also charges early changes for the rest of the batch.
 

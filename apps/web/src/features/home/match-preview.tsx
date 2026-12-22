@@ -54,6 +54,10 @@ export function MatchPreview({ room, mode, presence }: PreviewProps) {
     Math.abs(Math.round(longitude)) + "°" + t(longitude < 0 ? "west" : "east"),
     "· " + Math.round(view.zoom * 100) + "%",
   ].join(" ");
+  const origin = presence.view?.origin;
+  const caption = origin?.precision === "city"
+    ? origin.simulated ? "testLocation" : "publicCity"
+    : "preview";
 
   return (
     <figure
@@ -63,8 +67,7 @@ export function MatchPreview({ room, mode, presence }: PreviewProps) {
       <figcaption className={styles.caption}>
         <span className={styles.room}>
           <span className="text-[10px] tracking-[.1em] text-muted-foreground uppercase">
-            {t(presence.view?.origin.precision === "city" && presence.view.origin.simulated
-              ? "testLocation" : "preview")}
+            {t(caption)}
           </span>
           <span className="text-xs font-semibold text-primary">{room} · {mode}</span>
         </span>

@@ -45,10 +45,10 @@ test("a stale reconnect cannot undo a newer choice even after returning to the s
   assert.ok(initial.revision < moved && moved < revision);
   const tab = await connect(context, url, cookie);
   tab.emit("presence:resume", { ...video, ifRevision: initial.revision });
-  assert.deepEqual(await nextEvent(tab), { group: brazil, online: 1, ...local, revision });
+  assert.deepEqual(await nextEvent(tab), { group: brazil, online: 1, ...local, revision, cities: [] });
   const stale = await connect(context, url, cookie);
   stale.emit("presence:resume", video);
-  assert.deepEqual(await nextEvent(stale), { group: brazil, online: 1, ...local, revision });
+  assert.deepEqual(await nextEvent(stale), { group: brazil, online: 1, ...local, revision, cities: [] });
 
   const offline = await connect(context, url, cookie);
   offline.emit("presence:resume", { ...video, ifRevision: revision });
@@ -85,7 +85,7 @@ test("concurrent choices converge on the last accepted pair and invalid edits le
   assert.ok(one && two && one !== two);
   const group = one > two ? voice : video;
   const revision = Math.max(one, two);
-  const final = { group, online: 1, ...local, revision };
+  const final = { group, online: 1, ...local, revision, cities: [] };
   assert.deepEqual(await Promise.all(views.map((read) => read(revision))), [final, final]);
 
   for (const invalid of [

@@ -1,9 +1,14 @@
 import { Injectable, type OnModuleDestroy } from "@nestjs/common";
 import {
   originCountrySchema,
+  presenceCityKey,
+  presenceCityLimit,
+  presenceCitySchema,
   presenceGroupSchema,
+  type PresenceCity,
   type PresenceGroup,
   type PresenceResume,
+  type VisitorOrigin,
 } from "@ollu/contracts";
 import { Redis } from "ioredis";
 import { AppConfig } from "../../config/config.module.js";
@@ -15,8 +20,31 @@ function groupKey(group: PresenceGroup) {
 export type PresenceConnection = {
   guestId: string;
   tab: string;
-  country?: string;
+  origin?: VisitorOrigin;
 };
+
+function publicOrigin(origin?: VisitorOrigin) {
+  if (!origin || origin.precision === "unknown") return { key: "", marker: "" };
+  if (origin.precision === "country") return { key: origin.country, marker: "" };
+  // Keep the per-connection estimate in the gateway. Redis only sees a coarse marker.
+  const marker = JSON.stringify({
+    city: origin.city,
+    region: origin.region,
+    latitude: Number(origin.latitude.toFixed(1)),
+    longitude: Number(origin.longitude.toFixed(1)),
+  });
+  return { key: presenceCityKey(origin), marker };
+}
+
+function prioritizeCities(cities: PresenceCity[], room: string) {
+  cities.sort((a, b) => b.count - a.count ||
+    a.country.localeCompare(b.country) || a.city.localeCompare(b.city));
+  if (cities.length <= presenceCityLimit) return;
+  // Preserve a destination for the selected Country Room even in a busy group.
+  const local = cities.find((city) => city.country === room);
+  cities.length = presenceCityLimit;
+  if (local && !cities.includes(local)) cities[presenceCityLimit - 1] = local;
+}
 
 const leaseMs = 12_000;
 const graceMs = 30_000;
@@ -25,16 +53,25 @@ local time = redis.call("TIME")
 local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
 `;
 
-// A single hash stores both kinds of totals (e.g. US:video and US:video:BR).
-// Store only the current country code for each active Guest.
+// Origins are empty, a country, or a normalized country:city:region key. One Guest
+// contributes to each applicable total once, regardless of their open tabs.
 const counts = `
-local groups, totals, departures, origins, revisions = unpack(KEYS)
-local function count(group, country, delta)
+local groups, totals, departures, origins, revisions, markers = unpack(KEYS)
+local function count(group, origin, delta, marker)
   redis.call("HINCRBY", totals, group, delta)
-  if country and country ~= "" then
-    local field = group .. ":" .. country
-    if redis.call("HINCRBY", totals, field, delta) == 0 then
-      redis.call("HDEL", totals, field)
+  if not origin or origin == "" then return end
+  local country = group .. ":" .. string.sub(origin, 1, 2)
+  if redis.call("HINCRBY", totals, country, delta) == 0 then
+    redis.call("HDEL", totals, country)
+  end
+  if #origin > 2 then
+    local city = group .. ":" .. origin
+    if redis.call("HINCRBY", totals, city, delta) == 0 then
+      redis.call("HDEL", totals, city)
+      redis.call("HDEL", markers, city)
+    elseif delta > 0 then
+      -- Keep the point fixed while Guests in the same city arrive and leave.
+      redis.call("HSETNX", markers, city, marker)
     end
   end
 end
@@ -52,8 +89,8 @@ end
 // Only an accepted selection may move an identity. Heartbeats extend the
 // connection's lease without re-applying a tab's earlier selection.
 const updateMembership = clock + counts + `
-local tabs = KEYS[6]
-local id, tab, operation, group, country, expected = unpack(ARGV)
+local tabs = KEYS[7]
+local id, tab, operation, group, origin, marker, expected = unpack(ARGV)
 local previous = redis.call("HGET", groups, id)
 local revision = 1
 redis.call("ZREMRANGEBYSCORE", tabs, "-inf", now)
@@ -94,15 +131,18 @@ if operation == "select" or operation == "resume" then
   else
     revision = redis.call("HINCRBY", revisions, id, 1)
   end
-  local previousCountry = redis.call("HGET", origins, id) or ""
+  local previousOrigin = redis.call("HGET", origins, id) or ""
   -- Only a new connection supplies an estimate. A choice made in an older
-  -- tab must not restore the country it had before a network change.
-  if redis.call("ZSCORE", tabs, tab) then country = previousCountry end
-  if previous ~= group or previousCountry ~= country then
-    if previous then count(previous, previousCountry, -1) end
+  -- tab must not restore the city it had before a network change.
+  if previous and redis.call("ZSCORE", tabs, tab) then
+    origin = previousOrigin
+    if #origin > 2 then marker = redis.call("HGET", markers, previous .. ":" .. origin) end
+  end
+  if previous ~= group or previousOrigin ~= origin then
+    if previous then count(previous, previousOrigin, -1) end
     redis.call("HSET", groups, id, group)
-    redis.call("HSET", origins, id, country)
-    count(group, country, 1)
+    redis.call("HSET", origins, id, origin)
+    count(group, origin, 1, marker)
   end
 elseif not previous or not redis.call("ZSCORE", tabs, tab) then
   return 0
@@ -112,7 +152,7 @@ redis.call("ZADD", tabs, now + ${leaseMs}, tab)
 redis.call("ZADD", departures, now + ${leaseMs + graceMs}, id)
 redis.call("PEXPIRE", tabs, ${leaseMs})
 -- Bound abandoned namespaces even if every worker stops.
-for _, key in ipairs({groups, totals, departures, origins, revisions}) do redis.call("EXPIRE", key, 90) end
+for _, key in ipairs({groups, totals, departures, origins, revisions, markers}) do redis.call("EXPIRE", key, 90) end
 return revision
 `;
 
@@ -127,7 +167,7 @@ for index, id in ipairs(ARGV) do
     redis.call("HGET", groups, id), redis.call("HGET", revisions, id), redis.call("HGET", origins, id)
   }
 end
-return {redis.call("HGETALL", totals), memberships}
+return {redis.call("HGETALL", totals), memberships, redis.call("HGETALL", markers)}
 `;
 
 @Injectable()
@@ -138,7 +178,8 @@ export class PresenceRepository implements OnModuleDestroy {
 
   constructor(config: AppConfig) {
     this.prefix = `${config.presenceNamespace}:presence:`;
-    this.keys = ["groups", "totals", "departures", "origins", "revisions"].map((name) => this.prefix + name);
+    this.keys = ["groups", "totals", "departures", "origins", "revisions", "markers"]
+      .map((name) => this.prefix + name);
     this.redis = new Redis(config.redisUrl, {
       commandTimeout: 2_000,
       maxRetriesPerRequest: 1,
@@ -165,11 +206,12 @@ export class PresenceRepository implements OnModuleDestroy {
   }
 
   private async update(
-    { guestId, tab, country }: PresenceConnection, operation: string, group?: PresenceResume,
+    { guestId, tab, origin }: PresenceConnection, operation: string, group?: PresenceResume,
   ) {
+    const { key, marker } = publicOrigin(origin);
     const result = await this.redis.eval(
       updateMembership, this.keys.length + 1, ...this.keys, this.prefix + "tabs:" + guestId,
-      guestId, tab, operation, group ? groupKey(group) : "", country ?? "", group?.ifRevision ?? "",
+      guestId, tab, operation, group ? groupKey(group) : "", key, marker, group?.ifRevision ?? "",
     );
     if (typeof result !== "number") throw new Error("Invalid membership result");
     return result;
@@ -177,12 +219,20 @@ export class PresenceRepository implements OnModuleDestroy {
 
   async snapshot(guests: string[]) {
     const result = await this.redis.eval(readSnapshot, this.keys.length, ...this.keys, ...guests);
-    if (!Array.isArray(result) || !Array.isArray(result[0]) || !Array.isArray(result[1])) {
+    if (!Array.isArray(result) || !Array.isArray(result[0]) || !Array.isArray(result[1]) || !Array.isArray(result[2])) {
       throw new Error("Invalid presence snapshot");
     }
-    const [pairs, memberships] = result;
+    const [pairs, memberships, markers] = result;
+    const metadata = new Map<string, string>();
+    for (let i = 0; i < markers.length; i += 2) {
+      const field: unknown = markers[i];
+      const marker: unknown = markers[i + 1];
+      if (typeof field !== "string" || typeof marker !== "string") throw new Error("Invalid presence marker");
+      metadata.set(field, marker);
+    }
+    const cities = new Map<string, PresenceCity>();
     const totals = new Map<string, {
-      group: PresenceGroup; online: number; countries: Record<string, number>; signature: string;
+      group: PresenceGroup; online: number; countries: Record<string, number>; cities: PresenceCity[]; signature: string;
     }>();
     for (let i = 0; i < pairs.length; i += 2) {
       const field: unknown = pairs[i];
@@ -190,28 +240,39 @@ export class PresenceRepository implements OnModuleDestroy {
       if (typeof field !== "string" || !Number.isSafeInteger(count) || count < 0) {
         throw new Error("Invalid presence total");
       }
-      const [room, mode, country] = field.split(":");
+      const [room, mode, country, city] = field.split(":");
       const key = `${room}:${mode}`;
       const summary = totals.get(key) ?? {
         group: presenceGroupSchema.parse({ countryRoom: room, mode }),
-        online: 0, countries: {}, signature: "",
+        online: 0, countries: {}, cities: [], signature: "",
       };
-      if (country) summary.countries[originCountrySchema.parse(country)] = count;
+      if (city) {
+        const raw = metadata.get(field);
+        if (!raw) throw new Error("Missing presence marker");
+        const marker = presenceCitySchema.parse({ ...JSON.parse(raw), country, count });
+        cities.set(field, marker);
+        summary.cities.push(marker);
+      } else if (country) summary.countries[originCountrySchema.parse(country)] = count;
       else summary.online = count;
       totals.set(key, summary);
     }
     // Compare once per group, including changes where the total stayed the same.
-    for (const summary of totals.values()) summary.signature = JSON.stringify(summary);
+    for (const summary of totals.values()) {
+      prioritizeCities(summary.cities, summary.group.countryRoom);
+      summary.signature = JSON.stringify(summary);
+    }
     return guests.map((_, index) => {
       const membership: unknown = memberships[index];
       if (!Array.isArray(membership)) return;
-      const [key, value, country] = membership;
+      const [key, value, origin] = membership;
       const revision = Number(value);
       if (typeof key !== "string" || !Number.isSafeInteger(revision) || revision < 1 ||
-        typeof country !== "string") return;
+        typeof origin !== "string") return;
       const summary = totals.get(key);
+      const country = origin.slice(0, 2);
       if (summary && summary.online > 0 && (!country || summary.countries[country])) {
-        return { summary, revision, country };
+        const city = origin.length > 2 ? cities.get(`${key}:${origin}`) : undefined;
+        return { summary, revision, origin, country, city };
       }
     });
   }

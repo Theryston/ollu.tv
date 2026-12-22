@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { countryRoomSchema } from "./country-room.ts";
-import { originCountrySchema, visitorOriginSchema } from "./origin.ts";
+import { originCitySchema, originCountrySchema, originRegionSchema, visitorOriginSchema } from "./origin.ts";
 
 export const modeSchema = z.enum(["text", "voice", "video"]);
 export type Mode = z.infer<typeof modeSchema>;
@@ -17,11 +17,29 @@ export const presenceResumeSchema = presenceGroupSchema.extend({
 });
 export type PresenceResume = z.infer<typeof presenceResumeSchema>;
 
+export const presenceCityLimit = 192;
+
+// Public city markers always use coarse coordinates.
+export const presenceCitySchema = z.strictObject({
+  country: originCountrySchema,
+  city: originCitySchema,
+  region: originRegionSchema.optional(),
+  latitude: z.number().min(-90).max(90).multipleOf(0.1),
+  longitude: z.number().min(-180).max(180).multipleOf(0.1),
+  count: z.int().positive(),
+});
+export type PresenceCity = z.infer<typeof presenceCitySchema>;
+
+export function presenceCityKey({ country, city, region }: Pick<PresenceCity, "country" | "city" | "region">) {
+  return `${country}:${city.normalize("NFC").trim().replace(/\s+/gu, " ").toLowerCase()}:${region ?? ""}`;
+}
+
 export const presenceViewSchema = z.strictObject({
   group: presenceGroupSchema,
   revision: presenceRevisionSchema,
   online: z.int().positive(),
   countries: z.record(originCountrySchema, z.int().positive()),
+  cities: z.array(presenceCitySchema).max(presenceCityLimit),
   origin: visitorOriginSchema,
 });
 export type PresenceView = z.infer<typeof presenceViewSchema>;

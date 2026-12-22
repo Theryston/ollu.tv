@@ -35,7 +35,7 @@ test("losing WebGL keeps the live Guest, group and camera on the 2D map", async 
   await map.press("Home");
   await expect(map).toHaveAccessibleDescription(/4°S 53°W.*150%/);
   await page.getByRole("radio", { name: "Voice" }).click();
-  await page.getByRole("button", { name: "By country" }).click();
+  await page.getByRole("button", { name: "By location" }).click();
   await expect(page.getByRole("dialog")).toContainText("Brazil · Voice");
   expect(connections).toEqual([]);
 });

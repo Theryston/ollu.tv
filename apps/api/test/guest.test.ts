@@ -6,7 +6,7 @@ import { connect, guest, nextEvent, startApi } from "./presence-client.js";
 test("local Guest sessions and WebSockets accept localhost on the configured web port", async (context) => {
   const previous = process.env;
   process.env = {
-    ...previous, NODE_ENV: "development", API_HOST: "127.0.0.1", WEB_ORIGIN: "http://127.0.0.1:3410",
+    ...previous, NODE_ENV: "development", LOCAL_GEOJS: "false", API_HOST: "127.0.0.1", WEB_ORIGIN: "http://127.0.0.1:3410",
   };
   context.after(() => { process.env = previous; });
   const url = await startApi(context);

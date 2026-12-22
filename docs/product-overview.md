@@ -32,7 +32,7 @@ Self-hosted LiveKit is the candidate for voice, video, and recording to S3. The 
 
 ## Before testing with real participants
 
-Review how the service estimates origin from IP addresses, including any transfers to the country provider. Guests can see country totals from the first person in a group. This can reveal a country even when only one person is present. Review the notice, the precision of private city estimates and the lifetime of temporary country data before enabling this feature for real participants.
+Review how the service estimates origin from IP addresses, including any transfers to location providers. Guests can see city and country totals from the first person in a group. Even a single visitor's estimated city may be visible. Review the notice, the precision of public markers and the lifetime of temporary location data before enabling this feature for real participants.
 
 Validate the rules for audio and video recording where participants are physically located. The country room is a matchmaking preference. Also validate the lawful basis for processing, the need for retention, deletion, and the storage location. Brazil's LGPD calls for deletion once processing ends, subject to exceptions for retention. California and Florida have their own rules for consent to record communications. [LGPD, Articles 6, 15, 16, and 33](https://planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709compilado.htm) · [California, Section 632](https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=PEN&sectionNum=632.) · [Florida, Section 934.03](https://www.flsenate.gov/Laws/Statutes/2025/934.03)
 

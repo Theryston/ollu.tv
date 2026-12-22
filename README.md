@@ -52,19 +52,25 @@ Treat the revision as a positive integer supplied by the server. Each new member
 
 Redis holds temporary connections and distinct Guest totals under `PRESENCE_NAMESPACE`. API instances serving the same site must share the namespace, `REDIS_URL`, and `DATABASE_URL`. The API batches snapshots every 250 ms. When the last tab disconnects, the identity stays online for 30 seconds to allow reconnection. If an API disappears, its connection leases expire within 12 seconds before that grace period.
 
+### City presence
+
+Choose **By location** next to the live total to see the estimated origin and the city and country counts for the current Country Room and Mode. Public counts start with one Guest and include the viewer. A Guest with a country estimate alone contributes to that country. Unknown origins contribute only to the group total. Changing rooms leaves the estimate unchanged.
+
+The API estimates origin on each connection without asking the browser for location access. The server groups Guests by country, normalized city name and region code when available. Cities with the same name in the same country can be grouped together when the provider omits the region. The public marker uses coordinates rounded to one decimal place and stays fixed while the city has active members. Each snapshot includes up to 192 cities, prioritizing those with more Guests and keeping a destination in the selected country when possible. Country and group totals include all Guests regardless of this limit. Redis holds current membership and coarse markers temporarily. The service stores no location history.
+
 ### Estimate origins locally
 
-Choose **By country** next to the live total. Visitors see their own estimate and the country counts for the selected group. Countries appear from the first Guest. Unknown origins contribute only to the total. The API estimates the origin on every connection, even when a saved room skips the suggestion. Choosing a different room leaves the estimate unchanged.
-
-Loopback addresses have no geographic estimate. To see the markers without a provider, start the local services and run the following command.
+A loopback connection alone has no geographic estimate. For a direct local development session, opt in to [GeoJS](https://www.geojs.io/docs/v1/endpoints/geo/).
 
 ```sh
-NODE_ENV=development LOCAL_TEST_ORIGINS=true LOCAL_TEST_CITY=salvador nub run dev
+NODE_ENV=development LOCAL_GEOJS=true nub run dev
 ```
 
-Open [the homepage](http://localhost:3000/en) in a regular window and a private window. Choose Brazil and Video in both. On an otherwise empty instance, each shows **2 online**, a private Salvador marker and an arc to an illustrative point in Brazil. **Test location** identifies the simulated city. The count comes from connected Guests. The optional development default accepts `salvador` or `new-york`. Omit `LOCAL_TEST_CITY` to keep unknown origins off the map.
+GeoJS sees the development machine's public outbound IP. The API sends no browser cookies or identifiers. It caches the estimate in memory for 60 seconds and gives the lookup two seconds to respond. An estimate may reflect an ISP or VPN. Only a local web origin, a loopback API listener and peer, and empty proxy settings allow this lookup. It is disabled by default and unavailable in production.
 
-To try different origins, set a session cookie in each profile's browser console, then reload both pages. Each cookie takes precedence over the development default.
+Open [the homepage](http://localhost:3000/en) in a regular window and a private window. Choose Brazil and Video in both. On an otherwise empty instance, each shows **2 online**. If GeoJS resolves a city, both visitors count toward the same city.
+
+For repeatable local tests, run `NODE_ENV=development LOCAL_GEOJS=false LOCAL_TEST_ORIGINS=true nub run dev`. Set a session cookie in each profile's browser console, then reload both pages.
 
 ```js
 // First profile
@@ -73,7 +79,7 @@ document.cookie = "ollu.origin=salvador; Path=/; SameSite=Strict"
 document.cookie = "ollu.origin=PT; Path=/; SameSite=Strict"
 ```
 
-Choose **United States** and **Video** in both. On an otherwise empty instance each sees two people online, one from Brazil and one from Portugal. Only the first sees Salvador. The cookie accepts `salvador`, `new-york`, `unknown`, or an ISO 3166-1 alpha-2 country code. Clear it with `document.cookie = "ollu.origin=; Path=/; Max-Age=0"` and reload. This opt-in fixture requires a loopback listener and peer and an explicit `development` or `test` environment. Production ignores it. Guest Identity, Socket.IO and Redis remain active throughout.
+Both visitors see Salvador and the totals for Brazil and Portugal. The cookie accepts `salvador`, `sao-paulo`, `new-york`, `unknown`, or an ISO 3166-1 alpha-2 country code. Clear it with `document.cookie = "ollu.origin=; Path=/; Max-Age=0"` and reload. No city is simulated by default. The fixture requires a loopback listener and peer and an explicit `development` or `test` environment. Guest Identity, Socket.IO and Redis remain active throughout.
 
 ### Recover presence across two API instances
 
@@ -132,7 +138,7 @@ Set `IPINFO_TOKEN` in the API's secret environment to enable IPinfo Lite. When C
 
 The API returns only the suggested room code for this request. Keep `Cache-Control: private, no-store` on `/country-room/suggestion` through any load balancer, reverse proxy, or CDN.
 
-On Socket.IO connections the same trusted ingress can provide `CF-IPCity`, `CF-IPLatitude` and `CF-IPLongitude` alongside a valid `CF-IPCountry`. The city estimate and coordinates rounded to two decimal places are private to that connection. Missing or invalid city data leaves a country estimate. IPinfo Lite remains country-only and requires the same footer credit for presence. When neither source provides a country, the origin stays unknown even if Brazil is suggested. Redis keeps only the current country code with temporary membership to update the aggregates, with no city or location history.
+On Socket.IO connections the same trusted ingress can provide [Cloudflare location headers](https://developers.cloudflare.com/rules/transform/managed-transforms/reference/) including `CF-IPCity`, `CF-IPLatitude`, `CF-IPLongitude` and optionally `CF-Region-Code` alongside a valid `CF-IPCountry`. Only the visitor receives their own two-decimal coordinates. Other visitors see [city aggregates](#city-presence). Missing or invalid city data leaves a country estimate. IPinfo Lite remains country-only and requires the same footer credit for presence. When neither source provides a country, the origin stays unknown even if Brazil is suggested.
 
 ## Verification
 

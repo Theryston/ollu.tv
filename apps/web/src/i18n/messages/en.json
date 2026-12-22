@@ -24,16 +24,17 @@
       "unavailable": "Live count unavailable"
     },
     "origins": {
-      "open": "By country",
-      "title": "Online by country",
+      "open": "By location",
+      "title": "Online by location",
       "you": "You",
       "unknown": "Origin unknown",
-      "city": "City estimate · Only you can see your city",
-      "testCity": "Test city · Only you can see your city",
+      "city": "City estimated from your IP address",
+      "testCity": "Test city",
       "country": "Country estimate",
+      "cities": "Cities",
       "list": "Countries",
       "empty": "No country estimates yet.",
-      "notice": "The total includes everyone browsing this group. We estimate countries from IP addresses and show each country from its first visitor. Point positions are illustrative."
+      "notice": "Everyone in this room and mode can see city and country totals, even for a single visitor. We estimate locations from the IP address. Points are illustrative and may reflect the location of a network provider or VPN."
     },
     "room": "Country room",
     "rooms": { "BR": "Brazil", "US": "United States" },
@@ -43,6 +44,7 @@
     "globe": {
       "preview": "Room preview",
       "testLocation": "Test location",
+      "publicCity": "Public city · via IP",
       "activity": "{country} · {count, number} online",
       "arc": "Illustrative arc · {country}",
       "exploreMap": "Explore the 2D map",

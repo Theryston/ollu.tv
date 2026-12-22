@@ -37,19 +37,21 @@ test("the 2D map follows real country totals, missing origins and reconnections"
     await expect(arc).toHaveAccessibleName("Illustrative arc · Portugal");
     await map.getByRole("img", { name: "Portugal · 1 online" }).hover();
     await expect(map.getByRole("tooltip")).toHaveText("Portugal · 1 online");
-    await peer.getByRole("img", { name: "Brasil · 1 online" }).tap();
-    await expect(peer.getByRole("tooltip")).toHaveText("Brasil · 1 online");
+    await peer.getByRole("img", { name: "Salvador, Brasil · 1 online" }).tap();
+    await expect(peer.getByRole("tooltip")).toHaveText("Salvador, Brasil · 1 online");
     await expect(peer.getByRole("img", { name: "Você · Portugal" })).toBeVisible();
 
     const anonymous = await visit(unknown, "unknown");
     await expect(status).toHaveText("3 online");
     await expect(anonymous.getByRole("img")).toHaveCount(2);
-    for (const country of ["Brazil", "Portugal"]) {
-      await expect(anonymous.getByRole("img", { name: country + " · 1 online" })).toBeVisible();
+    for (const place of ["Salvador, Brazil", "Portugal"]) {
+      await expect(anonymous.getByRole("img", { name: place + " · 1 online", exact: true })).toBeVisible();
     }
-    await page.getByRole("button", { name: "By country" }).press("Enter");
-    const countries = page.getByRole("dialog").getByRole("listitem");
+    await page.getByRole("button", { name: "By location" }).press("Enter");
+    const dialog = page.getByRole("dialog");
+    const countries = dialog.getByRole("list", { name: "Countries" }).getByRole("listitem");
     await expect(countries).toHaveText(["Brazil 1", "Portugal 1"]);
+    await expect(dialog.getByRole("list", { name: "Cities" }).getByRole("listitem")).toHaveText(["Salvador, Brazil 1"]);
     await page.keyboard.press("Escape");
 
     await page.context().setOffline(true);
@@ -59,7 +61,7 @@ test("the 2D map follows real country totals, missing origins and reconnections"
     await page.context().setOffline(false);
     await expect(status).toHaveText("2 online", { timeout: 10_000 });
     await expect(map.getByRole("img")).toHaveAccessibleName("You · Salvador, Brazil");
-    await page.getByRole("button", { name: "By country" }).click();
+    await page.getByRole("button", { name: "By location" }).click();
     await expect(countries).toHaveText(["Brazil 1"]);
     await page.keyboard.press("Escape");
 
@@ -69,7 +71,7 @@ test("the 2D map follows real country totals, missing origins and reconnections"
     await expect(peer.getByRole("img", { name: "Arco ilustrativo · Brasil" })).toBeVisible();
     await expect(peer.getByText("BR · 0", { exact: true })).toBeVisible();
     await page.getByRole("radio", { name: "Brazil" }).click();
-    await expect(peer.getByText("BR · 1", { exact: true })).toBeVisible();
+    await expect(peer.getByText("Salvador · 1", { exact: true })).toBeVisible();
   } finally {
     await Promise.all([mobile.close(), unknown.close()]);
   }

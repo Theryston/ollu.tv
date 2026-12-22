@@ -1,8 +1,8 @@
 import { Injectable } from "@nestjs/common";
-import { visitorOriginSchema, type VisitorOrigin } from "@ollu/contracts";
+import { originRegionSchema, visitorOriginSchema, type VisitorOrigin } from "@ollu/contracts";
 import { parseCookie } from "cookie";
 import { iso31661Alpha2ToAlpha3 } from "iso-3166";
-import type { IncomingHttpHeaders, IncomingMessage } from "node:http";
+import type { IncomingMessage } from "node:http";
 import { isIP } from "node:net";
 import proxyAddress from "proxy-addr";
 import { AppConfig } from "../../../config/config.module.js";
@@ -19,6 +19,9 @@ function coordinate(value: unknown) {
 }
 
 function localTestOrigin(value: string | undefined): VisitorOrigin | undefined {
+  if (value === "sao-paulo") {
+    return { precision: "city", country: "BR", city: "São Paulo", latitude: -23.55, longitude: -46.63, simulated: true };
+  }
   if (value === "salvador") {
     return { precision: "city", country: "BR", city: "Salvador", latitude: -12.97, longitude: -38.5, simulated: true };
   }
@@ -30,13 +33,26 @@ function localTestOrigin(value: string | undefined): VisitorOrigin | undefined {
   if (country) return { precision: "country", country };
 }
 
-function cloudflareOrigin(headers: IncomingHttpHeaders, country: string): VisitorOrigin {
+function cityHeader(value: string | string[] | undefined) {
+  if (typeof value !== "string") return;
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return;
+  }
+}
+
+function cityEstimate(
+  country: string, city: unknown, latitude: unknown, longitude: unknown, regionCode?: unknown,
+): VisitorOrigin {
+  const region = originRegionSchema.safeParse(typeof regionCode === "string" ? regionCode.toUpperCase() : undefined);
   const estimate = visitorOriginSchema.safeParse({
     precision: "city",
     country,
-    city: headers["cf-ipcity"],
-    latitude: coordinate(headers["cf-iplatitude"]),
-    longitude: coordinate(headers["cf-iplongitude"]),
+    city,
+    ...(region.success && { region: region.data }),
+    latitude: coordinate(latitude),
+    longitude: coordinate(longitude),
   });
   if (!estimate.success || estimate.data.precision !== "city") {
     return { precision: "country", country };
@@ -48,21 +64,52 @@ function cloudflareOrigin(headers: IncomingHttpHeaders, country: string): Visito
   };
 }
 
+async function localNetworkOrigin(): Promise<VisitorOrigin> {
+  try {
+    const response = await fetch("https://get.geojs.io/v1/ip/geo.json", {
+      redirect: "error", signal: AbortSignal.timeout(2_000),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      return { precision: "unknown" };
+    }
+    const result: Record<string, unknown> = await response.json();
+    const country = countryCode(result.country_code);
+    if (country) return cityEstimate(country, result.city, result.latitude, result.longitude);
+  } catch {
+    // Local development works offline, without inventing an origin.
+  }
+  return { precision: "unknown" };
+}
+
 @Injectable()
 export class ResolveVisitorOriginService {
+  private local?: { expires: number; estimate: Promise<VisitorOrigin> };
+
   constructor(private readonly config: AppConfig) {}
 
   async execute(request: IncomingMessage): Promise<VisitorOrigin> {
     const peer = request.socket.remoteAddress;
     const { headers } = request;
-    if (this.config.localTestOrigins && (peer === "127.0.0.1" || peer === "::1")) {
-      const cookie = parseCookie(headers.cookie ?? "")["ollu.origin"];
-      const override = localTestOrigin(cookie ?? this.config.localTestCity);
-      if (override) return override;
+    if (peer === "127.0.0.1" || peer === "::1") {
+      if (this.config.localGeoJS) {
+        // The room suggestion and socket can share a single local network lookup.
+        if (!this.local || this.local.expires <= Date.now()) {
+          this.local = { expires: Date.now() + 60_000, estimate: localNetworkOrigin() };
+        }
+        return this.local.estimate;
+      }
+      if (this.config.localTestOrigins) {
+        const override = localTestOrigin(parseCookie(headers.cookie ?? "")["ollu.origin"]);
+        if (override) return override;
+      }
     }
     const trusted = peer && this.config.trustCloudflare(peer, 0);
     const country = trusted && countryCode(headers["cf-ipcountry"]);
-    if (country) return cloudflareOrigin(headers, country);
+    if (country) {
+      return cityEstimate(country, cityHeader(headers["cf-ipcity"]), headers["cf-iplatitude"],
+        headers["cf-iplongitude"], headers["cf-region-code"]);
+    }
 
     // Engine.IO upgrade requests bypass Express. Use the same trusted proxy
     // chain for these connections as for the Country Room suggestion.

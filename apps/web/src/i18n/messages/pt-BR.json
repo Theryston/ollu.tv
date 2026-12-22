@@ -24,16 +24,17 @@
       "unavailable": "Contagem indisponível"
     },
     "origins": {
-      "open": "Por país",
-      "title": "Online por país",
+      "open": "Por local",
+      "title": "Online por local",
       "you": "Você",
       "unknown": "Origem desconhecida",
-      "city": "Estimativa da cidade · Só você vê sua cidade",
-      "testCity": "Cidade de teste · Só você vê sua cidade",
+      "city": "Cidade estimada pelo seu endereço IP",
+      "testCity": "Cidade de teste",
       "country": "Estimativa do país",
+      "cities": "Cidades",
       "list": "Países",
       "empty": "Nenhum país identificado ainda.",
-      "notice": "O total inclui quem está explorando o grupo. Estimamos o país pelo endereço IP e mostramos cada país a partir do primeiro visitante. As posições dos pontos são ilustrativas."
+      "notice": "Todos nesta sala e neste modo podem ver os totais por cidade e país, mesmo com um único visitante. Estimamos a localização pelo endereço IP. Os pontos são ilustrativos e podem indicar a cidade da operadora ou da VPN."
     },
     "room": "Sala por país",
     "rooms": { "BR": "Brasil", "US": "Estados Unidos" },
@@ -43,6 +44,7 @@
     "globe": {
       "preview": "Prévia da sala",
       "testLocation": "Origem de teste",
+      "publicCity": "Cidade pública · via IP",
       "activity": "{country} · {count, number} online",
       "arc": "Arco ilustrativo · {country}",
       "exploreMap": "Explorar o mapa 2D",
