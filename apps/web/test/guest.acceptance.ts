@@ -64,15 +64,20 @@ test("a Guest can retry age confirmation and skip it across tabs, visits, langua
   await expect(dialog.getByRole("alert")).toContainText("Não foi possível salvar");
   await context.setOffline(false);
   await submit.click();
-  await dialog.getByRole("button", { name: "Voltar à página inicial" }).click();
+  await expect(page.getByRole("heading", { name: "Buscando" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancelar" }).click();
+  await expect(start).toBeVisible();
 
   await tab.getByRole("radio", { name: "Video" }).click();
   await tab.getByRole("button", { name: "Start chatting" }).click();
-  await expect(tab.getByRole("dialog", { name: "Chat is not available yet" })).toContainText("Brazil · Video");
+  await expect(tab.getByRole("heading", { name: "Searching" })).toBeVisible();
+  await expect(tab.getByText("Brazil · Video", { exact: true })).toBeVisible();
+  await tab.getByRole("button", { name: "Cancel" }).click();
+  await expect(tab.getByRole("button", { name: "Start chatting" })).toBeVisible();
   await tab.close();
   await page.reload();
   await start.click();
-  await expect(dialog).toHaveAccessibleName("O chat ainda não está disponível");
+  await expect(page.getByRole("heading", { name: "Buscando" })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Segurança" }).click();
   await expect(dialog).toContainText("gravações das chamadas de voz e vídeo");

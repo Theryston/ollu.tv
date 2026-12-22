@@ -85,8 +85,21 @@
     "confirmationFailed": "We couldn’t save your age confirmation. Please try again.",
     "ageCheck": "I confirm that I am 18 or older.",
     "continue": "Continue",
-    "unavailable": "Chat is not available yet",
-    "unavailableBody": "This room isn’t accepting connections yet. You haven’t joined a queue.",
+    "search": {
+      "starting": "Starting search…",
+      "searching": "Searching",
+      "cancel": "Cancel",
+      "unknown": "We couldn’t estimate your country. Try again to refresh your location.",
+      "retry": "Try again",
+      "changed": "Your selection changed to {summary}. Check it before starting again.",
+      "failed": "We couldn’t start your search. Review your choices and try again.",
+      "waiting": "People online may be browsing or already matched. We’ll keep looking with your choices.",
+      "change": "Change country or mode",
+      "position": "Starting a new search resets your place. Keep waiting to hold your current place.",
+      "restart": "Start new search",
+      "keep": "Keep waiting",
+      "otherTab": "Your search is open in another tab."
+    },
     "back": "Back to homepage"
   }
 }

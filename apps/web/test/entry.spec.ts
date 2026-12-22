@@ -25,8 +25,9 @@ for (const [path, locale, headline, start] of [
 }
 
 test("keyboard selection, age confirmation and recording disclosure precede video entry", async ({
-  page,
+  page, context, baseURL,
 }) => {
+  await context.addCookies([{ name: "ollu.origin", value: "BR", url: baseURL! }]);
   await page.goto("/en");
   const country = countrySelector(page);
   await expect(country).toBeEnabled();
@@ -61,12 +62,13 @@ test("keyboard selection, age confirmation and recording disclosure precede vide
   await expect(next).toBeDisabled();
   await dialog.getByRole("checkbox").press("Space");
   await next.click();
-  await dialog.getByRole("button", { name: "Back to homepage" }).click();
+  await expect(page.getByRole("heading", { name: "Searching" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
   await expect(start).toBeFocused();
   await expect(video).toBeChecked();
 
   await start.click();
-  await expect(dialog).toHaveAccessibleName("Chat is not available yet");
+  await expect(page.getByRole("heading", { name: "Searching" })).toBeVisible();
   await expect(dialog.getByRole("checkbox")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(start).toBeFocused();

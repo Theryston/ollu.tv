@@ -15,6 +15,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import { ApiError, baseUrl, requestJson } from "@/lib/api";
+import { useMatchmaking } from "./use-matchmaking";
 
 export type Presence = {
   status: "loading" | "live" | "stale" | "unavailable";
@@ -50,6 +51,8 @@ export function usePresence(
   const [presence, setPresence] = useState<Presence & { requested?: PresenceGroup }>({
     status: "loading", view: null,
   });
+
+  const { bind, reset, ...search } = useMatchmaking(socket, presence);
 
   function send(client: Socket, event: "presence:resume" | "presence:select", group: PresenceResume) {
     const choice = pending.current;
@@ -110,6 +113,7 @@ export function usePresence(
     function denied() {
       if (signal.aborted) return;
       clearTimeout(retry);
+      reset();
       revision.current = 0;
       pending.current = null;
       subscribed.current = undefined;
@@ -140,6 +144,7 @@ export function usePresence(
         ...(local && { auth: { simulation: true } }),
       });
       socket.current = client;
+      bind(client);
       if (local) {
         client.on("dev:ready", () => setSimulator(client));
         client.on("disconnect", () => setSimulator(undefined));
@@ -173,12 +178,12 @@ export function usePresence(
       socket.current?.disconnect();
       socket.current = null;
     };
-  }, [establish]);
+  }, [bind, establish, reset]);
 
   useEffect(() => {
     if (ready) resume();
   }, [ready]);
 
   const group = presence.view?.group ?? presence.requested ?? preferred;
-  return { presence, select, group, simulator, available };
+  return { presence, select, group, simulator, available, search };
 }

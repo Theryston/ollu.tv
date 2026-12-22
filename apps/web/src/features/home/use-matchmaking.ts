@@ -1,0 +1,146 @@
+"use client";
+
+import {
+  matchReplySchema, matchViewSchema, type MatchCommand, type MatchReply, type MatchView, type PresenceGroup,
+} from "@ollu/contracts";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
+import type { Socket } from "socket.io-client";
+import type { Presence } from "./use-presence";
+
+type Failure = Extract<MatchReply, { ok: false }>["reason"];
+type Attempt = { group: PresenceGroup; sent: boolean; canceled: boolean };
+
+export function useMatchmaking(socket: RefObject<Socket | null>, presence: Presence) {
+  const [view, setView] = useState<MatchView | null>(null);
+  const latest = useRef<MatchView | null>(null);
+  const attempt = useRef<Attempt | null>(null);
+  const [starting, setStarting] = useState<PresenceGroup | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+
+  const accept = useCallback((next: MatchView) => {
+    if (latest.current && next.version <= latest.current.version) return;
+    latest.current = next;
+    setView(next);
+  }, []);
+
+  const reset = useCallback(() => {
+    latest.current = null;
+    attempt.current = null;
+    setView(null);
+    setStarting(null);
+    setFailure(null);
+  }, []);
+
+  const bind = useCallback((client: Socket) => {
+    client.on("match:view", (message: unknown) => {
+      const parsed = matchViewSchema.safeParse(message);
+      if (!parsed.success) return client.io.engine.close();
+      accept(parsed.data);
+    });
+    client.on("disconnect", reset);
+  }, [accept, reset]);
+
+  async function send(input: MatchCommand) {
+    const client = socket.current;
+    if (!client?.connected) return;
+    const connection = client.id;
+    try {
+      const reply = matchReplySchema.parse(await client.timeout(5_000).emitWithAck("match:command", input));
+      // A reconnect always gets its own snapshot. Never replay a buffered action.
+      if (client.id !== connection) return;
+      if (!reply.ok) {
+        setFailure(reply.reason);
+        return;
+      }
+      accept(reply.view);
+      return reply.view;
+    } catch {
+      if (client.id === connection) {
+        setFailure("unavailable");
+        client.io.engine.close();
+      }
+    }
+  }
+
+  function start(group: PresenceGroup) {
+    if (attempt.current) return;
+    setFailure(null);
+    attempt.current = { group, sent: false, canceled: false };
+    setStarting(group);
+  }
+
+  // A fast click may precede the acknowledged presence selection or the first
+  // match snapshot. Only submit the exact group that the visitor reviewed.
+  const submit = useEffectEvent(() => {
+    const request = attempt.current;
+    if (!request || request.sent || !view || presence.status !== "live") return;
+    request.sent = true;
+    void send({ action: "start", group: request.group, version: view.version }).then(async (accepted) => {
+      if (request !== attempt.current) return;
+      if (request.canceled && accepted?.status === "searching" && accepted.controls) {
+        await send({ action: "cancel", searchId: accepted.searchId });
+      }
+      attempt.current = null;
+      setStarting(null);
+    });
+  });
+  useEffect(() => submit(), [presence.status, starting, view]);
+
+  function retry(group: PresenceGroup) {
+    // Origin comes from the handshake. Keep the saved selection on a fresh estimate.
+    const client = socket.current;
+    if (!client) return;
+    client.disconnect().connect();
+    start(group);
+  }
+
+  async function change(next: PresenceGroup, select: () => void) {
+    const current = latest.current;
+    if (current?.status !== "searching" || !current.controls) return;
+    const result = await send({ action: "cancel", searchId: current.searchId });
+    if (result?.status !== "idle" || latest.current?.version !== result.version) return;
+    select();
+    start(next);
+  }
+
+  function cancel() {
+    const request = attempt.current;
+    if (request) {
+      request.canceled = true;
+      if (!request.sent) {
+        attempt.current = null;
+        setStarting(null);
+      }
+      return;
+    }
+    const current = latest.current;
+    if (current?.status === "searching" && current.controls) {
+      void send({ action: "cancel", searchId: current.searchId });
+    }
+  }
+
+  const active = view && view.status !== "idle" ? view : null;
+  const controls = active ? active.controls : !!starting;
+  const dismiss = useEffectEvent(cancel);
+  useEffect(() => {
+    if (!controls) return;
+    const marker = crypto.randomUUID();
+    window.history.pushState({ search: marker }, "");
+    function back() {
+      dismiss();
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape" && !event.defaultPrevented) dismiss();
+    }
+    window.addEventListener("popstate", back);
+    window.addEventListener("keydown", escape);
+    return () => {
+      window.removeEventListener("popstate", back);
+      window.removeEventListener("keydown", escape);
+      if (window.history.state?.search === marker) window.history.back();
+      requestAnimationFrame(() => document.querySelector<HTMLButtonElement>("[data-start]")?.focus());
+    };
+  }, [controls]);
+
+  return { bind, reset, start, retry, change, cancel, active, starting, failure };
+}

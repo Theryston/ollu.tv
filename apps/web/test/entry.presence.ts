@@ -54,8 +54,7 @@ test("browsing counts people once across tabs, reloads and languages without joi
     const dialog = visitor.getByRole("dialog");
     await dialog.getByRole("checkbox", { name: /18/ }).check();
     await dialog.getByRole("button", { name: "Continue" }).click();
-    await expect(dialog).toContainText("You haven’t joined a queue.");
-    await visitor.keyboard.press("Escape");
+    await expect(visitor.locator("#entry").getByRole("alert")).toContainText("estimate your country");
     await chooseCountry(visitor, "Brazil");
     await visitor.getByRole("radio", { name: "Text" }).click();
     await expect(status(visitor)).toHaveText("2 online");

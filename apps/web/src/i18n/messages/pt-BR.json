@@ -85,8 +85,21 @@
     "confirmationFailed": "Não foi possível salvar sua confirmação de idade. Tente de novo.",
     "ageCheck": "Confirmo que tenho 18 anos ou mais.",
     "continue": "Continuar",
-    "unavailable": "O chat ainda não está disponível",
-    "unavailableBody": "Esta sala ainda não aceita conexões. Você não entrou em nenhuma fila.",
+    "search": {
+      "starting": "Iniciando busca…",
+      "searching": "Buscando",
+      "cancel": "Cancelar",
+      "unknown": "Não foi possível estimar seu país. Tente de novo para atualizar sua localização.",
+      "retry": "Tentar novamente",
+      "changed": "A seleção mudou para {summary}. Confira antes de iniciar a busca de novo.",
+      "failed": "Não foi possível iniciar a busca. Confira suas escolhas e tente de novo.",
+      "waiting": "Quem está online pode estar explorando o mapa ou já ter encontrado alguém. A busca continua com suas escolhas.",
+      "change": "Mudar país ou modo",
+      "position": "Uma nova busca reinicia sua posição na fila. Continue esperando para manter seu lugar.",
+      "restart": "Iniciar nova busca",
+      "keep": "Continuar esperando",
+      "otherTab": "Sua busca está aberta em outra aba."
+    },
     "back": "Voltar à página inicial"
   }
 }

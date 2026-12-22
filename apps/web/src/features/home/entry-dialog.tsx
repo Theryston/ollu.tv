@@ -1,6 +1,6 @@
 "use client";
 
-import { confirmedGuestSessionSchema, type AgeConfirmation } from "@ollu/contracts";
+import { confirmedGuestSessionSchema, type AgeConfirmation, type PresenceGroup } from "@ollu/contracts";
 import { useMutation } from "@tanstack/react-query";
 import { ArrowUpRight } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -60,21 +60,28 @@ function AgeForm({ onConfirmed }: { onConfirmed: () => void }) {
   );
 }
 
-export function EntryDialog({ summary }: { summary: string }) {
+type EntryProps = {
+  summary: string;
+  group: PresenceGroup;
+  onStart: (group: PresenceGroup) => void;
+};
+
+export function EntryDialog({ summary, group, onStart }: EntryProps) {
   const t = useTranslations("home");
-  const [selection, setSelection] = useState("");
-  const [step, setStep] = useState<"closed" | "age" | "failed" | "unavailable">("closed");
+  const [selection, setSelection] = useState({ summary, group });
+  const [step, setStep] = useState<"closed" | "age" | "failed">("closed");
   const session = useMutation({ mutationFn: openSession, networkMode: "always" });
 
-  function enter() {
-    setStep("unavailable");
+  function enter(reviewed: PresenceGroup) {
+    setStep("closed");
+    onStart(reviewed);
   }
 
   function start() {
     // Recheck the active cookie on every Start, including in tabs opened before confirmation.
-    setSelection(summary);
+    setSelection({ summary, group });
     session.mutate(AbortSignal.timeout(8_000), {
-      onSuccess: ({ ageConfirmed }) => ageConfirmed ? enter() : setStep("age"),
+      onSuccess: ({ ageConfirmed }) => ageConfirmed ? enter(group) : setStep("age"),
       onError: () => setStep("failed"),
     });
   }
@@ -82,7 +89,7 @@ export function EntryDialog({ summary }: { summary: string }) {
   return (
     <Dialog open={step !== "closed"} onOpenChange={(open) => open ? start() : setStep("closed")}>
       <DialogTrigger asChild>
-        <Button disabled={session.isPending}
+        <Button data-start disabled={session.isPending}
           className="min-h-[46px] w-full justify-between text-[15px] font-[650] has-[>svg]:px-[18px]">
           {session.isPending ? t("checkingAccess") : t("start")}
           <ArrowUpRight aria-hidden className="size-[18px]" />
@@ -90,14 +97,14 @@ export function EntryDialog({ summary }: { summary: string }) {
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{step === "unavailable" ? t("unavailable") : t("beforeJoining")}</DialogTitle>
-          <p className="text-sm font-semibold text-primary">{selection}</p>
+          <DialogTitle>{t("beforeJoining")}</DialogTitle>
+          <p className="text-sm font-semibold text-primary">{selection.summary}</p>
           <DialogDescription className="text-[15px] leading-relaxed" aria-live="polite">
-            {step === "unavailable" ? t("unavailableBody") : step === "failed" ? t("accessFailed") : t("history")}
+            {step === "failed" ? t("accessFailed") : t("history")}
           </DialogDescription>
         </DialogHeader>
         {step === "age" ? (
-          <AgeForm onConfirmed={enter} />
+          <AgeForm onConfirmed={() => enter(selection.group)} />
         ) : (
           <DialogClose asChild>
             <Button autoFocus className="min-h-11">{t("back")}</Button>
