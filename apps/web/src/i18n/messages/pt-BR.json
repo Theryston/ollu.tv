@@ -54,6 +54,9 @@
     "modes": { "text": "Texto", "voice": "Voz", "video": "Vídeo" },
     "start": "Começar a conversar",
     "globe": {
+      "tracking": "Voltar à busca",
+      "searchInstructions": "Arraste para girar. Faça uma pinça ou use a roda do mouse para ajustar o zoom. No teclado, use as setas para girar, mais e menos para ajustar o zoom e Home para acompanhar a busca de novo.",
+      "preview": "O mapa mostra quem está online. Algumas pessoas só estão explorando.",
       "activity": "{country} · {count, number} online",
       "arc": "Arco ilustrativo · {country}",
       "exploreMap": "Explorar o mapa 2D",

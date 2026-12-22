@@ -54,6 +54,9 @@
     "modes": { "text": "Text", "voice": "Voice", "video": "Video" },
     "start": "Start chatting",
     "globe": {
+      "tracking": "Return to search",
+      "searchInstructions": "Drag to rotate. Pinch or use the wheel to zoom. Use the arrow keys to rotate, plus and minus to zoom, and Home to follow the search again.",
+      "preview": "The map shows online activity. Visitors may be browsing.",
       "activity": "{country} · {count, number} online",
       "arc": "Illustrative arc · {country}",
       "exploreMap": "Explore the 2D map",
