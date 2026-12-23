@@ -123,3 +123,63 @@ test("receive-only Guests can retry, keep their choices through Next, and start 
     await peer.close();
   }
 });
+
+test("Cancel during an accepted automatic restart restores default controls on the next call", async ({
+  page, browser, baseURL,
+}) => {
+  test.setTimeout(85_000);
+  const peer = await browser.newPage({ reducedMotion: "reduce" });
+  const next = await browser.newPage({ reducedMotion: "reduce" });
+  const restart = Promise.withResolvers<void>();
+  const accepted = Promise.withResolvers<void>();
+  try {
+    await page.routeWebSocket(url => url.pathname === "/socket.io/", route => {
+      const server = route.connectToServer();
+      let starts = 0;
+      let pending = "";
+      route.onMessage(packet => {
+        if (typeof packet === "string" && packet.includes('"action":"start"') && ++starts === 2) {
+          pending = `43${/^42(\d+)/.exec(packet)![1]}[`;
+        }
+        server.send(packet);
+      });
+      server.onMessage(async packet => {
+        if (pending && typeof packet === "string" && packet.startsWith(pending)) {
+          expect(packet).toContain('"ok":true');
+          accepted.resolve();
+          await restart.promise;
+        }
+        route.send(packet);
+      });
+    });
+    await supplyMicrophone(page, true);
+    await supplyMicrophone(peer, false);
+    await supplyMicrophone(next, false);
+    await Promise.all([
+      enter(page, baseURL!, "en", "CR", "PA", "voice"),
+      enter(peer, baseURL!, "en", "PA", "CR", "voice"),
+    ]);
+    const active = page.getByText("Recording", { exact: true });
+    await expect(active).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Mute microphone", exact: true }).click();
+    await page.getByRole("button", { name: "Mute sound", exact: true }).click();
+    await peer.getByRole("button", { name: "Leave", exact: true }).click();
+    await accepted.promise;
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    restart.resolve();
+    await expect(page.getByRole("button", { name: "Start chatting" })).toBeVisible();
+    await Promise.all([
+      page.getByRole("button", { name: "Start chatting" }).click(),
+      enter(next, baseURL!, "en", "PA", "CR", "voice"),
+    ]);
+    await expect(active).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("button", { name: "Mute microphone", exact: true })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Mute sound", exact: true })).toBeEnabled();
+    await expect.poll(() => hears(page, 880)).toBe(true);
+    await expect.poll(() => hears(next, 440)).toBe(true);
+  } finally {
+    restart.resolve();
+    await peer.close();
+    await next.close();
+  }
+});

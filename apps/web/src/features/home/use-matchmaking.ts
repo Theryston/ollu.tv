@@ -44,7 +44,9 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
     if (latest.current && next.version <= latest.current.version) return;
     // Changing target briefly produces an idle snapshot while the Guest
     // remains in Search. Reset only on an actual return to the homepage.
-    if (next.status === "idle" && !attempt.current && (!latest.current ||
+    // A canceled automatic restart can receive this idle snapshot before
+    // the original Start callback unwinds. That cancellation is terminal.
+    if (next.status === "idle" && (!attempt.current || attempt.current.canceled) && (!latest.current ||
       (latest.current.status !== "idle" && latest.current.controls))) resetCallPreferences();
     if (next.status === "idle" || !next.controls) resumeId.current = undefined;
     if (!("searchId" in next) || next.searchId !== canceling.current) canceling.current = null;
