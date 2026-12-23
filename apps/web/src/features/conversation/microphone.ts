@@ -36,15 +36,13 @@ export class Microphone {
     if (this.muted) {
       this.generation++;
       this.pending = false;
-      // LiveKit resets enabled on replacement. A source being swapped must
-      // be stopped outright so a late completion cannot unmute it.
-      if (this.replacing) {
-        this.input?.stop();
-        this.input = undefined;
-      }
+      // An enabled flag can reopen audio buffered during mute. End this
+      // capture now and acquire a fresh source only on explicit unmute.
+      this.input?.stop();
+      this.input = undefined;
+    } else {
+      void this.request();
     }
-    if (this.input) this.input.enabled = !this.muted;
-    else if (!this.muted) void this.request();
   }
 
   async request() {
@@ -70,30 +68,38 @@ export class Microphone {
   }
 
   async publish(participant: LocalParticipant, released: string[]) {
-    if (this.stopped || this.muted || !this.input || !participant.permissions?.canPublish) return;
+    if (this.stopped || !participant.permissions?.canPublish) return;
     if (!this.publication && !this.context) {
+      if (this.muted || !this.input) return;
       const context = this.context = new AudioContext();
       await context.resume();
       if (this.stopped) return;
-      const [silence] = context.createMediaStreamDestination().stream.getAudioTracks();
+      // An unconnected destination can advance the player clock without sending RTP.
+      const destination = context.createMediaStreamDestination();
+      const zero = context.createConstantSource();
+      zero.offset.value = 0;
+      zero.connect(destination);
+      zero.start();
+      const [silence] = destination.stream.getAudioTracks();
       if (!silence) throw new Error("No silent audio track");
       this.silence = silence;
       this.publication = await participant.publishTrack(silence, { source: Track.Source.Microphone, dtx: false });
       if (this.stopped) this.publication.track?.stop();
     }
-    const input = this.input;
+    // Keep the acknowledged SID and playout clock alive with silent RTP
+    // while muted, waiting for permission or recovering a lost microphone.
+    const input = this.input ?? this.silence;
     const { track, trackSid } = this.publication ?? {};
     if (!input || !track || !trackSid || !released.includes(trackSid) || this.replacing ||
-      this.stopped || this.muted || track.mediaStreamTrack === input) return;
+      this.stopped || track.mediaStreamTrack === input) return;
     this.replacing = true;
     try {
       await track.replaceTrack(input, { userProvidedTrack: true });
-      if (this.stopped || this.input !== input) return input.stop();
+      if (this.stopped || (input !== this.silence && this.input !== input)) return input.stop();
       // LiveKit mutes a user-provided track when its device disappears.
-      if (track.isMuted && !this.muted) await track.unmute();
+      if (track.isMuted) await track.unmute();
     } finally {
       this.replacing = false;
-      this.releaseSilence();
     }
   }
 

@@ -25,7 +25,9 @@ test("Voice controls change outgoing audio and local sound independently of reco
     await expect(peer.getByRole("img", { name: "A outra pessoa está falando" })).toBeVisible();
 
     const mute = page.getByRole("button", { name: "Mute microphone" });
+    const beforeMute = await page.evaluateHandle(() => window.syntheticMic!);
     await mute.press("Enter");
+    await expect.poll(() => beforeMute.evaluate(track => track.readyState)).toBe("ended");
     await expect(peer.getByText("Microfone da outra pessoa silenciado")).toBeVisible();
     await expect(peer.getByRole("img", { name: "A outra pessoa está em silêncio" })).toBeVisible();
     await expect.poll(() => hears(peer, 440)).toBe(false);
@@ -35,7 +37,7 @@ test("Voice controls change outgoing audio and local sound independently of reco
     expect(await hears(peer, 2400)).toBe(false);
     const shots = process.env.OLLU_EVIDENCE_DIR;
     if (shots) await peer.screenshot({ path: `${shots}/muted-${info.project.name}.png` });
-    await page.evaluate(() => window.setTone!(440));
+    // Keep the previous source on the mute marker across the entire boundary.
     await page.getByRole("button", { name: "Unmute microphone" }).press("Space");
     await expect.poll(() => hears(peer, 440)).toBe(true);
 

@@ -197,7 +197,7 @@ The API decodes JPEG, PNG or WebP photos up to 10 MB (10,485,760 bytes) and H.26
 
 ### Recorded calls
 
-Use the [two-Guest acceptance checks](docs/conversation-acceptance.md) for Voice and Video. Both browsers join LiveKit with receive-only access. During **Preparing recording**, the app can request permission and show a local preview. It uses silence or black frames until Egress confirms playback of the corresponding tracks. **Recording** indicates an active call. Muting sound affects local playback only.
+Use the [two-Guest acceptance checks](docs/conversation-acceptance.md) for Voice and Video. Both browsers join LiveKit with receive-only access. During **Preparing recording**, the app can request permission and show a local preview. It uses silence or black frames until Egress confirms playback of the corresponding tracks. **Recording** indicates an active call. Muting the microphone ends its current capture. Unmuting requests a fresh source so buffered samples from the muted interval cannot play. Muting sound affects local playback only.
 
 **Recording paused** indicates that transmission and the timer have stopped. Chat stays available during recorder recovery. After 30 seconds either Guest can choose **Try call again**. A Match interruption shows **Reconnecting** for up to 15 seconds and suspends sends. The draft remains editable. [Recovery and control transfer](docs/product-overview.md#calls-and-recovery) preserve the Conversation and accumulated call time.
 
