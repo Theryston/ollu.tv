@@ -479,3 +479,45 @@ callTest("collapsing a Voice chat closes the view-once viewer and expanding it c
     await peer.close();
   }
 });
+
+for (const mode of ["voice", "video"] as const) {
+  callTest(`touch Guests can share a view-once photo in portrait and landscape ${mode} chat`, async ({
+    page, browser, baseURL, isMobile,
+  }) => {
+    callTest.skip(!isMobile);
+    callTest.setTimeout(60_000);
+    const peer = await browser.newPage({
+      viewport: page.viewportSize(), reducedMotion: "reduce", isMobile: true, hasTouch: true, colorScheme: "dark",
+    });
+    try {
+      for (const guest of [page, peer]) {
+        await guest.addInitScript(() => {
+          navigator.mediaDevices.getUserMedia = () => new Promise<MediaStream>(() => {});
+        });
+      }
+      await Promise.all([
+        enter(page, baseURL!, "en", "AR", "CL", mode),
+        enter(peer, baseURL!, "pt-br", "CL", "AR", mode),
+      ]);
+      for (const guest of [page, peer]) await guest.getByRole("button", { name: /^(Show chat|Mostrar chat)/ }).tap();
+      for (const viewport of [{ width: 320, height: 720 }, { width: 720, height: 320 }]) {
+        for (const [sender, recipient] of [[page, peer], [peer, page]] as const) {
+          await sender.setViewportSize(viewport);
+          await sender.locator('input[type="file"]').setInputFiles(await photo(sender));
+          const once = sender.getByRole("checkbox", { name: /View once|Visualização única/ });
+          await once.tap();
+          const notice = sender.getByText(/authorized administrator|administrador autorizado/);
+          await notice.scrollIntoViewIfNeeded();
+          await expect(notice).toBeInViewport();
+          const send = sender.getByRole("button", { name: /^(Send|Enviar)$/ });
+          await expect(send).toBeInViewport({ ratio: 1 });
+          await send.tap();
+          await expect(recipient.getByRole("button", { name: /Open photo once|Abrir foto uma vez/ }))
+            .toHaveCount(viewport.width === 320 ? 1 : 2);
+        }
+      }
+    } finally {
+      await peer.close();
+    }
+  });
+}

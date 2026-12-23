@@ -56,7 +56,7 @@ export function Composer({ editable, send }: { editable: boolean; send?: SendCha
   }
 
   return (
-    <form className="mx-2 mb-2 lg:mx-4 lg:mb-4" onSubmit={(event) => {
+    <form className="mx-2 mb-2 flex min-h-0 flex-col lg:mx-4 lg:mb-4" onSubmit={(event) => {
       event.preventDefault();
       const version = selection.current;
       const recover = (reason: AttachmentIssue) => {
@@ -80,7 +80,7 @@ export function Composer({ editable, send }: { editable: boolean; send?: SendCha
         }} />
       {issue && <p role="alert" className="mb-1 text-sm text-destructive">{t(issue)}</p>}
       {attachment && (
-        <div className="mb-2 flex min-w-0 flex-wrap items-center gap-x-2 rounded-lg border bg-muted p-1.5">
+        <div className="mb-2 flex min-h-0 min-w-0 flex-wrap items-center gap-x-2 overflow-y-auto overscroll-contain rounded-lg border bg-muted p-1.5">
           <AttachmentMedia file={attachment} alt={t(video ? "previewVideo" : "previewPhoto")}
             className="h-[clamp(60px,12dvh,112px)] max-w-[55%] rounded-md object-contain"
             onLoad={(seconds) => {
@@ -98,7 +98,12 @@ export function Composer({ editable, send }: { editable: boolean; send?: SendCha
           <label className="flex min-h-11 w-full cursor-pointer items-center gap-2 px-1 text-sm font-medium">
             <Checkbox className="size-5" disabled={!send} checked={viewOnce}
               aria-describedby={viewOnce ? disclosure : undefined}
-              onCheckedChange={(checked) => setViewOnce(checked === true)} />
+              onCheckedChange={(checked) => {
+                setViewOnce(checked === true);
+                if (checked) requestAnimationFrame(() => {
+                  document.getElementById(disclosure)?.scrollIntoView({ block: "nearest" });
+                });
+              }} />
             {t("viewOnce")}
           </label>
           {viewOnce && (
@@ -113,7 +118,7 @@ export function Composer({ editable, send }: { editable: boolean; send?: SendCha
           {t("tooLong", { limit: chatTextLimit })}
         </p>
       )}
-      <div className="flex items-center gap-1 rounded-lg border border-input/65 bg-background p-1 text-muted-foreground lg:p-1.5 [&_button]:size-11">
+      <div className="flex shrink-0 items-center gap-1 rounded-lg border border-input/65 bg-background p-1 text-muted-foreground lg:p-1.5 [&_button]:size-11">
         <Button type="button" size="icon" variant="ghost" disabled={!send}
           aria-label={t("attach")} onClick={() => picker.current?.click()}>
           <Paperclip aria-hidden className="size-[19px]" />
