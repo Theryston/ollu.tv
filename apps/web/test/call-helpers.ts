@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 declare global {
   interface Window {
     syntheticMic?: MediaStreamTrack;
+    setTone?: (frequency: number) => void;
     cameraRequested?: boolean;
     allowMicrophone?: () => void;
   }
@@ -19,6 +20,7 @@ export async function supplyMicrophone(page: Page, first: boolean, pending = fal
       const volume = context.createGain();
       volume.gain.value = 0.25;
       tone.connect(volume).connect(destination);
+      window.setTone = hz => { tone.frequency.value = hz; };
       window.syntheticMic = destination.stream.getAudioTracks()[0];
       // Start the 400 ms marker when this source actually enters WebRTC.
       const replace = RTCRtpSender.prototype.replaceTrack;

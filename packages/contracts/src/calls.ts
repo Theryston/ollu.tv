@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { conversationScopeSchema } from "./conversation.ts";
 
+const microphoneState = z.enum(["pending", "unavailable", "live", "muted"]);
+export type MicrophoneState = z.infer<typeof microphoneState>;
+
 const track = z.string().regex(/^TR_[a-zA-Z0-9_-]{1,100}$/);
 export const callSyncSchema = conversationScopeSchema.extend({
   participant: z.strictObject({
@@ -8,6 +11,7 @@ export const callSyncSchema = conversationScopeSchema.extend({
     connected: z.boolean(),
     prepared: z.boolean(),
     microphone: track.optional(),
+    microphoneState: microphoneState.optional(),
   }).optional(),
 });
 export type CallSync = z.infer<typeof callSyncSchema>;
@@ -18,6 +22,7 @@ export const callReplySchema = z.discriminatedUnion("ok", [
     attemptId: z.uuidv7(),
     phase: z.enum(["preparing", "recording", "interrupted"]),
     elapsedMs: z.int().nonnegative(),
+    remoteMicrophoneState: microphoneState.optional(),
     connection: z.strictObject({ url: z.url({ protocol: /^wss?$/ }), token: z.string().min(1) }).optional(),
     publish: z.boolean(),
     released: z.array(track),
