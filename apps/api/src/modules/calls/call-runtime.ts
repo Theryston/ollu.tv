@@ -14,6 +14,7 @@ export type Progress = {
   released?: string[];
   checkedAt?: number;
   interrupted?: boolean;
+  resultChecks?: number;
 };
 export type CallRuntime = Binding & {
   mode: "voice" | "video";

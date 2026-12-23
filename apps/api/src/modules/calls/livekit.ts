@@ -110,7 +110,7 @@ export class LiveKit implements OnModuleDestroy {
       await this.egress.stopEgress(job.egressId);
       return;
     }
-    if (job?.status === EgressStatus.EGRESS_ENDING) return;
+    if (job?.status === EgressStatus.EGRESS_ENDING || (!job && call.egressId)) return;
     const [file] = job?.fileResults ?? [];
     if (!file || file.filename !== call.objectKey || !file.size) return "failed";
     const object = await this.storage.send(

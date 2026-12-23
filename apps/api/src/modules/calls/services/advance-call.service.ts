@@ -123,7 +123,8 @@ export class AdvanceCallService {
     } catch {
       // Keep history attached to this attempt if object storage is temporarily unavailable.
     }
-    if (Date.now() - call.retiredAt.getTime() > 60_000) return this.calls.finish(call.id, "failed");
-    return this.calls.advance(call, {}, progress);
+    // Uploads and transient verification failures outlive the physical room.
+    // Back off without clearing the state needed to reconcile a late result.
+    return this.calls.advance(call, {}, { ...progress, resultChecks: (progress.resultChecks ?? 0) + 1 });
   }
 }

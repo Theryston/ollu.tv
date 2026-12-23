@@ -74,7 +74,8 @@ export class CallsRepository {
     const [saved] = await this.db.update(records)
       .set({
         ...changes,
-        leaseUntil: hold ? record.leaseUntil : null,
+        leaseUntil: hold ? record.leaseUntil : progress.resultChecks
+          ? new Date(Date.now() + Math.min(30_000, 1_000 * 2 ** (progress.resultChecks - 1))) : null,
         runtime: sql`${records.runtime} || ${JSON.stringify({ progress })}::jsonb`,
       })
       .where(and(eq(records.id, record.id), visibleRecords(records), eq(records.leaseUntil, record.leaseUntil!)))
