@@ -1,9 +1,12 @@
-import { CheckCheck, ImagePlus, MessageSquareMore, SendHorizontal, Smile } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { chatTextSchema, type ChatMessage } from "@ollu/contracts";
+import { Check, CheckCheck, ImagePlus, MessageSquareMore, SendHorizontal, Smile } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import { useState } from "react";
+import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-export type Message = {
+export type Message = ChatMessage | {
   id: string;
   from: "self" | "partner";
   text: string;
@@ -13,40 +16,52 @@ export type Message = {
 type ChatProps = {
   messages: readonly Message[];
   place?: string;
+  send?: (text: string) => boolean;
 };
 
-function Composer() {
+function Composer({ send }: Pick<ChatProps, "send">) {
+  const [draft, setDraft] = useState("");
+  const ready = !!send && chatTextSchema.safeParse(draft).success;
   const t = useTranslations("conversation");
   return (
-    <div className="mx-2 mb-2 flex items-center gap-1 rounded-lg border border-input/65 bg-background p-1 text-muted-foreground lg:mx-4 lg:mb-4 lg:p-1.5 [&_button:disabled]:opacity-85">
+    <form onSubmit={(event) => {
+      event.preventDefault();
+      if (ready && send(draft)) setDraft("");
+    }} className="mx-2 mb-2 flex items-center gap-1 rounded-lg border border-input/65 bg-background p-1 text-muted-foreground lg:mx-4 lg:mb-4 lg:p-1.5 [&_button:disabled]:opacity-85">
       <Button size="icon" variant="ghost" disabled aria-label={t("attach")}><ImagePlus aria-hidden className="size-[19px]" /></Button>
-      <input className="w-0 min-w-0 flex-1 text-[13px] placeholder:text-muted-foreground md:text-sm lg:text-[15px]" disabled
+      <Textarea rows={1} className="max-h-24 min-h-10 w-0 min-w-0 flex-1 resize-none border-0 px-1 text-foreground shadow-none dark:bg-transparent"
+        disabled={!send} value={draft} onChange={(event) => setDraft(event.target.value)}
         aria-label={t("message")} placeholder={t("message")} />
       <Button size="icon" variant="ghost" disabled aria-label={t("emoji")}><Smile aria-hidden className="size-[19px]" /></Button>
-      <Button size="icon" disabled aria-label={t("send")}><SendHorizontal aria-hidden className="size-[19px]" /></Button>
-    </div>
+      <Button size="icon" type="submit" disabled={!ready} aria-label={t("send")}><SendHorizontal aria-hidden className="size-[19px]" /></Button>
+    </form>
   );
 }
 
 function MessageList({ messages }: Pick<ChatProps, "messages">) {
   const t = useTranslations("conversation");
+  const clock = new Intl.DateTimeFormat(useLocale(), { timeStyle: "short" });
   const you = useTranslations("home.origins");
   return (
     <ol className="grid gap-2.5 lg:gap-3">
-      {messages.map(({ id, from, text, time }) => (
+      {messages.map((message) => {
+        const { id, from, text } = message;
+        return (
         <li key={id} className={cn(
           "w-fit max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[15px] leading-snug wrap-anywhere lg:max-w-[min(84%,380px)]",
           from === "self" ? "justify-self-end rounded-br-sm bg-primary text-primary-foreground" :
             "rounded-bl-sm bg-muted text-foreground",
         )}>
           <span className="sr-only">{from === "self" ? you("you") : t("partner")} </span>
-          {text}
+          <span className="whitespace-pre-wrap">{text}</span>
           <span className="float-right mt-1.5 ml-2.5 flex items-center gap-1 text-[11px] leading-[14px] tabular-nums opacity-80">
-            <time>{time}</time>
-            {from === "self" && <CheckCheck aria-hidden size={14} />}
+            {"time" in message ? <time>{message.time}</time> :
+              <time dateTime={message.createdAt}>{clock.format(new Date(message.createdAt))}</time>}
+            {from === "self" && ("time" in message ? <CheckCheck aria-hidden size={14} /> : <Check aria-hidden size={14} />)}
           </span>
         </li>
-      ))}
+        );
+      })}
     </ol>
   );
 }
@@ -66,7 +81,7 @@ function ConversationStart() {
   );
 }
 
-export function ChatPanel({ messages, place }: ChatProps) {
+export function ChatPanel({ messages, place, send }: ChatProps) {
   const t = useTranslations("conversation");
   const empty = messages.length === 0;
 
@@ -90,7 +105,7 @@ export function ChatPanel({ messages, place }: ChatProps) {
           )}
         </div>
       </div>
-      <Composer />
+      <Composer send={send} />
     </section>
   );
 }

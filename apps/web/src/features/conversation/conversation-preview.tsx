@@ -1,4 +1,4 @@
-import type { MatchPartner, Mode } from "@ollu/contracts";
+import type { ConversationScope, MatchPartner, Mode } from "@ollu/contracts";
 import {
   Flag, LogOut, MessageSquareMore, Mic, Phone, SkipForward, Video, Volume2,
 } from "lucide-react";
@@ -15,6 +15,7 @@ import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { CallStage } from "./call-stage";
 import { ChatPanel, type Message } from "./chat-panel";
+import { useChat, type ConversationSocket } from "./use-chat";
 import { useConversationEntrance } from "./use-conversation-entrance";
 
 export type PreviewActions = {
@@ -22,12 +23,14 @@ export type PreviewActions = {
   leave: () => void;
   failed: boolean;
   demo?: boolean;
+  socket?: ConversationSocket;
 };
 
 type PreviewProps = PreviewActions & {
   mode: Mode;
   partner: MatchPartner;
   globeReady: boolean;
+  scope?: ConversationScope;
 };
 
 const modes = { text: MessageSquareMore, voice: Mic, video: Video };
@@ -170,7 +173,7 @@ function watchLayout(onChange: () => void) {
   return () => query.removeEventListener("change", onChange);
 }
 
-export function ConversationPreview({ mode, partner, globeReady, demo, failed, next, leave }: PreviewProps) {
+export function ConversationPreview({ mode, partner, globeReady, demo, failed, next, leave, socket, scope }: PreviewProps) {
   const t = useTranslations("conversation");
   const search = useTranslations("home.search");
   const locale = useLocale();
@@ -184,6 +187,7 @@ export function ConversationPreview({ mode, partner, globeReady, demo, failed, n
 
   const place = [partner.city, countryName(partner.country, locale)].filter(Boolean).join(", ");
   const samples = demo || !!partner.simulated;
+  const chat = useChat(socket, scope);
   const messages: Message[] = samples ? [
     { id: "1", from: "partner", text: t("example.hello"), time: "19:42" },
     { id: "2", from: "self", text: t("example.reply"), time: "19:42" },
@@ -191,7 +195,7 @@ export function ConversationPreview({ mode, partner, globeReady, demo, failed, n
     { id: "4", from: "self", text: t("example.sunset"), time: "19:43" },
     { id: "5", from: "self", text: t("example.question"), time: "19:44" },
     { id: "6", from: "partner", text: t("example.spot"), time: "19:44" },
-  ] : [];
+  ] : chat.messages;
 
   return (
     <section ref={room} aria-label={t("label")}
@@ -213,7 +217,7 @@ export function ConversationPreview({ mode, partner, globeReady, demo, failed, n
             : "grid-rows-[minmax(0,1fr)_minmax(0,0fr)_auto] min-[560px]:grid-cols-[minmax(0,1fr)_0px] gap-x-0",
         ],
       )}>
-        {text ? <ChatPanel messages={messages} place={place} /> : (
+        {text ? <ChatPanel send={chat.send} messages={messages} place={place} /> : (
           <>
             <CallStage mode={mode} place={place} samples={samples} />
             <div inert={!open} aria-hidden={!open} className={cn(
@@ -221,7 +225,7 @@ export function ConversationPreview({ mode, partner, globeReady, demo, failed, n
               "motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:ease-out",
               !open && "translate-y-4 opacity-0 min-[560px]:translate-x-5 min-[560px]:translate-y-0",
             )}>
-              <ChatPanel messages={messages} />
+              <ChatPanel send={chat.send} messages={messages} />
             </div>
           </>
         )}

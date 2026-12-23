@@ -213,6 +213,7 @@ export function MatchPreview({
       )}
       {inConversation && (
         <ConversationPreview key={confirmed.conversationId ?? confirmed.pairId} mode={confirmed.group.mode} partner={confirmed.partner}
+          scope={confirmed.conversationId ? { conversationId: confirmed.conversationId, pairId: confirmed.pairId } : undefined}
           {...conversation} globeReady={ready || renderer === "unavailable"} />
       )}
       {expanded && <span aria-hidden className={styles.pulse} data-pulse />}

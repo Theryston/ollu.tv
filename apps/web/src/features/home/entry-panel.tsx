@@ -34,7 +34,7 @@ export function EntryPanel() {
   const suggestion = useCountryRoomSuggestion(manualRoom === null);
   const preferred = { countryRoom: manualRoom ?? suggestion.data ?? "BR", mode: savedMode ?? "text" };
   const ready = manualRoom !== undefined && (manualRoom !== null || !suggestion.isPending);
-  const { presence, select, group, simulator, available, search, enter, verifying, checkFailed } = usePresence(preferred, ready, (group) => {
+  const { presence, select, group, simulator, socket, available, search, enter, verifying, checkFailed } = usePresence(preferred, ready, (group) => {
     // Correct stale saved choices without turning suggestions into manual picks.
     if (manualRoom && manualRoom !== group.countryRoom) selectRoom(group.countryRoom);
     if (savedMode && savedMode !== group.mode) selectMode(group.mode);
@@ -119,7 +119,7 @@ export function EntryPanel() {
           <MatchPreview room={room} mode={modeLabel} presence={presence} available={available}
             onSelect={!searchGroup || canRetarget ? chooseRoom : undefined}
             searchState={searchState} controls={controls}
-            conversation={{ next: search.next, leave: search.leave, failed: !!search.failure }} />
+            conversation={{ socket, next: search.next, leave: search.leave, failed: !!search.failure }} />
         </CardContent>
       </Card>
       {PresenceSimulator && simulator && (

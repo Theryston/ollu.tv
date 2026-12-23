@@ -240,5 +240,5 @@ export function usePresence(
   }
 
   const group = presence.view?.group ?? presence.requested ?? preferred;
-  return { presence, select, group, simulator, available, search, enter, verifying: verify.isPending, checkFailed: verify.isError };
+  return { presence, select, group, simulator, socket, available, search, enter, verifying: verify.isPending, checkFailed: verify.isError };
 }

@@ -41,7 +41,7 @@ test("confirming an exit from the logo leaves Video and automatically requeues t
     await expect(peer.getByRole("button", { name: "Denunciar" })).toBeDisabled();
     await expect(conversation.getByRole("img")).toHaveCount(0);
     await expect(conversation.getByRole("list")).toHaveCount(0);
-    await expect(conversation.getByRole("textbox")).toBeDisabled();
+    await expect(conversation.getByRole("textbox")).toBeEnabled();
     await expect(peer.getByText("Salvador, Brasil", { exact: true })).toBeVisible();
     if (shots) await peer.screenshot({ path: `${shots}/matched-${info.project.name}.png` });
     for (const visitor of [page, peer]) {
