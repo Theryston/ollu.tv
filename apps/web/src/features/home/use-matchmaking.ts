@@ -1,7 +1,8 @@
 "use client";
 
 import {
-  matchReplySchema, matchViewSchema, searchElapsedSchema, type MatchCommand, type MatchProbeReply, type MatchReply, type MatchView, type PresenceGroup,
+  matchRecoveryMs, matchReplySchema, matchViewSchema, searchElapsedSchema,
+  type MatchCommand, type MatchProbeReply, type MatchReply, type MatchView, type PresenceGroup,
 } from "@ollu/contracts";
 import { useMutation } from "@tanstack/react-query";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
@@ -12,7 +13,7 @@ type Failure = Extract<MatchReply, { ok: false }>["reason"];
 type Attempt = { group: PresenceGroup; phase: "changing" | "ready" | "sent"; canceled: boolean };
 
 export function useMatchmaking(socket: RefObject<Socket | null>, presence: Presence) {
-  const [view, setView] = useState<MatchView | null>(null);
+  const [view, setView] = useState<(MatchView & { resuming?: boolean }) | null>(null);
   const latest = useRef<MatchView | null>(null);
   // Keep this tab's capability in memory. A second tab must explicitly transfer control.
   const resumeId = useRef<string | undefined>(undefined);
@@ -24,6 +25,19 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
   const [timerStart, setTimerStart] = useState<number>();
   const [starting, setStarting] = useState<PresenceGroup | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
+
+  // An offline tab cannot receive the expiry snapshot. Drop its private UI
+  // after the grace period and let the server confirm the state on reconnect.
+  const offlineConversation = presence.status === "stale" && view?.status === "reconnecting" && view.controls
+    ? view.conversationId : undefined;
+  useEffect(() => {
+    if (!offlineConversation) return;
+    const expiry = window.setTimeout(() => {
+      setView((current) => current?.status === "reconnecting" && current.conversationId === offlineConversation
+        ? null : current);
+    }, matchRecoveryMs);
+    return () => clearTimeout(expiry);
+  }, [offlineConversation]);
 
   const accept = useCallback((next: MatchView) => {
     if (latest.current && next.version <= latest.current.version) return;
@@ -47,7 +61,8 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
     }
     attempt.current = null;
     if (!returning.current || canceling.current) setView(null);
-    else setView((current) => current?.status === "matched" ? { ...current, status: "reconnecting" } : current);
+    else setView((current) => current && "partner" in current
+      ? { ...current, status: "reconnecting", resuming: true } : current);
     setStarting(null);
     setFailure(null);
   }, []);

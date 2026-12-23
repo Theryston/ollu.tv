@@ -134,6 +134,7 @@ test("a delayed resume retains the draft and reconciles a lost acknowledgment an
     const send = page.getByRole("button", { name: "Send", exact: true });
     await draft.fill("Saved once");
     await send.click();
+    await expect(page.getByText("Sending…")).toBeVisible();
     await draft.fill("Keep editing");
     await expect(peer.getByRole("listitem")).toContainText("Saved once");
     for (const message of ["Um", "Dois"]) {
@@ -141,7 +142,6 @@ test("a delayed resume retains the draft and reconciles a lost acknowledgment an
       await peer.getByRole("button", { name: "Enviar", exact: true }).click();
       await expect(peer.getByRole("listitem").last().locator("time")).toBeVisible();
     }
-    await expect(page.getByText("Sending…")).toBeVisible();
     disconnect!();
     await expect(peer.getByRole("heading", { name: "Reconectando" })).toBeVisible();
     // Presence is back, but the Match has not yet confirmed control of the new socket.
@@ -149,6 +149,9 @@ test("a delayed resume retains the draft and reconciles a lost acknowledgment an
     await expect(page.getByRole("heading", { name: "Reconnecting" })).toBeVisible();
     await expect(draft).toHaveValue("Keep editing");
     await expect(send).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Leave", exact: true })).toBeDisabled();
+    await expect(peer.getByRole("button", { name: "Sair", exact: true })).toBeEnabled();
     resume.resolve();
     await expect(send).toBeEnabled({ timeout: 10_000 });
     await expect(draft).toHaveValue("Keep editing");
@@ -178,6 +181,10 @@ test("a partner automatically requeues after 15 seconds while the queue position
       await enter(page, baseURL!, "en", "salvador", "US", "text");
       await enter(peer, baseURL!, "pt-br", "US", "BR", "text");
       await expect(peer.getByRole("heading", { name: "Encontramos alguém" })).toBeVisible();
+      await peer.getByRole("textbox").fill("Até logo");
+      await peer.getByRole("button", { name: "Enviar", exact: true }).click();
+      await expect(page.getByRole("listitem")).toContainText("Até logo");
+      await page.getByRole("textbox").fill("Unfinished");
 
       const offline = performance.now();
       await Promise.all([context.setOffline(true), waiting.context().setOffline(true)]);
@@ -186,6 +193,10 @@ test("a partner automatically requeues after 15 seconds while the queue position
       await expect(peer.getByRole("heading", { name: "Reconectando" })).toBeVisible();
       await expect(peer.getByRole("heading", { name: "Buscando" })).toBeVisible({ timeout: 18_000 });
       expect(performance.now() - offline).toBeGreaterThanOrEqual(15_000);
+      for (const guest of [page, peer]) {
+        await expect(guest.getByRole("textbox")).toHaveCount(0);
+        await expect(guest.getByText("Até logo")).toHaveCount(0);
+      }
       await expect(peer.getByRole("button", { name: "Cancelar" })).toBeVisible();
       await expect(paused).toBeVisible();
       await expect(observer.getByRole("button", { name: "Start chatting" })).toBeVisible({ timeout: 18_000 });

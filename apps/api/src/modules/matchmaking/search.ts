@@ -1,3 +1,5 @@
+import { matchRecoveryMs } from "@ollu/contracts";
+
 // All transitions run in Redis. Presence and matchmaking use the same server clock.
 export const transitions = `
 local prefix, presence = unpack(KEYS)
@@ -178,7 +180,7 @@ local function lost(state, since)
     end
     state.status = "reconnecting"
   end
-  state.recoverUntil = since + 15000
+  state.recoverUntil = since + ${matchRecoveryMs}
   redis.call("ZADD", controllers, state.recoverUntil, state.id)
   save(state)
 end

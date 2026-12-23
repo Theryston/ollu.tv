@@ -15,7 +15,14 @@ test("a separate browser can simulate online activity, queued partners, Next and
       await client.context().addCookies([{
         name: "ollu.origin", value: mobile ? "lima" : "bogota", url: baseURL!,
       }]);
-      await client.addInitScript(() => localStorage.setItem("ollu.country-room", "BR"));
+      await client.addInitScript(() => {
+        localStorage.setItem("ollu.country-room", "BR");
+        localStorage.setItem("ollu.mode", "voice");
+        navigator.mediaDevices.getUserMedia = async () => {
+          sessionStorage.setItem("device-requested", "yes");
+          throw new DOMException("Permission denied", "NotAllowedError");
+        };
+      });
       await client.goto(new URL(mobile ? "/pt-br" : "/en", baseURL).href);
       await expect(client.getByRole("status", { name: /Online now|Online agora/ })).toContainText("online");
     }));
@@ -60,6 +67,7 @@ test("a separate browser can simulate online activity, queued partners, Next and
     await next.click();
     await expect(page.getByRole("heading", { name: /Waiting for someone new|Aguardando alguém novo/ })).toBeVisible();
     await expect(page.getByText(/^Recife, Bra[sz]il$/)).toBeVisible({ timeout: 20_000 });
+    expect(await page.evaluate(() => sessionStorage.getItem("device-requested"))).toBeNull();
     await dialog.getByRole("button", { name: /Remove all|Remover todos/ }).click();
     await expect(page.getByRole("heading", { name: /Searching|Buscando/ })).toBeVisible();
     await expect(page.getByRole("status", { name: /Online now|Online agora/ })).toContainText("1 online");

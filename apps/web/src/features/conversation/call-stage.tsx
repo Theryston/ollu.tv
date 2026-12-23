@@ -2,6 +2,8 @@ import { AudioLines, MapPin, VideoOff } from "lucide-react";
 import Image from "next/image";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import type { CallView } from "./call-session";
 import { cn } from "@/lib/utils";
 import { SelfView } from "./self-view";
 
@@ -34,10 +36,13 @@ type StageProps = {
   mode: "voice" | "video";
   place: string;
   samples: boolean;
+  call?: CallView;
 };
 
-export function CallStage({ mode, place, samples }: StageProps) {
+export function CallStage({ mode, place, samples, call }: StageProps) {
   const t = useTranslations("conversation");
+  const seconds = Math.floor((call?.elapsedMs ?? 0) / 1_000);
+  const duration = [Math.floor(seconds / 60), seconds % 60].map(value => String(value).padStart(2, "0")).join(":");
 
   return (
     <div data-call-stage className="relative z-10 isolate grid min-h-0 min-w-0 place-items-center overflow-hidden rounded-xl bg-radial-[at_50%_46%] from-[#3b583f] via-[#17332d] to-[#101716] text-white [container-type:size]">
@@ -62,8 +67,17 @@ export function CallStage({ mode, place, samples }: StageProps) {
       ) : <VoiceOrb />}
       <div data-enter className="absolute top-(--gap) left-(--gap) flex items-center gap-1.5 rounded-md bg-black/60 px-2 py-1.5 text-xs font-medium tabular-nums backdrop-blur-md peer-data-[side=left]:right-(--gap) peer-data-[side=left]:left-auto lg:gap-2 lg:px-3 lg:text-sm">
         <AudioLines aria-hidden size={17} className="text-[#c8f983]" />
-        {samples ? "02:18" : "00:00"}
+        <span role="timer">{samples ? "02:18" : duration}</span>
+        {call && (
+          <span role="status" className="flex items-center gap-1.5 border-l border-white/30 pl-2">
+            <span aria-hidden className={cn("size-2 rounded-full", call.phase === "recording" ? "bg-red-400" : "bg-white/70")} />
+            {t(call.phase)}
+          </span>
+        )}
       </div>
+      {call?.resumeSound && (
+        <Button className="absolute bottom-(--gap) h-11" onClick={call.resumeSound}>{t("resumeSound")}</Button>
+      )}
       <div data-enter className={cn("absolute flex items-center gap-1.5 font-semibold tracking-tight text-shadow-md",
         mode === "video"
           ? "bottom-(--gap) left-(--gap) max-w-[54%] text-sm peer-data-[side=left]:right-(--gap) peer-data-[side=left]:left-auto lg:text-[17px]"

@@ -1,0 +1,19 @@
+import type { CallSync, ConversationScope } from "@ollu/contracts";
+import type { MatchActor } from "../matchmaking/match-actor.js";
+
+export type Binding = { namespace: string; actor: MatchActor; scope: ConversationScope; peerTab: string };
+export type Pulse = NonNullable<CallSync["participant"]> & { at: number };
+export type Progress = {
+  granted?: boolean;
+  released?: string[];
+  checkedAt?: number;
+  interrupted?: boolean;
+};
+export type CallRuntime = Binding & {
+  identities: [string, string];
+  first?: Pulse;
+  second?: Pulse;
+  progress: Progress;
+};
+
+export const approvalMs = 1_500;

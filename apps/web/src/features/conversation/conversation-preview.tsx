@@ -14,13 +14,14 @@ import { countryName } from "@/features/presence/location-name";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { CallStage } from "./call-stage";
+import { useCall } from "./use-call";
 import { ChatPanel, type Message } from "./chat-panel";
 import { useChat, type ConversationSocket } from "./use-chat";
 import { useConversationEntrance } from "./use-conversation-entrance";
 
 export type PreviewActions = {
-  next: () => void;
-  leave: () => void;
+  next?: () => void;
+  leave?: () => void;
   failed: boolean;
   demo?: boolean;
   socket?: ConversationSocket;
@@ -59,12 +60,12 @@ function PreviewModes({ mode }: { mode: Mode }) {
   );
 }
 
-function LeaveDialog({ leave, compact }: { leave: () => void; compact: boolean }) {
+function LeaveDialog({ leave, compact }: { leave?: () => void; compact: boolean }) {
   const t = useTranslations("conversation");
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <button type="button" title={t("confirmLeave")}
+        <button type="button" title={t("confirmLeave")} disabled={!leave}
           className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md outline-none hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
           <Wordmark compact={compact} />
         </button>
@@ -79,7 +80,7 @@ function LeaveDialog({ leave, compact }: { leave: () => void; compact: boolean }
             <Button variant="outline" className="h-11">{t("stay")}</Button>
           </DialogClose>
           <DialogClose asChild>
-            <Button variant="destructive" className="h-11 dark:bg-destructive dark:hover:bg-destructive/90" onClick={leave}>
+            <Button variant="destructive" className="h-11 dark:bg-destructive dark:hover:bg-destructive/90" disabled={!leave} onClick={leave}>
               {t("confirmLeave")}
             </Button>
           </DialogClose>
@@ -159,12 +160,12 @@ function CallControls({ mode, open, unread, toggleChat, next, leave }: DockProps
         </div>
       )}
       <div className="flex gap-2 @[550px]:gap-3">
-        <Button variant="ghost" aria-label={search("leave")} onClick={leave}
+        <Button variant="ghost" aria-label={search("leave")} disabled={!leave} onClick={leave}
           className="h-11 bg-destructive/10 text-destructive hover:bg-destructive/20 hover:text-destructive @[550px]:h-12 @[550px]:has-[>svg]:px-5">
           <EndIcon aria-hidden className={cn("size-[19px]", mode !== "text" && "rotate-[135deg] fill-current")} />
           {search("leave")}
         </Button>
-        <Button onClick={next} className="h-11 min-w-28 gap-2 font-semibold @[550px]:h-12 @[550px]:min-w-32 @[550px]:gap-3">
+        <Button disabled={!next} onClick={next} className="h-11 min-w-28 gap-2 font-semibold @[550px]:h-12 @[550px]:min-w-32 @[550px]:gap-3">
           {search("next")} <SkipForward aria-hidden className="size-[19px]" />
         </Button>
       </div>
@@ -198,6 +199,7 @@ export function ConversationPreview({
   const samples = demo || !!partner.simulated;
   const chat = useChat(socket, scope, !reconnecting);
   const markRead = open && !waiting ? chat.markRead : undefined;
+  const call = useCall(socket, !reconnecting && !samples && mode === "voice" ? scope : undefined);
   const messages: Message[] = samples ? [
     { id: "1", from: "partner", text: t("example.hello"), time: "19:42" },
     { id: "2", from: "self", text: t("example.reply"), time: "19:42" },
@@ -232,7 +234,7 @@ export function ConversationPreview({
       )}>
         {text ? <ChatPanel markRead={markRead} send={chat.send} open={chat.open} messages={messages} place={place} /> : (
           <>
-            <CallStage mode={mode} place={place} samples={samples} />
+            <CallStage call={call} mode={mode} place={place} samples={samples} />
             <div inert={!open} aria-hidden={!open} className={cn(
               "grid min-h-0 min-w-0 grid-rows-1 overflow-hidden max-[560px]:[&>section]:mt-(--gap) min-[560px]:grid-cols-[var(--chat-width)] min-[800px]:row-span-2 min-[560px]:col-start-2 min-[560px]:row-start-1",
               "motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:ease-out",
