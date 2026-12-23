@@ -1,0 +1,1 @@
+ALTER TABLE "call_recordings" ADD COLUMN "retry_until" timestamp with time zone;
