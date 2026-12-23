@@ -4,7 +4,7 @@ import {
 } from "@ollu/contracts";
 import { ApiError, baseUrl, requestJson } from "@/lib/api";
 
-type LoadedMedia = { file: Blob; display?: () => Promise<void>; release?: () => Promise<void> };
+type LoadedMedia = { file: Blob; prepare?: () => Promise<void>; displayed?: () => void; release?: () => Promise<void> };
 export type OpenMedia = (id: string, attachment: ChatAttachment, signal: AbortSignal) => Promise<LoadedMedia>;
 
 async function download(input: OpenAttachment, attachment: ChatAttachment, signal: AbortSignal) {
@@ -31,33 +31,48 @@ export async function fetchAttachment(
   });
   const finish = (action: FinishOpening["action"]) => requestJson("/chat/attachments/finish", finishOpeningReplySchema, {
     ...post, body: JSON.stringify({ ...input, openingId, action } satisfies FinishOpening),
-    signal: action === "release" ? AbortSignal.timeout(8_000) : AbortSignal.any([signal, AbortSignal.timeout(8_000)]),
+    keepalive: action !== "prepare",
+    signal: action === "prepare" ? AbortSignal.any([signal, AbortSignal.timeout(8_000)]) : AbortSignal.timeout(8_000),
   });
   let released: Promise<void> | undefined;
+  let shown = false;
   function release() {
     signal.removeEventListener("abort", release);
+    if (shown) return Promise.resolve();
     // An abandoned opening also expires server-side if the connection is gone.
     return released ??= finish("release").then(() => {}, () => {});
   }
-  async function display() {
-    signal.throwIfAborted();
+  async function confirm(action: "prepare" | "display") {
     try {
-      await finish("display");
+      await finish(action);
     } catch (error) {
-      // The response may have been lost after commit. Retry only the same confirmation, never the file.
-      signal.throwIfAborted();
+      // Reconcile a lost reply only on this opening. Never fetch the file again.
+      if (action === "prepare") signal.throwIfAborted();
       if (error instanceof ApiError && error.status >= 400 && error.status < 500) throw error;
-      await finish("display");
+      await finish(action);
     }
-    signal.removeEventListener("abort", release);
+  }
+  async function prepare() {
     signal.throwIfAborted();
+    const started = Date.now();
+    await confirm("prepare");
+    await new Promise(requestAnimationFrame);
+    signal.throwIfAborted();
+    if (released || document.hidden || Date.now() - started >= 25_000) throw new Error("Display expired");
+  }
+  function displayed() {
+    if (shown || signal.aborted || released) return;
+    shown = true;
+    signal.removeEventListener("abort", release);
+    // A visible frame spends the opening even if the viewer closes immediately.
     onDisplayed();
+    void confirm("display").catch(() => {});
   }
   signal.addEventListener("abort", release, { once: true });
   try {
     signal.throwIfAborted();
     const file = await download({ ...input, openingId }, attachment, AbortSignal.any([signal, AbortSignal.timeout(115_000)]));
-    return { file, display, release };
+    return { file, prepare, displayed, release };
   } catch (error) {
     await release();
     throw error;

@@ -21,6 +21,7 @@ export const messages = pgTable("messages", {
   openingTab: text("opening_tab"),
   openingExpiresAt: timestamp("opening_expires_at", { withTimezone: true }),
   openingServed: boolean("opening_served").notNull().default(false),
+  openingPrepared: boolean("opening_prepared").notNull().default(false),
   openedAt: timestamp("opened_at", { withTimezone: true }),
 }, (table) => [
   unique("message_order").on(table.conversationId, table.sequence),

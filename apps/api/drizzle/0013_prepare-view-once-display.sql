@@ -1,0 +1,1 @@
+ALTER TABLE "messages" ADD COLUMN "opening_prepared" boolean DEFAULT false NOT NULL;

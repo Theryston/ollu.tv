@@ -51,16 +51,21 @@ export function AttachmentViewer({ id, attachment, sent, open }: ViewerProps) {
     mutationFn: ({ load, signal }: { load: OpenMedia; signal: AbortSignal }) => load(id, attachment, signal),
     gcTime: 0, retry: false, networkMode: "always",
   });
-  const display = useMutation({
+  const preparation = useMutation({
     mutationFn: (confirm: () => Promise<void>) => confirm(),
     gcTime: 0, retry: false, networkMode: "always",
   });
   useLayoutEffect(() => () => active.current?.abort(), []);
+  // This commit removes visibility:hidden from the decoded frame. Until then
+  // closing, transfer or a failed authorization releases the exclusive opening.
+  useLayoutEffect(() => {
+    if (visible && preparation.isSuccess && !failed) media.data?.displayed?.();
+  }, [visible, preparation.isSuccess, failed, media.data]);
 
   function changeViewer(next: boolean) {
     active.current?.abort();
     media.reset();
-    display.reset();
+    preparation.reset();
     setFailed(false);
     setVisible(next);
     if (next && open) {
@@ -71,7 +76,7 @@ export function AttachmentViewer({ id, attachment, sent, open }: ViewerProps) {
 
   async function fail() {
     const signal = media.variables?.signal;
-    if (!display.isSuccess) await media.data?.release?.();
+    if (!preparation.isSuccess) await media.data?.release?.();
     if (signal && !signal.aborted) setFailed(true);
   }
 
@@ -82,7 +87,7 @@ export function AttachmentViewer({ id, attachment, sent, open }: ViewerProps) {
     </span>
   );
   const error = media.isError || failed;
-  const loading = !media.data || (attachment.viewOnce && !display.isSuccess);
+  const loading = !media.data || (attachment.viewOnce && !preparation.isSuccess);
   return (
     <Dialog open={visible} onOpenChange={changeViewer}>
       <DialogTrigger asChild>
@@ -111,7 +116,7 @@ export function AttachmentViewer({ id, attachment, sent, open }: ViewerProps) {
             <AttachmentMedia file={media.data.file} alt={t(video ? "video" : "photo")} onError={fail}
               onLoad={() => {
                 // Wait for a decoded image or first video frame, then show it only to the winning controller.
-                if (media.data.display && display.isIdle) display.mutate(media.data.display, { onError: fail });
+                if (media.data.prepare && preparation.isIdle) preparation.mutate(media.data.prepare, { onError: fail });
               }}
               className={`max-h-[72dvh] w-full rounded-lg object-contain${loading ? " invisible" : ""}`} />
           )}

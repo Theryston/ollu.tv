@@ -358,6 +358,44 @@ test("closing a view-once photo while loading permits retry, then Next removes i
   }
 });
 
+test("closing after the API authorizes a first frame but before display permits one retry", async ({
+  page, browser, baseURL,
+}) => {
+  const peer = await browser.newPage({ reducedMotion: "reduce", viewport: page.viewportSize() });
+  const authorized = Promise.withResolvers<void>();
+  const pending = Promise.withResolvers<void>();
+  try {
+    await meet(page, peer, baseURL!);
+    await page.locator('input[type="file"]').setInputFiles(await photo(page));
+    await page.getByRole("checkbox", { name: "View once" }).click();
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const open = peer.getByRole("button", { name: "Abrir foto uma vez" });
+    await peer.route("**/chat/attachments/finish", async route => {
+      const response = await route.fetch();
+      expect(response.status()).toBe(200);
+      authorized.resolve();
+      await pending.promise;
+      await route.fulfill({ response });
+    }, { times: 1 });
+    await open.click();
+    await authorized.promise;
+    const viewer = peer.getByRole("dialog");
+    await expect(viewer.locator("img")).toBeHidden();
+    const released = peer.waitForResponse(response => response.url().endsWith("/chat/attachments/finish"));
+    await peer.keyboard.press("Escape");
+    expect((await released).status()).toBe(200);
+    pending.resolve();
+    await open.press("Enter");
+    await expect(viewer.getByRole("img")).toBeVisible();
+    await peer.keyboard.press("Escape");
+    await expect(peer.getByText(/Foto · Já aberta/)).toBeVisible();
+    await expect(open).toHaveCount(0);
+  } finally {
+    pending.resolve();
+    await peer.close();
+  }
+});
+
 test("a lost display acknowledgment recovers the same photo once and reconnecting never reopens it", async ({
   page, browser, baseURL,
 }) => {
@@ -375,17 +413,23 @@ test("a lost display acknowledgment recovers the same photo once and reconnectin
     peer.on("response", (response) => {
       if (response.url().endsWith("/chat/attachments/open") && response.status() === 200) downloads++;
     });
-    // Commit the first display on the real API, then drop only the response to the browser.
+    // Drop the first response to each phase after the API commits it.
+    const reconciled = Promise.withResolvers<void>();
+    let replies = 0;
     await peer.route("**/chat/attachments/finish", async (route) => {
       const response = await route.fetch();
       expect(response.status()).toBe(200);
-      await expect(viewer.locator("img")).toBeHidden();
-      await route.abort("connectionreset");
-    }, { times: 1 });
+      replies++;
+      if (replies <= 2) await expect(viewer.locator("img")).toBeHidden();
+      else await expect(viewer.locator("img")).toBeVisible();
+      if (replies % 2) await route.abort("connectionreset");
+      else await route.fulfill({ response });
+      if (replies === 4) reconciled.resolve();
+    });
     await open.click();
     await expect(viewer.getByRole("img")).toBeVisible();
     await expect(viewer.getByRole("img")).toHaveJSProperty("naturalWidth", 320);
-
+    await reconciled.promise;
     await peer.context().setOffline(true);
     await expect(peer.getByRole("heading", { name: "Reconectando" })).toBeVisible();
     await expect(viewer).toHaveCount(0);

@@ -78,9 +78,25 @@ async function reserve(guest: Participant, id: string) {
   return reservedOpeningSchema.parse(await response.json()).openingId;
 }
 
-function finish(guest: Participant, id: string, openingId: string, action: "display" | "release") {
+function finish(guest: Participant, id: string, openingId: string, action: "prepare" | "display" | "release") {
   return attachmentRequest(guest, id, "finish", { openingId, action });
 }
+
+test("a decoded first frame stays exclusive until display or cancellation across workers", async (context) => {
+  const [owner, peer] = await pair(context);
+  assert.ok(owner && peer);
+  const id = await sendOnce(owner);
+  const opening = await reserve(peer, id);
+  assert.equal((await finish(peer, id, opening, "prepare")).status, 403);
+  assert.equal((await open(peer, id, opening)).status, 200);
+  assert.equal((await finish(peer, id, opening, "prepare")).status, 200);
+  assert.equal((await finish({ ...peer, url: peer.alternateUrl }, id, opening, "prepare")).status, 200);
+  const history = await peer.history();
+  assert.ok(history.ok && !history.messages[0]?.attachment?.opened);
+  assert.equal((await attachmentRequest(peer, id, "reserve")).status, 403);
+  assert.equal((await finish(peer, id, opening, "release")).status, 200);
+  assert.notEqual(await reserve(peer, id), opening);
+});
 
 test("a failed first frame can retry, but an old attempt cannot release or display the new opening", async (context) => {
   const [owner, peer] = await pair(context);

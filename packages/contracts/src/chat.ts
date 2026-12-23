@@ -42,7 +42,7 @@ export type ReservedOpening = z.infer<typeof reservedOpeningSchema>;
 export const openAttachmentSchema = reserveAttachmentSchema.extend({ openingId: z.uuidv4().optional() });
 export type OpenAttachment = z.infer<typeof openAttachmentSchema>;
 export const finishOpeningSchema = reserveAttachmentSchema.extend({
-  ...reservedOpeningSchema.shape, action: z.enum(["display", "release"]),
+  ...reservedOpeningSchema.shape, action: z.enum(["prepare", "display", "release"]),
 });
 export type FinishOpening = z.infer<typeof finishOpeningSchema>;
 export const finishOpeningReplySchema = z.strictObject({ ok: z.literal(true) });
