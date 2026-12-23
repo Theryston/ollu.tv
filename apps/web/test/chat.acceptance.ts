@@ -179,3 +179,51 @@ for (const mode of ["voice", "video"] as const) {
     }
   });
 }
+
+test("a delayed send and an unsent draft cannot cross Next into a fresh Conversation", async ({
+  page, browser, baseURL,
+}) => {
+  test.setTimeout(45_000);
+  const original = await browser.newPage({ reducedMotion: "reduce" });
+  const next = await browser.newPage({ reducedMotion: "reduce" });
+  const delayed = Promise.withResolvers<() => void>();
+  const rejected = Promise.withResolvers<void>();
+  await page.routeWebSocket((url) => url.pathname === "/socket.io/", (socket) => {
+    const server = socket.connectToServer();
+    let blocked: string | undefined;
+    socket.onMessage((packet) => {
+      if (!blocked && typeof packet === "string" && packet.includes('"chat:send"')) {
+        blocked = /^42(\d+)/.exec(packet)![1];
+        delayed.resolve(() => server.send(packet));
+      } else server.send(packet);
+    });
+    server.onMessage((packet) => {
+      if (blocked && typeof packet === "string" && packet.startsWith(`43${blocked}[`) && packet.includes('"ok":false')) {
+        rejected.resolve();
+      }
+      socket.send(packet);
+    });
+  });
+  try {
+    await meet(page, original, baseURL!, "text");
+    const draft = page.getByRole("textbox");
+    await draft.fill("For the first Guest");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.getByText("Sending…")).toBeVisible();
+    await draft.fill("Unfinished");
+    await enter(next, baseURL!, "pt-br", "ES", "FR", "text");
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(next.getByRole("textbox")).toBeEnabled();
+    await expect(draft).toHaveValue("");
+    (await delayed.promise)();
+    await rejected.promise;
+    await draft.fill("New Conversation");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    for (const guest of [next, page]) {
+      await expect(guest.getByRole("listitem")).toContainText("New Conversation");
+      await expect(guest.getByRole("listitem")).toHaveCount(1);
+    }
+  } finally {
+    await Promise.all([original.close(), next.close()]);
+  }
+});

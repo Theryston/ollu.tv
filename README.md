@@ -172,7 +172,13 @@ With the web development server running, open [Video](http://127.0.0.1:3000/en/p
 
 In Video and Voice, the bottom chat button opens and closes the panel. It starts closed on phones. In Video, drag the self view and release it to snap to the closest corner. Tap it to cycle through the corners or use the arrow keys.
 
-After a confirmed Match, the controlling tab shows the same layout with the partner’s estimated location. Only the development previews and simulated visitors use fictional messages and camera stills. Media, messaging and reporting controls are disabled. **Next** and **Leave** keep their matchmaking behavior.
+Development previews and simulated visitors use read-only sample messages and camera stills. Only real Matches can exchange private messages.
+
+### Exchange messages after a Match
+
+Use the two independent browser profiles above and choose the same Mode. The controlling tab in each profile can send text and emojis as soon as the Conversation opens. In Voice or Video, use the chat button to open the panel on a phone. On desktop, **Enter** sends and **Shift+Enter** adds a line break. On a phone, **Return** adds a line break and the send button submits. A draft over 2,000 characters remains editable.
+
+The [message migration](apps/api/drizzle/0007_messages.sql) stores messages in PostgreSQL. A check marks a saved message. **Retry send** reuses the original identifier in the same Conversation. **Next** and **Leave** discard the local draft. To exercise two Guests against the local test services, run `nub run test:browser chat.acceptance.ts`.
 
 ## Building a feature
 
