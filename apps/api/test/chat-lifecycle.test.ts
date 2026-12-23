@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { randomUUID, randomUUIDv7 } from "node:crypto";
 import { test } from "node:test";
 import { eq } from "drizzle-orm";
-import { messages } from "../src/modules/chat/chat.schema.js";
+import { AppConfig } from "../src/config/config.module.js";
+import { AttachmentStorage } from "../src/modules/chat/attachment-storage.js";
+import { PendingUploads } from "../src/modules/chat/pending-uploads.js";
+import { messages, pendingAttachments } from "../src/modules/chat/chat.schema.js";
 import { createApplication } from "../src/application.js";
 import { ChatRepository } from "../src/modules/chat/chat.repository.js";
 import { ConversationsRepository } from "../src/modules/conversations/conversations.repository.js";
@@ -90,12 +93,21 @@ test("archiving one message hides it without reusing its order or changing the n
     assert.ok(retry && retry.openingId !== attempt.openingId);
     assert.equal(await chat.serve(first.id, { ...access, ...attempt }), undefined);
     assert.ok(await chat.serve(first.id, { ...access, ...retry }));
+    assert.ok(await chat.finishOpening(first.id, { ...access, ...retry, action: "prepare" }));
+    assert.equal(await chat.reserve(first.id, { ...access, tab: "new-controller" }), undefined);
+    await tx.update(messages).set({ openingExpiresAt: new Date(0) }).where(eq(messages.id, saved.id));
+    const transferred = await chat.reserve(first.id, { ...access, tab: "new-controller" });
+    assert.ok(transferred);
+    assert.equal(await chat.finishOpening(first.id, { ...access, ...retry, action: "display" }), undefined);
+    assert.ok(await chat.serve(first.id, { ...access, tab: "new-controller", ...transferred }));
     const [pending] = await list();
     assert.ok(pending && pending.updatedAt > read.updatedAt && pending.viewOnce && !pending.openedAt);
     await history.record({ ...open, endedAt: new Date(), endReason: "next" });
     assert.equal(await chat.save(first.id, { ...send, clientId: randomUUID() }), undefined);
     assert.equal(await chat.acknowledge(second.id, { ...receipt, ids: [reply.id] }), undefined);
-    assert.equal(await chat.finishOpening(first.id, { ...access, ...retry, action: "display" }), undefined);
+    assert.equal(await chat.finishOpening(first.id, {
+      ...access, tab: "new-controller", ...transferred, action: "display",
+    }), undefined);
     assert.equal(await chat.reserve(first.id, { ...access, tab: "other" }), undefined);
     assert.deepEqual(await list(), [pending, reply]);
     assert.deepEqual(await chat.list({ ...other, after: 0 }, 100), [unrelated]);
@@ -122,4 +134,46 @@ test("archiving one message hides it without reusing its order or changing the n
     assert.equal(await chat.serve(first.id, display), undefined);
     throw rollback;
   }), (error) => error === rollback);
+});
+
+test("cleanup retries an orphaned upload without deleting the object from a successful but unacknowledged save", async context => {
+  const app = await createApplication({ logger: false });
+  context.after(() => app.close());
+  const config = new AppConfig({ DATABASE_URL: process.env.DATABASE_URL, PRESENCE_NAMESPACE: randomUUID() });
+  const storage = new AttachmentStorage(config);
+  const keys: string[] = [];
+  context.after(async () => {
+    for (const key of keys) await storage.discard(key);
+    storage.onModuleDestroy();
+  });
+  const db = app.get<Database>(getDrizzleToken());
+  const rollback = new Error("Roll back the test transaction");
+  await assert.rejects(db.transaction(async tx => {
+    const chat = new ChatRepository(tx);
+    const pending = new PendingUploads(chat, storage, config);
+    const guests = new UsersRepository(tx);
+    const first = await guests.create({ isGuest: true, guestTokenHash: randomUUID() });
+    const second = await guests.create({ isGuest: true, guestTokenHash: randomUUID() });
+    const conversationId = randomUUIDv7();
+    await new ConversationsRepository(tx).record({
+      id: conversationId, firstGuestId: first.id, secondGuestId: second.id, mode: "text", startedAt: new Date(),
+    });
+    const command = { conversationId, pairId: randomUUID(), clientId: randomUUID(), text: "" };
+    const bytes = Buffer.from("synthetic upload");
+    const staged = await pending.stage(conversationId);
+    const retry = await pending.stage(conversationId);
+    keys.push(staged.objectKey, retry.objectKey);
+    const failed = await storage.store(staged.objectKey, "image/png", bytes);
+    await assert.rejects(chat.save(first.id, { ...command, text: "\0" }, failed));
+    const linked = await storage.store(retry.objectKey, "image/png", bytes);
+    const saved = await chat.save(first.id, command, linked);
+    assert.ok(saved);
+    await pending.reconcile(retry.objectKey);
+    // Let a background sweep handle the abandoned first attempt after a process restart.
+    await tx.update(pendingAttachments).set({ discardAfter: new Date(0) }).where(eq(pendingAttachments.id, staged.id));
+    await pending.reconcile();
+    await assert.rejects(storage.read(staged.objectKey), { name: "NoSuchKey" });
+    assert.deepEqual(Buffer.from((await storage.read(retry.objectKey))!), bytes);
+    throw rollback;
+  }), error => error === rollback);
 });
