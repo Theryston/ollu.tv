@@ -75,7 +75,7 @@ export class AdvanceCallService {
     const prior = (progress.released ?? []).filter(sid => !tracks || tracks.includes(sid));
     if (!await this.provider.playing(call.roomSid!, prior)) {
       if (call.status === "active") return this.retire(call, true);
-      return this.calls.advance(call, {}, { granted: progress.granted });
+      return this.calls.advance(call, {}, { granted: progress.granted, interrupted: true });
     }
     if (!progress.granted) {
       if (!await this.authorized(call)) return this.retire(call, false);
@@ -93,7 +93,10 @@ export class AdvanceCallService {
       status: ready ? "active" : call.status,
       retryUntil: ready ? null : call.retryUntil,
       elapsedMs: call.elapsedMs + (call.status === "active" ? Math.max(0, elapsed) : 0),
-    }, { granted: true, checkedAt, released: ready ? tracks : prior });
+    }, {
+      granted: true, checkedAt, released: ready ? tracks : prior,
+      interrupted: !ready && progress.interrupted,
+    });
   }
 
   private async retire(call: Recording, interrupted: boolean) {

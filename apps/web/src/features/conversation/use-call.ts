@@ -16,14 +16,18 @@ export function useCall(socket?: ConversationSocket, scope?: ConversationScope, 
     void import("./call-session").then(({ CallSession }) => {
       const start = () => {
         if (disposed || !client.connected || client.id !== controller) return;
-        session = new CallSession(client, { conversationId, pairId }, setView, video, () => {
+        // A failed poll before the new room opens has no fresh duration.
+        // The component is keyed by the stable Conversation ID.
+        session = new CallSession(client, { conversationId, pairId }, next => {
+          setView(previous => ({ ...next, elapsedMs: Math.max(previous.elapsedMs, next.elapsedMs) }));
+        }, video, () => {
           retry = window.setTimeout(start, 750);
         });
         session.start();
       };
       start();
     }).catch(() => {
-      if (!disposed) setView({ phase: "interrupted", elapsedMs: 0 });
+      if (!disposed) setView(previous => ({ phase: "interrupted", elapsedMs: previous.elapsedMs }));
     });
     return () => {
       disposed = true;

@@ -19,13 +19,21 @@ export class SyncCallService {
     private readonly config: AppConfig,
   ) {}
 
-  async execute(actor: MatchActor, { participant, ...scope }: CallSync): Promise<CallReply> {
+  async execute(actor: MatchActor, { participant, retryAttemptId, ...scope }: CallSync): Promise<CallReply> {
     const access = await this.authorize.execute(actor, scope);
     if (access?.mode !== "voice" && access?.mode !== "video") return stale;
     if (participant?.camera && access.mode !== "video") return { ok: false, reason: "invalid" };
     const namespace = this.config.presenceNamespace;
     let call = participant ? await this.calls.current(participant.attemptId, scope.conversationId)
-      : await this.calls.claim({ namespace, actor, scope, peerTab: access.peerTab });
+      : await this.calls.claim({ namespace, actor, scope, peerTab: access.peerTab }, retryAttemptId);
+    if (call?.retryUntil && call.retryUntil.getTime() <= Date.now()) {
+      if (participant) return unavailable;
+      if ((await this.authorize.execute(actor, scope))?.peerTab !== access.peerTab) return stale;
+      return {
+        ok: true, attemptId: call.id, phase: "interrupted", retryAllowed: true,
+        publish: false, validForMs: 0, released: [], elapsedMs: call.elapsedMs,
+      };
+    }
     if (call?.retiredAt || call?.status === "finalizing") return unavailable;
     if (!call?.runtime || call.runtime.namespace !== namespace || call.runtime.mode !== access.mode) return stale;
     const { runtime } = call;
@@ -42,12 +50,13 @@ export class SyncCallService {
       ? await this.provider.connect(call.id, runtime.identities[first ? 0 : 1])
       : undefined;
     if ((await this.authorize.execute(actor, scope))?.peerTab !== access.peerTab) return stale;
-    const validForMs = Math.max(0, (progress.checkedAt ?? 0) + approvalMs - Date.now());
+    const deadline = Math.min((progress.checkedAt ?? 0) + approvalMs, call.retryUntil?.getTime() ?? Infinity);
+    const validForMs = Math.max(0, deadline - Date.now());
     const publish = Boolean(validForMs && progress.granted);
     return {
       ok: true, attemptId: call.id, connection, publish, validForMs,
       phase: call.status === "active" && publish ? "recording"
-        : call.status === "active" || runtime.recovering ? "interrupted" : "preparing",
+        : call.status === "active" || runtime.recovering || progress.interrupted ? "interrupted" : "preparing",
       released: publish ? progress.released ?? [] : [],
       elapsedMs: call.elapsedMs,
       remoteMicrophoneState: (first ? call.runtime.second : call.runtime.first)?.microphoneState,

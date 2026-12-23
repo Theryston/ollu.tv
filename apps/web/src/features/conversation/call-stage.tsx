@@ -7,7 +7,7 @@ import type { CallView } from "./call-session";
 import { cn } from "@/lib/utils";
 import { SelfView } from "./self-view";
 
-function VoiceOrb({ audio }: { audio?: MediaStreamTrack }) {
+function VoiceOrb({ audio, paused }: { audio?: MediaStreamTrack; paused: boolean }) {
   const t = useTranslations("conversation");
   const [level, setLevel] = useState(0);
   useEffect(() => {
@@ -39,7 +39,7 @@ function VoiceOrb({ audio }: { audio?: MediaStreamTrack }) {
             transform={`rotate(${i * 4} 160 160)`} strokeOpacity={.22 + i * .011} />
         ))}
       </svg>
-      <AudioLines size="22%" strokeWidth={1.5} className={speaking ? "text-white" : undefined} />
+      {!paused && <AudioLines size="22%" strokeWidth={1.5} className={speaking ? "text-white" : undefined} />}
     </div>
   );
 }
@@ -97,7 +97,7 @@ export function CallStage({ mode, place, samples, call }: StageProps) {
               <LiveVideo track={call.remoteVideo} />
               <div aria-hidden className="absolute inset-0 bg-linear-to-t from-black/55 to-transparent to-35%" />
             </>
-          ) : (
+          ) : call?.retry ? null : (
             <div className="grid justify-items-center gap-3 text-[15px] font-medium">
               <VideoOff aria-hidden size={40} />{t("videoOff")}
             </div>
@@ -108,7 +108,7 @@ export function CallStage({ mode, place, samples, call }: StageProps) {
               ? <LiveVideo track={call.localVideo} self />
               : <VideoOff aria-label={t("videoOff")} size={24} />}
         />
-      ) : <VoiceOrb audio={call?.remoteAudio} />}
+      ) : <VoiceOrb audio={call?.remoteAudio} paused={!!call?.retry} />}
       <div data-enter className="absolute top-(--gap) left-(--gap) flex items-center gap-1.5 rounded-md bg-black/60 px-2 py-1.5 text-xs font-medium tabular-nums backdrop-blur-md peer-data-[side=left]:right-(--gap) peer-data-[side=left]:left-auto lg:gap-2 lg:px-3 lg:text-sm">
         <AudioLines aria-hidden size={17} className="text-[#c8f983]" />
         <span role="timer">{samples ? "02:18" : duration}</span>
@@ -119,6 +119,9 @@ export function CallStage({ mode, place, samples, call }: StageProps) {
           </span>
         )}
       </div>
+      {call?.retry && (
+        <Button className="absolute top-[46%] h-11 -translate-y-1/2" onClick={call.retry}>{t("retryCall")}</Button>
+      )}
       {call?.resumeSound && (
         <Button className="absolute bottom-(--gap) h-11" onClick={call.resumeSound}>{t("resumeSound")}</Button>
       )}

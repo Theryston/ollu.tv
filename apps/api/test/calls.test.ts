@@ -31,6 +31,8 @@ test("only controlling tabs on separate workers can enter a shared Voice call", 
   const watching = await observer.wait("matched");
   const stale = { ok: false, reason: "stale" };
   assert.deepEqual(await owner.sync({}, observer.socket), stale);
+  assert.deepEqual(await owner.sync({ retryAttemptId: randomUUIDv7() }, observer.socket), stale);
+  assert.deepEqual(await owner.sync({ retryAttemptId: randomUUIDv7() }), stale);
   assert.deepEqual(await owner.sync({ conversationId: randomUUIDv7() }), stale);
   assert.deepEqual(await owner.sync({ mode: "voice" }), { ok: false, reason: "invalid" });
   const [first, second] = await Promise.all([owner.sync(), peer.sync()]);
@@ -38,6 +40,9 @@ test("only controlling tabs on separate workers can enter a shared Voice call", 
   assert.equal(first.attemptId, second.attemptId);
   assert.equal(first.publish, false);
   assert.equal(first.elapsedMs, 0);
+  assert.deepEqual(await owner.sync({
+    retryAttemptId: first.attemptId, participant: { attemptId: first.attemptId, connected: true, prepared: true },
+  }), { ok: false, reason: "invalid" });
   assert.deepEqual(await owner.sync({
     participant: { attemptId: first.attemptId, connected: true, prepared: true, camera: "TR_camera" },
   }), { ok: false, reason: "invalid" });
@@ -60,6 +65,7 @@ test("only controlling tabs on separate workers can enter a shared Voice call", 
   assert.deepEqual(await owner.sync(), stale);
   await peer.command({ action: "leave", pairId: peer.scope.pairId });
   assert.deepEqual(await peer.sync(), stale);
+  assert.deepEqual(await peer.sync({ retryAttemptId: first.attemptId }), stale);
 });
 
 test("Video controllers share a receive-only attempt and cannot release an unverified camera", async (context) => {

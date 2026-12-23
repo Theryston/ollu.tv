@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { downloadRecording, recordingFor, stopRecording } from "../../api/test/recorded-call";
-import { inspect } from "../../../packages/media-test/inspect";
+import { inspect, toneDurations } from "../../../packages/media-test/inspect";
 import { enter, holdAcknowledgments } from "./match-helpers";
 import { hears, supplyMicrophone, token } from "./call-helpers";
 
@@ -74,14 +74,17 @@ test("an unanswered microphone permits listening and both Guests recover after a
     const first = await token(page);
     const second = await token(peer);
     const devices = await Promise.all([page, peer].map(guest => guest.evaluateHandle(() => window.syntheticMic!)));
-    await expect(page.getByRole("timer")).toHaveText(/00:0[2-9]/);
+    await expect(page.getByRole("timer")).toHaveText(/00:0[3-9]/);
+    await page.getByRole("button", { name: "Mute microphone" }).click();
+    await page.getByRole("button", { name: "Mute sound" }).click();
+    await expect(peer.getByText("Microfone da outra pessoa silenciado")).toBeVisible();
     await stopRecording(first, second);
     await expect(page.getByText("Recording paused", { exact: true })).toBeVisible({ timeout: 3_000 });
     await expect(peer.getByText("Gravação pausada", { exact: true })).toBeVisible();
     const timer = await page.getByRole("timer").innerText();
+    for (const device of devices) await expect.poll(() => device.evaluate(track => track.readyState)).toBe("ended");
     for (const guest of [page, peer]) {
       await expect(guest.locator("audio")).toHaveCount(0);
-      expect(await devices[guest === page ? 0 : 1]!.evaluate(track => track.readyState)).toBe("ended");
       if (isMobile) await guest.getByRole("button", { name: /Show chat|Mostrar chat/ }).click();
     }
     await page.getByRole("textbox").fill("Can we still chat?");
@@ -92,13 +95,24 @@ test("an unanswered microphone permits listening and both Guests recover after a
     if (shots) await peer.screenshot({ path: `${shots}/interrupted-${info.project.name}.png` });
     await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(peer.getByText("Gravando", { exact: true })).toBeVisible();
+    await expect(peer.getByText("Microfone da outra pessoa silenciado")).toBeVisible();
+    expect(await hears(peer, 440)).toBe(false);
+    expect(await hears(page, 880)).toBe(false);
+    await page.getByRole("button", { name: "Unmute microphone" }).click();
+    await page.getByRole("button", { name: "Unmute sound" }).click();
     await Promise.all([expect.poll(() => hears(page, 880)).toBe(true), expect.poll(() => hears(peer, 440)).toBe(true)]);
     await expect(page.getByRole("timer")).not.toHaveText(timer);
     await page.getByRole("button", { name: "Leave", exact: true }).click();
     await expect.poll(async () => (await recordingFor(first, second)).map(row => row.status),
       { timeout: 30_000 }).toEqual(["incomplete", "complete"]);
     const [prior, resumed] = await recordingFor(first, second);
+    expect(resumed!.conversation_id).toBe(prior!.conversation_id);
     expect(Number(resumed!.elapsed_ms)).toBeGreaterThan(Number(prior!.elapsed_ms));
+    for (const segment of [prior!, resumed!]) {
+      const path = info.outputPath(segment.status + ".ogg");
+      await downloadRecording(segment.object_key, path);
+      for (const duration of toneDurations(path, [440, 880])) expect(duration).toBeGreaterThan(0);
+    }
   } finally {
     await peer.close();
   }

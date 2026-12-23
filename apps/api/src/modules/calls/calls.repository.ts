@@ -20,7 +20,7 @@ export class CallsRepository {
     });
   }
 
-  claim({ actor, scope, peerTab, namespace }: Binding) {
+  claim({ actor, scope, peerTab, namespace }: Binding, retryAttemptId?: string) {
     const { conversationId } = scope;
     return this.db.transaction(async (tx) => {
       const [active] = await tx.select().from(conversations)
@@ -31,11 +31,16 @@ export class CallsRepository {
         where: and(eq(records.conversationId, conversationId), visibleRecords(records)),
         orderBy: desc(records.id),
       });
+      // Both controllers can press Retry. Only a request for the latest
+      // expired attempt can start another window, once its room is gone.
       if (current && !current.retiredAt) return current;
+      if (retryAttemptId && current?.id !== retryAttemptId) return current;
+      const expired = current?.retryUntil && current.retryUntil.getTime() <= Date.now();
+      if (expired && !retryAttemptId) return current;
       const [saved] = await tx.insert(records).values({
         conversationId,
         elapsedMs: current?.elapsedMs ?? 0,
-        retryUntil: current?.retryUntil ?? new Date(Date.now() + retryMs),
+        retryUntil: !expired && current?.retryUntil ? current.retryUntil : new Date(Date.now() + retryMs),
         runtime: {
           actor, scope, peerTab, namespace, mode: active.mode, recovering: !!current,
           identities: [randomUUID(), randomUUID()], progress: {},

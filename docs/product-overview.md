@@ -39,6 +39,10 @@ Guests can preview and send one photo or video with each message. Photos can be 
 
 One check means the server saved the message. Two checks mean the recipient's controlling tab received it. The checks become highlighted when the message is visible in the open chat with that tab in the foreground. Reading a message leaves its attachment unopened. With the chat closed, only the unread count appears on the chat button. New messages do not play a sound or open the panel.
 
+### Recording recovery
+
+Voice and Video withhold transmission and pause the call timer until the recorder is ready. Both Guests see when recording is preparing, active or paused. If recording fails, they can still chat while the Match stays connected. Ollu.tv retries for 30 seconds, then either Guest can choose **Try call again** in the same Conversation. The call resumes with the accumulated time and device choices. Conversation History keeps each recorded portion and identifies incomplete or failed recordings. The 15-second Match recovery window runs independently.
+
 ## Moderation
 
 Each report appears in the dashboard with the conversation history, including messages. Reporting an active conversation ends the match. Participants can report their last conversation for up to ten minutes after it ends. The administrator can open any conversation in an account or guest's history and review its messages and any recording. The system automatically logs who accessed each conversation and when. The official instance starts with one administrator, who intends to consult conversation history only in serious cases.
