@@ -41,10 +41,11 @@ export async function supplyVideo(page: Page, first: boolean, pending?: "camera"
         const elapsed = start ? performance.now() - start : 0;
         context.fillStyle = elapsed < 400 ? (first ? "yellow" : "cyan") : (rear ? "lime" : first ? "red" : "blue");
         context.fillRect(0, 0, canvas.width, canvas.height);
-        if (elapsed >= 400) {
-          context.fillStyle = rear ? "#00a000" : first ? "#b40000" : "#0000b4";
-          context.fillRect(elapsed / 2 % 640, 0, 100, 720);
-        }
+        // Keep motion through the first 400 ms too. A frozen opening frame
+        // cannot show where the bar was when recording actually began.
+        context.fillStyle = elapsed < 400 ? (first ? "#b4b400" : "#00b4b4")
+          : rear ? "#00a000" : first ? "#b40000" : "#0000b4";
+        context.fillRect(elapsed / 2 % 640, 0, 100, 720);
         requestAnimationFrame(draw);
       };
       draw();
