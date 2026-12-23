@@ -55,6 +55,7 @@
     "speaking": "Partner speaking",
     "silent": "Partner silent",
     "retryMicrophone": "Retry microphone",
+    "retryMicShort": "Retry",
     "micUnavailable": "Your microphone is unavailable",
     "remoteMicUnavailable": "Partner's microphone is unavailable",
     "camera": "Turn off camera",
