@@ -3,6 +3,8 @@ import { randomUUIDv7 } from "node:crypto";
 import { test, type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { callReplySchema, type Mode } from "@ollu/contracts";
+import { RoomServiceClient } from "livekit-server-sdk";
+import { AppConfig } from "../src/config/config.module.js";
 import { openTab, player, workers } from "./match-client.js";
 
 async function pair(context: TestContext, mode: Mode) {
@@ -63,6 +65,22 @@ test("only controlling tabs on separate workers can enter a shared Voice call", 
   }
   await observer.command({ action: "transfer", version: watching.version });
   assert.deepEqual(await owner.sync(), stale);
+  if (process.env.TEST_LIVEKIT) {
+    const { url, key, secret } = new AppConfig(process.env).livekit;
+    const rooms = new RoomServiceClient(url, key, secret);
+    const deadline = Date.now() + 5_000;
+    let resumed = await peer.sync();
+    while ((!resumed.ok || !resumed.connection) && Date.now() < deadline) {
+      await delay(100);
+      resumed = await peer.sync();
+    }
+    assert.ok(resumed.ok && resumed.connection);
+    assert.notEqual(resumed.attemptId, first.attemptId);
+    // The old token is scoped to a room that no longer exists. LiveKit
+    // room auto-creation is disabled, so it cannot grant re-entry.
+    const active = await rooms.listRooms([first.attemptId, resumed.attemptId]);
+    assert.deepEqual(active.map(room => room.name), [resumed.attemptId]);
+  }
   await peer.command({ action: "leave", pairId: peer.scope.pairId });
   assert.deepEqual(await peer.sync(), stale);
   assert.deepEqual(await peer.sync({ retryAttemptId: first.attemptId }), stale);
