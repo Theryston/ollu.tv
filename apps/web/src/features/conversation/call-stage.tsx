@@ -79,7 +79,8 @@ type StageProps = {
 export function CallStage({ mode, place, samples, call }: StageProps) {
   const t = useTranslations("conversation");
   const seconds = Math.floor((call?.elapsedMs ?? 0) / 1_000);
-  const duration = [Math.floor(seconds / 60), seconds % 60].map(value => String(value).padStart(2, "0")).join(":");
+  const duration = call?.elapsedMs === undefined ? "--:--"
+    : [Math.floor(seconds / 60), seconds % 60].map(value => String(value).padStart(2, "0")).join(":");
 
   return (
     <div data-call-stage className="relative z-10 isolate grid min-h-0 min-w-0 place-items-center overflow-hidden rounded-xl bg-radial-[at_50%_46%] from-[#3b583f] via-[#17332d] to-[#101716] text-white [container-type:size]">
