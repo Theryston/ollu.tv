@@ -3,7 +3,7 @@ import {
 } from "@ollu/contracts";
 import { baseUrl } from "@/lib/api";
 
-export type OpenPhoto = (id: string, attachment: ChatAttachment, signal: AbortSignal) => Promise<Blob>;
+export type OpenMedia = (id: string, attachment: ChatAttachment, signal: AbortSignal) => Promise<Blob>;
 
 export async function fetchAttachment(input: OpenAttachment, attachment: ChatAttachment, signal: AbortSignal) {
   const response = await fetch(`${baseUrl}/chat/attachments/open`, {
@@ -16,7 +16,15 @@ export async function fetchAttachment(input: OpenAttachment, attachment: ChatAtt
   return file;
 }
 
-export class InvalidAttachment extends Error {}
+export type AttachmentIssue = "invalidAttachment" | "largeVideo" | "longVideo";
+
+export class InvalidAttachment extends Error {
+  readonly issue: AttachmentIssue;
+  constructor(issue: AttachmentIssue) {
+    super(issue);
+    this.issue = issue;
+  }
+}
 
 // XMLHttpRequest exposes actual upload progress, including on a slow connection.
 export function uploadAttachment(
@@ -40,7 +48,9 @@ export function uploadAttachment(
     request.responseType = "json";
     request.onerror = request.ontimeout = request.onabort = () => reject(new Error("Upload interrupted"));
     request.onload = () => {
-      if (request.status === 400 || request.status === 413) return reject(new InvalidAttachment());
+      if (request.status === 400) return reject(new InvalidAttachment("invalidAttachment"));
+      if (request.status === 413) return reject(new InvalidAttachment("largeVideo"));
+      if (request.status === 422) return reject(new InvalidAttachment("longVideo"));
       const result = chatSendReplySchema.safeParse(request.response);
       if (request.status !== 200 || !result.success || !result.data.ok || !result.data.message.attachment) {
         return reject(new Error("Upload failed"));

@@ -5,9 +5,9 @@ import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { AttachmentViewer } from "./attachment-viewer";
-import type { OpenPhoto } from "./attachments";
+import type { OpenMedia } from "./attachments";
 import { Composer } from "./composer";
-import type { Unsent } from "./use-chat";
+import type { SendChat, Unsent } from "./use-chat";
 
 export type Message = ChatMessage | Unsent | {
   id: string;
@@ -19,8 +19,8 @@ export type Message = ChatMessage | Unsent | {
 type ChatProps = {
   messages: readonly Message[];
   place?: string;
-  send?: (text: string, clientId?: string, file?: File) => boolean;
-  open?: OpenPhoto;
+  send?: SendChat;
+  open?: OpenMedia;
   markRead?: (ids: string[]) => void;
 };
 
@@ -82,14 +82,14 @@ function MessageList({ messages, send, open, markRead }: ChatProps) {
                 message.file ? (
                   <div role="status" className="grid gap-1 text-sm">
                     {t("uploading", { percent: message.progress ?? 0 })}
-                    <progress value={message.progress ?? 0} max={100} aria-label={t("photo")} className="max-w-36" />
+                    <progress value={message.progress ?? 0} max={100} aria-label={t(message.file.type.startsWith("video/") ? "video" : "photo")} className="max-w-36" />
                   </div>
                 ) : <span className="ml-2 text-xs">{t("sending")}</span>
               ) : (
                 <div className="mt-1 flex flex-wrap items-center gap-1 text-sm text-destructive">
-                  <span>{t(message.invalid ? "invalidPhoto" : "sendFailed")}</span>
+                  <span>{t(message.invalid ?? "sendFailed")}</span>
                   {!message.invalid && (
-                    <Button variant="link" className="min-h-11 px-1" disabled={!send} onClick={() => send?.(text, id, message.file)}>
+                    <Button variant="link" className="min-h-11 px-1" disabled={!send} onClick={() => send?.(text, id, message.file, message.recover)}>
                       {t("retrySend")}
                     </Button>
                   )}

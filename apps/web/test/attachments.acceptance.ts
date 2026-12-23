@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { truncateSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { enter } from "./match-helpers";
 
@@ -115,6 +117,114 @@ test("unsupported and oversized photos keep the draft, an interrupted 10 MB send
     await expect(peer.getByRole("dialog").getByRole("img")).toHaveJSProperty("naturalWidth", 320);
   } finally {
     fail.resolve();
+    await peer.close();
+  }
+});
+
+function video(path: string, seconds: number) {
+  execFileSync("ffmpeg", [
+    "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=240x136:rate=10", "-t", String(seconds),
+    "-c:v", "libvpx", "-threads", "1", "-deadline", "realtime", "-y", path,
+  ]);
+  return path;
+}
+
+test("a Guest can remove, retry and replay a video without sharing it with the next partner", async ({
+  page, browser, baseURL,
+}, info) => {
+  test.setTimeout(60_000);
+  const peer = await browser.newPage({ reducedMotion: "reduce", colorScheme: "dark", viewport: page.viewportSize() });
+  const interrupted = Promise.withResolvers<void>();
+  try {
+    await page.route("**/chat/attachments", async (route) => {
+      await interrupted.promise;
+      await route.abort();
+    }, { times: 1 });
+    await meet(page, peer, baseURL!);
+    const file = video(info.outputPath("clip.webm"), 2);
+    const picker = page.locator('input[type="file"]');
+    const preview = page.getByLabel("Video preview");
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    await picker.setInputFiles(file);
+    await expect(preview).toHaveJSProperty("videoWidth", 240);
+    await page.getByRole("button", { name: "Remove video" }).press("Enter");
+    await expect(preview).toHaveCount(0);
+    await expect(send).toBeDisabled();
+    await picker.setInputFiles(file);
+    await page.getByRole("textbox").fill("Test pattern");
+    await expect(send).toBeEnabled();
+    const shots = process.env.OLLU_EVIDENCE_DIR;
+    if (shots) await page.screenshot({ path: `${shots}/video-preview-${info.project.name}.png` });
+    await send.click();
+    await expect(page.getByRole("progressbar", { name: "Video" })).toBeVisible();
+    interrupted.resolve();
+    await page.getByRole("button", { name: "Retry send" }).click();
+    const open = peer.getByRole("button", { name: "Abrir vídeo" });
+    await expect(open).toBeVisible({ timeout: 15_000 });
+    for (const person of [page, peer]) {
+      await expect(person.getByRole("listitem")).toHaveCount(1);
+      await expect(person.getByRole("listitem")).toContainText("Test pattern");
+      expect(await person.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await open.press("Enter");
+      const player = peer.getByRole("dialog").locator("video");
+      await expect(player).toHaveJSProperty("videoWidth", 240);
+      await player.evaluate((element: HTMLVideoElement) => element.play());
+      await expect.poll(() => player.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(0.1);
+      if (shots) await peer.screenshot({ path: `${shots}/video-viewer-${info.project.name}.png` });
+      if (!attempt) {
+        await peer.keyboard.press("Escape");
+        await expect(open).toBeFocused();
+      }
+    }
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(peer.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Open video" })).toHaveCount(0);
+    const next = await browser.newPage({ reducedMotion: "reduce", viewport: page.viewportSize() });
+    try {
+      await enter(next, baseURL!, "en", "BE", "NL", "text");
+      for (const person of [page, next]) {
+        await expect(person.getByRole("textbox")).toBeEnabled({ timeout: 15_000 });
+        await expect(person.getByRole("listitem")).toHaveCount(0);
+      }
+    } finally {
+      await next.close();
+    }
+  } finally {
+    interrupted.resolve();
+    await peer.close();
+  }
+});
+
+test("video validation identifies the failed limit and preserves the draft", async ({
+  page, browser, baseURL,
+}, info) => {
+  test.setTimeout(60_000);
+  const peer = await browser.newPage({ reducedMotion: "reduce", viewport: page.viewportSize() });
+  try {
+    await meet(page, peer, baseURL!);
+    const file = page.locator('input[type="file"]');
+    const box = page.getByRole("textbox");
+    await box.fill("Keep my caption");
+    await file.setInputFiles({ name: "broken.webm", mimeType: "video/webm", buffer: Buffer.from("bad data") });
+    await expect(page.getByRole("region", { name: "Chat" }).getByRole("alert")).toContainText("MP4");
+    const large = video(info.outputPath("large.webm"), 1);
+    truncateSync(large, 100 * 1024 * 1024 + 1);
+    await file.setInputFiles(large);
+    await expect(page.getByRole("region", { name: "Chat" }).getByRole("alert")).toContainText("100 MB");
+    await file.setInputFiles(video(info.outputPath("long.webm"), 120.1));
+    await expect(page.getByRole("region", { name: "Chat" }).getByRole("alert")).toContainText("two minutes");
+    await expect(box).toHaveValue("Keep my caption");
+    await file.setInputFiles(video(info.outputPath("exact.webm"), 120));
+    await expect(page.getByLabel("Video preview")).toHaveJSProperty("duration", 120);
+    // The server can determine a different duration after decoding the full file.
+    await page.route("**/chat/attachments", (route) => route.fulfill({ status: 422 }), { times: 1 });
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.getByRole("region", { name: "Chat" }).getByRole("alert")).toContainText("two minutes");
+    await expect(box).toHaveValue("Keep my caption");
+    await expect(peer.getByRole("listitem")).toHaveCount(0);
+  } finally {
     await peer.close();
   }
 });
