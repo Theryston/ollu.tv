@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 declare global {
   interface Window {
     syntheticMic?: MediaStreamTrack;
+    noMicrophone?: boolean;
     setTone?: (frequency: number) => void;
     cameraRequested?: boolean;
     allowMicrophone?: () => void;
@@ -13,7 +14,8 @@ export async function supplyMicrophone(page: Page, first: boolean, pending = fal
   await page.addInitScript(({ first, pending }) => {
     navigator.mediaDevices.getUserMedia = async (constraints) => {
       if (constraints?.video) window.cameraRequested = true;
-      if (pending) await new Promise<void>(resolve => { window.allowMicrophone = resolve; });
+      if (window.noMicrophone) throw new DOMException("No input device", "NotFoundError");
+      if (pending && !window.allowMicrophone) await new Promise<void>(resolve => { window.allowMicrophone = resolve; });
       const context = new AudioContext();
       const destination = context.createMediaStreamDestination();
       const tone = context.createOscillator();
@@ -21,12 +23,12 @@ export async function supplyMicrophone(page: Page, first: boolean, pending = fal
       volume.gain.value = 0.25;
       tone.connect(volume).connect(destination);
       window.setTone = hz => { tone.frequency.value = hz; };
-      window.syntheticMic = destination.stream.getAudioTracks()[0];
+      const device = window.syntheticMic = destination.stream.getAudioTracks()[0];
       // Start the 400 ms marker when this source actually enters WebRTC.
       const replace = RTCRtpSender.prototype.replaceTrack;
       RTCRtpSender.prototype.replaceTrack = async function (track) {
         await replace.call(this, track);
-        if (track === window.syntheticMic) {
+        if (track === device) {
           tone.frequency.value = first ? 1200 : 1600;
           tone.frequency.setValueAtTime(first ? 440 : 880, context.currentTime + 0.4);
           tone.start();
