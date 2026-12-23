@@ -114,6 +114,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@fingerprintjs/fingerprintjs':
+        specifier: 5.3.0
+        version: 5.3.0
       '@ollu/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -925,6 +928,9 @@ packages:
   '@eslint/plugin-kit@0.4.1':
     resolution: {integrity: sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
+
+  '@fingerprintjs/fingerprintjs@5.3.0':
+    resolution: {integrity: sha512-goxeuSCF/LR8E/lcsCh/YTjhlFW7AOhj4A9RQ5GHpBOKwkX/OG3z8mY5ADR1xGVRB5bSEJB66WNh5eBwehx2nQ==}
 
   '@floating-ui/core@1.8.1':
     resolution: {integrity: sha512-ICELHXRERaMRzWhB8/3NbOyS+2C/bCmb1xblaZnXoI8Uv5L1vRLtw7ZHKKWC3OXstsWfBxQQRYFWnJbE4pR1lA==}
@@ -5471,6 +5477,8 @@ snapshots:
     dependencies:
       '@eslint/core': 0.17.0
       levn: 0.4.1
+
+  '@fingerprintjs/fingerprintjs@5.3.0': {}
 
   '@floating-ui/core@1.8.1':
     dependencies:

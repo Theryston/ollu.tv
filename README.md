@@ -1,6 +1,6 @@
 # Ollu.tv
 
-Ollu.tv connects people for conversations in [Country Rooms](docs/adr/0001-matchmaking-by-country-room.md). The local build supports chat in Text, Voice and Video, with recorded calls in Voice and Video. **Report** is disabled in all three Modes. See the [product overview](docs/product-overview.md) and [roadmap](docs/roadmap.md) for release plans.
+Ollu.tv connects people for conversations in [Country Rooms](docs/adr/0001-matchmaking-by-country-room.md). The local build supports chat in Text, Voice and Video, with recorded calls in Voice and Video. Guests can [report a Conversation](#report-a-conversation) in any Mode. Administrators can view the private [Report queue](#administrator-access). See the [product overview](docs/product-overview.md) and [roadmap](docs/roadmap.md) for release plans.
 
 ## Local development
 
@@ -62,6 +62,63 @@ On Linux with `iproute2` and `socat`, set `LOCAL_LAN_IP` in `apps/api/.env` to t
 The launcher forwards those two ports for the directly connected subnet and sets `NEXT_PUBLIC_LAN_IP` for Next.js. The browser uses the same host for the web app, guest cookie, API and Socket.IO. PostgreSQL and Redis stay on loopback. Stop the launcher with Ctrl+C to stop sharing.
 
 Use a trusted development network. HTTP traffic is unencrypted. With [local estimates](#estimate-origins-locally) enabled, devices use the development computer's public IP estimate. The simulator stays on localhost. Each browser profile and hostname has its own Guest cookie.
+
+## Report a Conversation
+
+For an existing installation, run `nub run db:migrate` from the repository root before starting the updated API. Migrations 0017–0019 add Administrator access, location snapshots and Reports. Older Conversations have no location snapshot.
+
+Use two browser profiles with [local Origins](#simulate-presence-locally) and start a Text Match. Demo previews and simulated visitors have no reportable Conversation. Choose **Report** in one profile, select the Conversation and a reason, optionally enter a synthetic comment and choose **Submit report**. Dismiss **Report received** to see the homepage. The partner sees an ordinary departure. The pair cannot match again for 24 hours, even in another Mode or Country Room.
+
+To try [recent reporting](docs/product-overview.md#reporting-a-conversation), use the other profile within ten minutes of departure. Choose **Report a recent conversation** from home or during Search. Opening it during Search costs the current queue position. Reporting a past Conversation leaves any current Match intact.
+
+## Administrator access
+
+On the API host, use Bash to create one Account per Administrator. The first Account uses the same command as subsequent ones. The command reads a single password from standard input. Use a unique, randomly generated password and keep it out of shell history.
+
+```bash
+cd apps/api
+read -rs -p "New password: " password && printf '\n'
+printf '%s\n' "$password" | nub src/admin.ts create reviewer@example.org
+unset password
+```
+
+Open [the local dashboard](http://127.0.0.1:3000/admin) and sign in. The web server checks the administrative cookie with the API before rendering the dashboard. Keep the web and API URLs on the same hostname so the host-only cookie reaches both servers. The session expires after 30 minutes of inactivity or 12 hours from sign-in. **Sign out** revokes only this session. The Guest cookie and age confirmation remain independent.
+
+Choose **Refresh** to load the latest Reports. Each entry includes the reason, optional comment, submission time and internal references to the Conversation and participants. The queue flags shared signals separately among reported Guests and among reporters. It offers no chat, media playback or moderation actions. Keep screenshots and comments private.
+
+From `apps/api`, reset an active Account’s password to revoke all its sessions immediately. The Administrator must sign in again with the new password.
+
+```bash
+read -rs -p "New password: " password && printf '\n'
+printf '%s\n' "$password" | nub src/admin.ts reset-password reviewer@example.org
+unset password
+```
+
+To withdraw access, run the following command from `apps/api`. It revokes every session for this Account and blocks sign-in. A password reset cannot reactivate the Account. Its email stays reserved. Both operations leave other Accounts and Guest sessions unchanged.
+
+```bash
+nub src/admin.ts deactivate reviewer@example.org
+```
+
+## Search signals
+
+The browser loads free FingerprintJS at Start and Next with vendor monitoring disabled. A blocked, failed or slow collection sends an unavailable signal after at most 1.5 seconds. Keep Socket.IO payload logging off. The API derives an HMAC using a random key shared by workers in the same Redis namespace. Use a separate `PRESENCE_NAMESPACE` for each installation.
+
+Redis 8 expires each derived identifier or unavailable marker independently 30 days after its last observation. Clearing local Redis also clears the key and these signals. The administrative queue uses coincidences only for review. Guest access, age confirmation, history and Bans remain separate.
+
+## Temporary IP limits
+
+Set positive integers in `apps/api/.env` and use the same settings, Redis server and `PRESENCE_NAMESPACE` on every API instance. Each operation has a separate fixed window per IP starting with the first use. Rejections do not extend it.
+
+| Operation | Maximum | Window in seconds |
+| --- | --- | --- |
+| New Guest Identities | `GUEST_LIMIT=20` | `GUEST_WINDOW_SECONDS=600` |
+| Search starts, including Next | `SEARCH_LIMIT=60` | `SEARCH_WINDOW_SECONDS=60` |
+| Failed Administrator sign-ins | `SIGN_IN_LIMIT=10` | `SIGN_IN_WINDOW_SECONDS=900` |
+
+Successful sign-ins neither consume nor reset the allowance. Once the limit is reached, all new sign-ins from that IP must wait for the window to expire.
+
+Redis expires the counters automatically. The API uses the socket address unless a [trusted proxy](#country-room-suggestions) supplies the visitor address. Changing the estimated Origin or Country Room does not reset a counter. HTTP 429 responses include `Retry-After` in seconds. Search replies provide the same wait through `retryAfterSeconds`. Existing sessions, reconnections and Conversations remain available. A rejected Next leaves the Conversation open.
 
 ## Guest presence
 

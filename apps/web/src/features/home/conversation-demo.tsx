@@ -35,7 +35,7 @@ export function ConversationDemo({ mode }: { mode: Mode }) {
       searchState={{ status: "matched", group, partner, pairId, controls: true, version: replay }}
       controls={null}
       conversation={{
-        demo: true, failed: false,
+        demo: true,
         next: () => setReplay((current) => current + 1),
         leave: () => router.replace("/"),
       }}

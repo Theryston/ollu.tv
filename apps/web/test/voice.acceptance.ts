@@ -79,7 +79,14 @@ test("an unanswered microphone permits listening and both Guests recover after a
     const devices = await Promise.all([page, peer].map(guest => guest.evaluateHandle(() => window.syntheticMic!)));
     await expect(page.getByRole("timer")).toHaveText(/00:0[3-9]/);
     await page.getByRole("button", { name: "Mute microphone" }).click();
-    await page.getByRole("button", { name: "Mute sound" }).click();
+    await page.getByRole("button", { name: "Report", exact: true }).click();
+    const report = page.getByRole("dialog");
+    await expect(report).toContainText("The call continues");
+    await expect(report.getByRole("radio").first()).toBeVisible();
+    await report.getByRole("button", { name: "Mute sound", exact: true }).click();
+    if (process.env.OLLU_EVIDENCE_DIR) await page.screenshot({ path: `${process.env.OLLU_EVIDENCE_DIR}/report-voice-${info.project.name}.png` });
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Unmute sound", exact: true })).toBeEnabled();
     await expect(peer.getByText("Microfone da outra pessoa silenciado")).toBeVisible();
     await stopRecording(first, second);
     await expect(page.locator('[data-call-stage][data-call-state="interrupted"]')).toBeVisible({ timeout: 3_000 });

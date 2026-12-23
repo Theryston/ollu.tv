@@ -1,3 +1,4 @@
+import { rateLimitSchema } from "./rate-limit.ts";
 import { z } from "zod";
 import { originCitySchema, originCountrySchema, originRegionSchema } from "./origin.ts";
 import { presenceGroupSchema } from "./presence.ts";
@@ -12,13 +13,14 @@ export const matchProbeReplySchema = z.literal(true);
 export type MatchProbeReply = z.infer<typeof matchProbeReplySchema>;
 
 const version = z.int().nonnegative();
+const fingerprint = z.string().regex(/^[0-9a-f]{32}$/).nullish();
 
 export const matchCommandSchema = z.discriminatedUnion("action", [
-  z.strictObject({ action: z.literal("start"), version, group: presenceGroupSchema }),
+  z.strictObject({ action: z.literal("start"), fingerprint, version, group: presenceGroupSchema }),
   z.strictObject({ action: z.literal("transfer"), version }),
   z.strictObject({ action: z.literal("resume"), resumeId: z.uuid() }),
   z.strictObject({ action: z.literal("acknowledge"), attemptId: z.uuid() }),
-  z.strictObject({ action: z.literal("next"), pairId: z.uuid() }),
+  z.strictObject({ action: z.literal("next"), fingerprint, pairId: z.uuid() }),
   z.strictObject({ action: z.literal("leave"), pairId: z.uuid() }),
   z.strictObject({ action: z.literal("cancel"), searchId: z.uuid(), resumeId: z.uuid().optional() }),
 ]);
@@ -57,7 +59,8 @@ export const matchViewSchema = z.discriminatedUnion("status", [
 ]).refine((view) => !("partner" in view) || (view.partner.simulated ? !view.conversationId : !!view.conversationId));
 export type MatchView = z.infer<typeof matchViewSchema>;
 
-export const matchReplySchema = z.discriminatedUnion("ok", [
+export const matchReplySchema = z.union([
+  rateLimitSchema.extend({ ok: z.literal(false) }),
   z.strictObject({ ok: z.literal(true), view: matchViewSchema, resumeId: z.uuid().optional() }),
   z.strictObject({
     ok: z.literal(false),

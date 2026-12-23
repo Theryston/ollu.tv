@@ -1,3 +1,4 @@
+import { rateLimitSchema } from "@ollu/contracts";
 import type { ZodType } from "zod";
 
 function apiBaseUrl() {
@@ -18,10 +19,15 @@ export const baseUrl = apiBaseUrl();
 export class ApiError extends Error {
   readonly status: number;
 
-  constructor(status: number, message: string) {
+  readonly retryAfterSeconds?: number;
+  readonly retryAt?: number;
+
+  constructor(status: number, message: string, retryAfterSeconds?: number) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
+    if (retryAfterSeconds) this.retryAt = Date.now() + retryAfterSeconds * 1_000;
   }
 }
 
@@ -32,8 +38,13 @@ export async function requestJson<T>(
 ): Promise<T> {
   const response = await fetch(`${baseUrl}${path}`, { cache: "no-store", ...options });
   if (!response.ok) {
+    const message = `API request failed (HTTP ${response.status}).`;
+    if (response.status === 429) {
+      const parsed = rateLimitSchema.safeParse(await response.json().catch(() => null));
+      throw new ApiError(response.status, message, parsed.data?.retryAfterSeconds);
+    }
     await response.body?.cancel();
-    throw new ApiError(response.status, `API request failed (HTTP ${response.status}).`);
+    throw new ApiError(response.status, message);
   }
 
   const body = await response.text();

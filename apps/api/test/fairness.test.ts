@@ -25,7 +25,7 @@ async function draw(arrival: Player, candidates: Player[]) {
 }
 
 test("later Guests stay outside the oldest two-second draw and can still win in varied order", async (context) => {
-  const [first, second] = await workers(context);
+  const [first, second] = await workers(context, 62);
   const draws = await Promise.all((["text", "voice", "video"] as const).map(async (mode) => {
     const candidates = await Promise.all(Array.from({ length: 15 }, (_, i) =>
       player(context, i % 2 ? first : second, "BR", "US", mode)));
@@ -56,7 +56,7 @@ test("later Guests stay outside the oldest two-second draw and can still win in 
 });
 
 test("after two losses, eligible Guests get the next opportunities in arrival order", async (context) => {
-  const [first, second] = await workers(context);
+  const [first, second] = await workers(context, 62);
   const candidates = await Promise.all(Array.from({ length: 10 }, (_, i) =>
     player(context, i % 2 ? first : second, "BR", "US")));
   for (const guest of candidates) {

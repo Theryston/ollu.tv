@@ -138,7 +138,7 @@ test("the city limit preserves the room's destination and complete group totals"
 
 test("only a confirmed pair keeps its public city markers beyond the preview limit", async (context) => {
   useTrustedIngress(context);
-  const [first, second] = await workers(context);
+  const [first, second] = await workers(context, presenceCityLimit + 5);
   const brazil = await player(context, first, "salvador", "US", "voice");
   await Promise.all(Array.from({ length: presenceCityLimit }, async (_, index) => {
     const visitor = await connect(context, first, await guest(first), location(`City ${index}`, "1", "1"));

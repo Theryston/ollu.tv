@@ -13,15 +13,17 @@ import {
   type PresenceResume,
   type PresenceView,
 } from "@ollu/contracts";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import { ApiError, baseUrl, requestJson } from "@/lib/api";
+import { clearReportConversations } from "../reports/queries";
 import { useMatchmaking } from "./use-matchmaking";
 
 export type Presence = {
   status: "loading" | "live" | "stale" | "unavailable";
   view: PresenceView | null;
+  retryAt?: number;
 };
 
 type Choice = PresenceGroup | Pick<PresenceGroup, "mode">;
@@ -42,7 +44,10 @@ export function usePresence(
   preferred: PresenceGroup,
   ready: boolean,
   remember: (group: PresenceGroup) => void,
+  reportOpen: boolean,
+  closeReport: () => void,
 ) {
+  const cache = useQueryClient();
   const { mutateAsync: establish } = useMutation({ mutationFn: openSession });
   const socket = useRef<Socket | null>(null);
   const [simulator, setSimulator] = useState<Socket>();
@@ -54,7 +59,7 @@ export function usePresence(
     status: "loading", view: null,
   });
 
-  const { bind, reset, recover, ...search } = useMatchmaking(socket, presence);
+  const { bind, reset, recover, ...search } = useMatchmaking(socket, presence, reportOpen);
 
   function send(client: Socket, event: "presence:resume" | "presence:select", group: PresenceResume) {
     const choice = pending.current;
@@ -87,7 +92,8 @@ export function usePresence(
       requested = { ...current, mode: group.mode };
     }
     pending.current = requested;
-    setPresence(({ status }) => ({
+    setPresence(({ status, retryAt }) => ({
+      retryAt,
       status: status === "live" ? "loading" : status, view: null, requested,
     }));
     const client = socket.current;
@@ -134,6 +140,8 @@ export function usePresence(
     function denied() {
       if (signal.aborted) return;
       clearTimeout(retry);
+      clearReportConversations(cache);
+      closeReport();
       reset();
       revision.current = 0;
       pending.current = null;
@@ -150,6 +158,11 @@ export function usePresence(
       } catch (error) {
         if (signal.aborted) return;
         if (error instanceof ApiError && error.status === 403) return denied();
+        if (error instanceof ApiError && error.retryAfterSeconds) {
+          setPresence((current) => ({ ...current, status: "unavailable", retryAt: error.retryAt }));
+          retry = setTimeout(start, Math.min(error.retryAfterSeconds * 1_000, 2_147_483_647));
+          return;
+        }
         interrupted();
         retry = setTimeout(start, 3_000);
         return;
@@ -199,7 +212,7 @@ export function usePresence(
       socket.current?.disconnect();
       socket.current = null;
     };
-  }, [bind, establish, reset]);
+  }, [bind, cache, closeReport, establish, reset]);
 
   useEffect(() => {
     if (ready) resume();
@@ -227,6 +240,8 @@ export function usePresence(
         if (!current && client.id === tab) {
           // A different HTTP Guest confirmed. Start from that identity's snapshots.
           client.disconnect();
+          clearReportConversations(cache);
+          closeReport();
           reset();
           revision.current = 0;
           pending.current = group;

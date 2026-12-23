@@ -60,6 +60,7 @@ export async function startLab() {
     const worker = fork(new URL("../presence-worker.ts", import.meta.url), {
       env: {
         ...process.env, DATABASE_URL: database, REDIS_URL: `redis://${redis.endpoint}`,
+        GUEST_LIMIT: "100000", SEARCH_LIMIT: "100000",
         PRESENCE_NAMESPACE: namespace, API_HOST: "127.0.0.1", WEB_ORIGIN: "http://127.0.0.1:3000",
         NODE_ENV: "test", LOCAL_TEST_ORIGINS: "true", LOCAL_TEST_ENCOUNTER_AGE_MS: "0", IPINFO_TOKEN: "",
         TRUSTED_PROXIES: "", CLOUDFLARE_TRUSTED_PROXIES: "",

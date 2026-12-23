@@ -36,6 +36,8 @@ export default defineConfig({
         WEB_ORIGIN: webOrigin,
         DATABASE_URL: process.env.PLAYWRIGHT_DATABASE_URL ?? "postgresql://ollu:ollu@127.0.0.1:54329/ollu",
         REDIS_URL: process.env.PLAYWRIGHT_REDIS_URL ?? "redis://127.0.0.1:63799",
+        GUEST_LIMIT: "10000", SEARCH_LIMIT: "10000",
+        SIGN_IN_LIMIT: "6", SIGN_IN_WINDOW_SECONDS: "6",
         PRESENCE_NAMESPACE: randomUUID(),
         TRUSTED_PROXIES: "",
         CLOUDFLARE_TRUSTED_PROXIES: "127.0.0.1",

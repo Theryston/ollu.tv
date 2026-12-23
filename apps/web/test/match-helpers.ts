@@ -6,6 +6,8 @@ type Locale = "en" | "pt-br";
 export async function visit(page: Page, baseURL: string, origin: string, target: string, locale: Locale = "en", mode: Mode = "text") {
   await page.context().addCookies([{ name: "ollu.origin", value: origin, url: baseURL }]);
   await page.addInitScript(({ room, mode }) => {
+    // FingerprintJS opens same-origin frames on Search. Seeding them would overwrite later choices.
+    if (window !== window.top) return;
     localStorage.setItem("ollu.country-room", room);
     localStorage.setItem("ollu.mode", mode);
   }, { room: target, mode });

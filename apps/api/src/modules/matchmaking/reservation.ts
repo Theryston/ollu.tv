@@ -38,7 +38,7 @@ return {arrivals, ids, redis.call("HRANDFIELD", prefix .. "history", 64)}
 `;
 
 export const reserve = transitions + recentPartners + `
-local access = cjson.decode(ARGV[1])
+local access, exclusions = cjson.decode(ARGV[1]), cjson.decode(ARGV[3])
 -- Give each batch a fresh seed so restarting Redis cannot replay the same draws.
 math.randomseed(tonumber(ARGV[2]))
 
@@ -61,7 +61,10 @@ local function candidate(state, pool, id)
     redis.call("ZREM", pool, id)
     redis.call("ZREM", pool .. ":priority", id)
   elseif not (state.simulated and other.simulated) and eligible(other) then
-    return other
+    local key = state.id < id and state.id .. ":" .. id or id .. ":" .. state.id
+    local untilTime = exclusions[key]
+    if not untilTime or untilTime <= now then return other end
+    redis.call("ZADD", due, "LT", untilTime, state.id)
   end
 end
 
@@ -159,7 +162,7 @@ local function connect(state, peer, attemptId)
   save(state)
 end
 
-for i = 3, #ARGV, 4 do
+for i = 4, #ARGV, 4 do
   local id = ARGV[i]
   local state = load(id)
   if state and searching(state) and state.version == tonumber(ARGV[i + 1])

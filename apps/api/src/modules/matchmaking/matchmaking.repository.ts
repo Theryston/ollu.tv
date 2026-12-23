@@ -1,24 +1,29 @@
+import { SignalsRepository } from "../signals/signals.repository.js";
 import { Injectable, type OnModuleDestroy } from "@nestjs/common";
 import {
-  matchReplySchema, matchViewSchema, modeSchema, searchElapsedSchema,
+  matchReplySchema, matchViewSchema, modeSchema, reportLocationSchema, searchElapsedSchema,
   type ConversationScope, type StartCommand, type MatchReply, type MatchView,
 } from "@ollu/contracts";
+import type { IncomingMessage } from "node:http";
+import { counter } from "../rate-limits/counter.js";
 import { Redis } from "ioredis";
 import { randomInt, randomUUID, randomUUIDv7 } from "node:crypto";
 import { z } from "zod";
 import { AppConfig } from "../../config/config.module.js";
 import { ConversationsRepository } from "../conversations/conversations.repository.js";
 import { endReasons } from "../conversations/conversations.schema.js";
+import { ReportsRepository } from "../reports/reports.repository.js";
 import type { MatchActor } from "./match-actor.js";
 import { acknowledge, peerController } from "./confirmation.js";
 import { pending, reserve } from "./reservation.js";
 import { next } from "./next.js";
-import { cancel, changes, leave, start } from "./search.js";
+import { cancel, changes, endReported, leave, start } from "./search.js";
 import { disconnect, resume } from "./recovery.js";
 import { transfer } from "./transfer.js";
 
 const encounter = z.strictObject({
   id: z.uuidv7(), firstGuestId: z.uuid(), secondGuestId: z.uuid(), mode: modeSchema,
+  firstLocation: reportLocationSchema.optional(), secondLocation: reportLocationSchema.optional(),
   startedAt: z.int().positive().transform((time) => new Date(time)),
 });
 const transition = z.union([encounter, encounter.extend({
@@ -50,7 +55,12 @@ export class MatchmakingRepository implements OnModuleDestroy {
   private readonly presence: string;
   private readonly encounterAgeMs: number;
 
-  constructor(config: AppConfig, private readonly history: ConversationsRepository) {
+  constructor(
+    private readonly config: AppConfig,
+    private readonly history: ConversationsRepository,
+    private readonly reports: ReportsRepository,
+    private readonly signals: SignalsRepository,
+  ) {
     this.encounterAgeMs = config.localTestEncounterAgeMs;
     this.prefix = `${config.presenceNamespace}:match:`;
     this.presence = `${config.presenceNamespace}:presence:`;
@@ -70,8 +80,9 @@ export class MatchmakingRepository implements OnModuleDestroy {
     return [...active, ...denied].filter((id) => !id.startsWith("simulation:"));
   }
 
-  start({ id, tab }: MatchActor, { version, group }: StartCommand) {
-    return this.command(start, id, tab, version, group.countryRoom, group.mode, randomUUID(), randomUUID());
+  async start({ id, tab }: MatchActor, { version, group, fingerprint }: StartCommand, request: IncomingMessage) {
+    return this.command(start, id, tab, version, group.countryRoom, group.mode, randomUUID(), randomUUID(),
+      ...counter(this.config, "search", request), ...await this.signals.observation(id, fingerprint));
   }
 
   transfer({ id, tab }: MatchActor, version: number) {
@@ -90,12 +101,18 @@ export class MatchmakingRepository implements OnModuleDestroy {
     return this.command(cancel, id, tab, searchId, resumeId ?? "");
   }
 
+  async endReported(guestId: string, conversationId: string) {
+    await this.redis.eval(endReported, 2, this.prefix, this.presence, guestId, conversationId);
+    await this.persist(conversationId);
+  }
+
   leave({ id, tab }: MatchActor, pairId: string) {
     return this.command(leave, id, tab, pairId);
   }
 
-  next({ id, tab }: MatchActor, pairId: string) {
-    return this.command(next, id, tab, pairId, randomUUID());
+  async next({ id, tab }: MatchActor, pairId: string, request: IncomingMessage, fingerprint?: string | null) {
+    return this.command(next, id, tab, pairId, randomUUID(),
+      ...counter(this.config, "search", request), ...await this.signals.observation(id, fingerprint));
   }
 
   async peerController({ id, tab }: MatchActor, { pairId, conversationId }: ConversationScope, peerId: string) {
@@ -112,9 +129,12 @@ export class MatchmakingRepository implements OnModuleDestroy {
     if (state.status === "connecting" && state.attemptId === attemptId) return state.peer;
   }
 
-  acknowledge({ id, tab }: MatchActor, attemptId: string, peer: string, allowed: boolean, peerAllowed: boolean) {
-    return this.command(acknowledge, id, tab, attemptId, peer, Number(allowed), Number(peerAllowed),
-      randomUUID(), randomUUID(), this.encounterAgeMs, randomUUIDv7());
+  async acknowledge({ id, tab }: MatchActor, attemptId: string, peer: string, allowed: boolean, peerAllowed: boolean) {
+    const result = await this.reports.withExclusions([id, peer], (excluded) =>
+      this.redis.eval(acknowledge, 2, this.prefix, this.presence, id, tab, attemptId, peer, Number(allowed),
+        Number(peerAllowed), randomUUID(), randomUUID(), this.encounterAgeMs, randomUUIDv7(),
+        excluded[[id, peer].sort().join(":")] ?? 0));
+    return this.reply(acknowledge, tab, result);
   }
 
   async pending() {
@@ -124,8 +144,9 @@ export class MatchmakingRepository implements OnModuleDestroy {
   }
 
   reserve(arrivals: [string, number][], access: Record<string, boolean>) {
-    return this.redis.eval(reserve, 2, this.prefix, this.presence, JSON.stringify(access), randomInt(2 ** 31),
-      ...arrivals.flatMap(([id, version]) => [id, version, randomUUID(), randomUUID()]));
+    return this.reports.withExclusions(Object.keys(access), (excluded) =>
+      this.redis.eval(reserve, 2, this.prefix, this.presence, JSON.stringify(access), randomInt(2 ** 31),
+        JSON.stringify(excluded), ...arrivals.flatMap(([id, version]) => [id, version, randomUUID(), randomUUID()])));
   }
 
   async changes(visitors: (MatchActor & { version?: number; responsive: boolean })[]) {
@@ -153,7 +174,14 @@ export class MatchmakingRepository implements OnModuleDestroy {
   }
 
   private async command(script: string, id: string, tab: string, ...args: (string | number)[]): Promise<MatchReply> {
-    let result = await this.redis.eval(script, 2, this.prefix, this.presence, id, tab, ...args);
+    const result = await this.redis.eval(script, 2, this.prefix, this.presence, id, tab, ...args);
+    return this.reply(script, tab, result);
+  }
+
+  private async reply(script: string, tab: string, result: unknown): Promise<MatchReply> {
+    if (Array.isArray(result) && result[0] === "rate-limited") {
+      return matchReplySchema.parse({ ok: false, reason: result[0], retryAfterSeconds: result[1] });
+    }
     if (Array.isArray(result)) {
       const [reply, ended] = z.tuple([z.union([z.string(), z.int()]), z.uuidv7().nullable()]).parse(result);
       if (ended) await this.persist(ended);

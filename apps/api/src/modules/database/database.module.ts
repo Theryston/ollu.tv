@@ -1,3 +1,4 @@
+import { accounts, adminSessions } from "../admin/admin.schema.js";
 import { Module } from "@nestjs/common";
 import { DrizzleModule } from "@nestjs/drizzle";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
@@ -5,9 +6,10 @@ import { AppConfig, ConfigModule } from "../../config/config.module.js";
 import { callRecordings, videoRecordings } from "../calls/calls.schema.js";
 import { messages, pendingAttachments } from "../chat/chat.schema.js";
 import { conversations } from "../conversations/conversations.schema.js";
+import { reports } from "../reports/reports.schema.js";
 import { users } from "../users/users.schema.js";
 
-const schema = { users, conversations, messages, pendingAttachments, callRecordings, videoRecordings };
+const schema = { reports, accounts, adminSessions, users, conversations, messages, pendingAttachments, callRecordings, videoRecordings };
 
 export type Database = NodePgDatabase<typeof schema>;
 

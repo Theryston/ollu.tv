@@ -6,6 +6,7 @@ import { visibleRecords, type RecordVisibility } from "../database/record-visibi
 import { conversations, type endReasons } from "./conversations.schema.js";
 
 type Encounter = Pick<typeof conversations.$inferSelect, "id" | "firstGuestId" | "secondGuestId" | "mode" | "startedAt"> &
+  Partial<Pick<typeof conversations.$inferSelect, "firstLocation" | "secondLocation">> &
   ({ endedAt?: never; endReason?: never } | { endedAt: Date; endReason: typeof endReasons[number] });
 
 @Injectable()

@@ -165,7 +165,14 @@ test("Video retires a late camera on recorder failure and restores the same call
     const joined = await elapsed(page);
     await expect.poll(() => elapsed(page), { timeout: 8_000 }).toBeGreaterThanOrEqual(joined + 4);
     await page.getByRole("button", { name: "Mute sound" }).click();
-    await peer.getByRole("button", { name: "Desligar câmera" }).click();
+    await peer.getByRole("button", { name: "Denunciar", exact: true }).click();
+    const report = peer.getByRole("dialog");
+    await expect(report).toContainText("A chamada continua");
+    await expect(report.getByRole("radio").first()).toBeVisible();
+    await report.getByRole("button", { name: "Desligar câmera", exact: true }).click();
+    if (process.env.OLLU_EVIDENCE_DIR) await peer.screenshot({ path: `${process.env.OLLU_EVIDENCE_DIR}/report-video-${info.project.name}.png` });
+    await peer.keyboard.press("Escape");
+    await expect(peer.getByRole("button", { name: "Ligar câmera", exact: true })).toBeEnabled();
     await expect(page.getByText("Camera off", { exact: true })).toBeVisible();
     const before = await elapsed(page);
     await stopRecording(first, second);

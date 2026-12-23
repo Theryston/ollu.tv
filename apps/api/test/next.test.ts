@@ -150,7 +150,7 @@ test("a new option interrupts the shared wait for a Guest passed over for that o
 });
 
 test("only confirmed encounters count toward either Guest's most recent ten", async (context) => {
-  const [first, second] = await workers(context);
+  const [first, second] = await workers(context, 30);
   const a = await player(context, first, "BR", "US");
   const b = await player(context, second, "US", "BR");
   await Promise.all([a.start(), b.start()]);

@@ -2,7 +2,7 @@
 
 Checked items are complete in the local build. Guests can [find a partner](product-overview.md#matchmaking), chat in all three Modes and join recorded Voice and Video calls. The [Conversation checks](conversation-acceptance.md) document synthetic media results, device coverage and outstanding limits.
 
-The [local Conversation milestone](https://github.com/Theryston/ollu.tv/issues/30) puts recorded calls before moderation. **Report** remains disabled in all three Modes. Public deployment and tests with real participants are outside this milestone.
+Guests can [report current and recent Conversations](product-overview.md#reporting-a-conversation) in all three Modes. Administrators can [sign in and view the queue](../README.md#administrator-access). History review and moderation decisions remain in Stage 5.
 
 ## 1. Foundation and interface
 
@@ -18,11 +18,21 @@ In the first public release, everyone joins Conversations as a [Guest](adr/0004-
 
 - [x] Issue a Guest Identity on the server without requiring an email address or invitation.
 - [x] Save the first successful 18+ confirmation and check it across tabs, visits and Modes.
-- [ ] Let Administrators sign in with an email address and password.
-- [ ] Restrict the `/admin` dashboard and its API to signed-in Accounts with Administrator privileges.
-- [ ] Implement the [abuse signals](adr/0004-guest-identity-and-abuse-signals.md) using FingerprintJS and IP addresses.
 - [x] Link Conversations to both Guest Identities.
-- [ ] Link moderation decisions to the identity issued by the service.
+
+### Administrator access and abuse signals
+
+- [x] Manage individual Administrator Accounts with a local server command. Support email and password sign-in, sign-out, [session expiry and revocation](adr/0004-guest-identity-and-abuse-signals.md#administrator-access).
+- [x] Restrict the `/admin` dashboard and its API to signed-in Accounts with Administrator privileges.
+- [x] Apply separate [temporary IP limits](adr/0004-guest-identity-and-abuse-signals.md#temporary-ip-limits) to Guest Identity creation, Search starts and failed sign-ins.
+- [x] Collect the FingerprintJS signal at Search start, tolerate missing signals and expire derived identifiers after 30 days.
+
+### Reporting and the administrative queue
+
+- [x] Let Guests [report a Conversation](product-overview.md#reporting-a-conversation) in any Mode during the Match or within ten minutes of its end. Include the homepage and Search.
+- [x] Save one Report per participant per Conversation with both Guest Identities and a link to Conversation History. Verify retries and expiry.
+- [x] End only the reported Match after saving. Prevent [new Matches between the pair](adr/0001-matchmaking-by-country-room.md#queue-order) for 24 hours across all Modes and Country Rooms.
+- [x] Show Administrators the Report queue with [possible repeat abuse and overlapping reporter signals](adr/0004-guest-identity-and-abuse-signals.md#fingerprint-signals).
 
 ## 3. Matchmaking and text chat
 
@@ -65,8 +75,7 @@ In the first public release, everyone joins Conversations as a [Guest](adr/0004-
 ## 5. Moderation and review
 
 - [x] Enforce an [active Ban](../apps/api/test/match-access.test.ts) across Country Rooms and Modes, including ongoing matchmaking.
-- [ ] End an active Conversation when a participant reports it and link its history to the Report.
-- [ ] Allow participants to report their last Conversation for ten minutes after it ends.
+- [ ] Link each moderation decision to the affected Guest Identity issued by the service.
 - [ ] Let Administrators review and act on the first Report in the dashboard.
 - [ ] Show Conversation History, including labeled view-once media, and log each administrative review.
 - [ ] Let Administrators play recordings alongside messages from the same Conversation.

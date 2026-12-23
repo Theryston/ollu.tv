@@ -7,3 +7,6 @@ export * from "./conversation.ts";
 export * from "./chat.ts";
 export * from "./video-container.ts";
 export * from "./calls.ts";
+export * from "./reports.ts";
+export * from "./rate-limit.ts";
+export * from "./admin.ts";

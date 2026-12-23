@@ -38,8 +38,8 @@ test("confirming an exit from the logo leaves Video and automatically requeues t
     await expect(conversation.getByRole("button", { name: "Hide chat" })).toHaveCount(1);
     await expect(conversation.getByText("Chat and calls are unavailable in this release.")).toHaveCount(0);
     await expect(conversation.getByText("Video", { exact: true })).toBeVisible();
-    await expect(conversation.getByRole("button", { name: "Report" })).toBeDisabled();
-    await expect(peer.getByRole("button", { name: "Denunciar" })).toBeDisabled();
+    await expect(conversation.getByRole("button", { name: "Report" })).toBeEnabled();
+    await expect(peer.getByRole("button", { name: "Denunciar" })).toBeEnabled();
     await expect(conversation.getByRole("img")).toHaveCount(0);
     await expect(conversation.getByRole("list")).toHaveCount(0);
     await expect(conversation.getByRole("textbox")).toBeEnabled();
@@ -122,7 +122,7 @@ for (const [mode, country] of [["voice", "AT"], ["video", "SK"]] as const) {
         await expect(retryMic).toBeInViewport({ ratio: 1 });
         await expect(guest.getByText(/^(Your microphone is unavailable|Seu microfone está indisponível)$/)).toBeVisible();
         await expect(guest.getByText(/^(Partner's microphone is unavailable|Microfone da outra pessoa indisponível)$/)).toBeVisible();
-        await expect(guest.getByRole("button", { name: /^(Report|Denunciar)$/ })).toBeDisabled();
+        await expect(guest.getByRole("button", { name: /^(Report|Denunciar)$/ })).toBeEnabled();
         const camera = guest.getByRole("button", { name: /^(Retry camera|Tentar usar a câmera novamente)$/ });
         if (mode === "video") {
           await expect(camera).toBeEnabled();
@@ -168,7 +168,7 @@ test("a different Mode and a one-sided country choice stay queued while a recipr
       await expect(guest.getByRole("region", { name: "Chat", exact: true })).toBeVisible();
       await expect(guest.getByRole("button", { name: "View globe" })).toHaveCount(0);
       await expect(guest.getByRole("button", { name: /microphone|camera/i })).toHaveCount(0);
-      await expect(guest.getByRole("button", { name: "Report" })).toBeDisabled();
+      await expect(guest.getByRole("button", { name: "Report" })).toBeEnabled();
     }
     for (const guest of [otherMode, otherCountry]) {
       await expect(guest.getByRole("heading", { name: "Searching" })).toBeVisible();

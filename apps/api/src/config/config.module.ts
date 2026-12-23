@@ -4,7 +4,14 @@ import { z } from "zod";
 import { compileTrustedProxies } from "../shared/http/trusted-proxies.js";
 
 const mediaEndpoint = z.url({ protocol: /^https?$/, hostname: /.+/ });
+const positive = z.coerce.number().int().positive().max(2_147_483_647);
 const environment = z.object({
+  SEARCH_LIMIT: positive.default(60),
+  SEARCH_WINDOW_SECONDS: positive.default(60),
+  SIGN_IN_LIMIT: positive.default(10),
+  SIGN_IN_WINDOW_SECONDS: positive.default(900),
+  GUEST_LIMIT: positive.default(20),
+  GUEST_WINDOW_SECONDS: positive.default(600),
   API_HOST: z.union([
     z.ipv4(),
     z.ipv6(),
@@ -60,6 +67,7 @@ function webOrigins(settings: z.infer<typeof environment>) {
 }
 
 export class AppConfig {
+  readonly limits;
   readonly apiHost;
   readonly apiPort;
   readonly webOrigin;
@@ -85,6 +93,11 @@ export class AppConfig {
     }
 
     const settings = result.data;
+    this.limits = {
+      search: { count: settings.SEARCH_LIMIT, seconds: settings.SEARCH_WINDOW_SECONDS },
+      signIn: { count: settings.SIGN_IN_LIMIT, seconds: settings.SIGN_IN_WINDOW_SECONDS },
+      guest: { count: settings.GUEST_LIMIT, seconds: settings.GUEST_WINDOW_SECONDS },
+    };
     this.apiHost = settings.API_HOST;
     this.apiPort = settings.API_PORT;
     this.webOrigin = settings.WEB_ORIGIN;

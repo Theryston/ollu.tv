@@ -3,21 +3,23 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { countryName } from "@/features/presence/location-name";
+import { RecentReportButton } from "@/features/reports/report-dialog";
 import { ChangeSearch, type SearchChoices } from "./change-search";
 
 type Props = SearchChoices & {
   active: Exclude<MatchView, { status: "idle" }> | null;
   disconnected: boolean;
   timerStart: number | undefined;
-  failed: boolean;
+  actionError?: string;
   cancel: () => void;
+  report?: () => void;
   next: () => void;
   leave: () => void;
   transfer: () => void;
   start: (group: PresenceGroup) => void;
 };
 
-export function SearchControls({ group, active, timerStart, disconnected, failed, cancel, next, leave, start, transfer, available, change }: Props) {
+export function SearchControls({ group, active, timerStart, disconnected, actionError, cancel, report, next, leave, start, transfer, available, change }: Props) {
   const t = useTranslations("home");
   const locale = useLocale();
   const [now, setNow] = useState(() => performance.now());
@@ -60,7 +62,7 @@ export function SearchControls({ group, active, timerStart, disconnected, failed
       {!disconnected && (active?.status === "searching" || active?.status === "waiting-for-new") && active.controls && seconds >= 20 && (
         <ChangeSearch key={active.searchId} group={group} available={available} change={change} />
       )}
-      {failed && <p role="alert" className="text-sm text-destructive">{t("search.actionFailed")}</p>}
+      {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
       {disconnected && active && (paired || !active.controls) ? null : active && !active.controls ? (
         <>
           {active.status !== "suspended" && (
@@ -82,6 +84,7 @@ export function SearchControls({ group, active, timerStart, disconnected, failed
       ) : (
         <Button type="button" variant="outline" className="min-h-11" onClick={cancel}>{t("search.cancel")}</Button>
       )}
+      {report && <RecentReportButton onClick={report} />}
     </div>
   );
 }

@@ -174,7 +174,7 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
         return await this.acknowledgeMatch.execute(actor, command.data.attemptId);
       }
       if (command.data.action === "next") {
-        return await this.nextMatch.execute(actor, command.data.pairId);
+        return await this.nextMatch.execute(actor, command.data.pairId, socket.request, command.data.fingerprint);
       }
       if (command.data.action === "leave") {
         return await this.leaveMatch.execute(actor, command.data.pairId);
@@ -182,7 +182,7 @@ export class PresenceGateway implements OnGatewayInit, OnModuleDestroy {
       if (command.data.action === "cancel") {
         return await this.cancelSearch.execute(actor, command.data.searchId, command.data.resumeId);
       }
-      return await this.startSearch.execute(actor, socket.request.headers, command.data);
+      return await this.startSearch.execute(actor, socket.request, command.data);
     } catch (error) {
       if (error instanceof ForbiddenException) {
         await this.forbid(socket);

@@ -26,7 +26,7 @@ test("a Conversation starts and ends once, separately from the next encounter an
     const open = await history.findById(id);
     assert.ok(open);
     assert.deepEqual(open, { ...started, createdAt: open.createdAt, updatedAt: open.createdAt,
-      endedAt: null, endReason: null, deletedAt: null });
+      firstLocation: null, secondLocation: null, endedAt: null, endReason: null, deletedAt: null });
     await history.record(started);
     assert.deepEqual(await history.findById(id), open);
     const next = { ...started, id: randomUUIDv7() };

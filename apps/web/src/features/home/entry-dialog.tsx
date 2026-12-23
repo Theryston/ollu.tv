@@ -16,7 +16,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { requestJson } from "@/lib/api";
+import { useRetryMessage } from "@/lib/use-retry-message";
+import { ApiError, requestJson } from "@/lib/api";
 import { openSession } from "./use-presence";
 
 function confirmAge() {
@@ -73,6 +74,8 @@ export function EntryDialog({ summary, group, onStart, verifying }: EntryProps) 
   const [open, setOpen] = useState(false);
   const session = useMutation({ mutationFn: openSession, networkMode: "always" });
 
+  const guidance = useRetryMessage(session.error instanceof ApiError ? session.error.retryAt : undefined);
+
   function enter(reviewed: PresenceGroup) {
     setOpen(false);
     onStart(reviewed);
@@ -106,7 +109,7 @@ export function EntryDialog({ summary, group, onStart, verifying }: EntryProps) 
           <DialogTitle>{t("beforeJoining")}</DialogTitle>
           <p className="text-sm font-semibold text-primary">{selection.summary}</p>
           <DialogDescription className="text-[15px] leading-relaxed" aria-live="polite">
-            {session.isError ? t("accessFailed") : t("history")}
+            {session.isError ? guidance ?? t("accessFailed") : t("history")}
           </DialogDescription>
         </DialogHeader>
         {!session.isError ? (

@@ -4,7 +4,13 @@ import type { TestContext } from "node:test";
 import { matchReplySchema, matchViewSchema, type CountryRoom, type MatchView, type Mode, type PresenceGroup } from "@ollu/contracts";
 import { confirmAge, connect, guest, startApi, startApiWithTargets } from "./presence-client.js";
 
-export async function workers(context: TestContext) {
+export async function workers(context: TestContext, guestLimit?: number) {
+  // Large synthetic queues share one loopback address across both workers.
+  if (guestLimit) {
+    const previous = process.env;
+    process.env = { ...previous, GUEST_LIMIT: String(guestLimit) };
+    context.after(() => { process.env = previous; });
+  }
   const namespace = randomUUID();
   const first = await startApiWithTargets(context, namespace);
   return [first, await startApi(context, namespace)] as const;

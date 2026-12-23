@@ -25,6 +25,8 @@ During a Search, including a wait for a new partner, the controlling Guest can s
 
 An online Guest may be browsing or already matched. For a [Search](../../GLOSSARY.md), the server requires access, a confirmed 18+ declaration, a known Origin and a responsive controlling tab. Start and Next can use an existing selection even when its count falls to zero. A Match requires two distinct Guest Identities actively searching with reciprocal choices in the same Mode.
 
+Once the server accepts a [Report](../product-overview.md#reporting-a-conversation), exclude the two Guest Identities from new Matches with each other for 24 hours across all Country Rooms and Modes. Apply this before ranking candidates and recheck before confirming a Reservation. The repeat rule below cannot override this exclusion. Reporting an earlier Conversation preserves a different confirmed Match, even between the same Guests.
+
 1. Prefer new partners on both sides. Count a pair as recent if either Guest has the other among their last ten confirmed Matches in the past 24 hours, across all Modes. This record is separate from Conversation History.
 2. Draw randomly among eligible new partners who entered within two seconds of the longest-waiting candidate. Compare existing arrival times so a sole candidate can match immediately. Only participants passed over in a draw accrue a loss. After two losses, give them priority at their next eligible opportunity, earliest entry first.
 3. Allow a repeat after both Guests have been available together for 15 continuous seconds without a new alternative for either. Recheck automatically when the wait expires. Prefer the least recently met partner among eligible repeats.

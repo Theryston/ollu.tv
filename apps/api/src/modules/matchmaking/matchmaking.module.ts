@@ -1,4 +1,7 @@
+import { EndReportedMatchService } from "./services/end-reported-match.service.js";
+import { SignalsModule } from "../signals/signals.module.js";
 import { Module } from "@nestjs/common";
+import { ReportsPersistenceModule } from "../reports/reports-persistence.module.js";
 import { ConversationsModule } from "../conversations/conversations.module.js";
 import { GuestsModule } from "../guests/guests.module.js";
 import { MatchmakingRepository } from "./matchmaking.repository.js";
@@ -18,12 +21,13 @@ import { StartSearchService } from "./services/start-search.service.js";
 import { TransferControlService } from "./services/transfer-control.service.js";
 
 const actions = [
+  EndReportedMatchService,
   AuthorizeConversationService, StartSearchService, CancelSearchService, AcknowledgeMatchService, NextMatchService, LeaveMatchService,
   ListParticipantsService, TransferControlService, PublishMatchesService, ResumeMatchService, SuspendMatchService,
 ];
 
 @Module({
-  imports: [GuestsModule, ConversationsModule],
+  imports: [SignalsModule, ReportsPersistenceModule, GuestsModule, ConversationsModule],
   providers: [MatchmakingRepository, CheckMatchAccessService, RequireConfirmedGuestService, ReserveMatchesService, ...actions],
   exports: actions,
 })

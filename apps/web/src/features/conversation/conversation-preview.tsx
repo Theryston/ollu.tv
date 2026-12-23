@@ -4,6 +4,7 @@ import {
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { ThemeMenu } from "@/components/theme-menu";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,9 +24,11 @@ import { useConversationEntrance } from "./use-conversation-entrance";
 import { useConversationViewport } from "./use-conversation-viewport";
 
 export type PreviewActions = {
+  report?: () => void;
+  reportControls?: HTMLDivElement | null;
   next?: () => void;
   leave?: () => void;
-  failed: boolean;
+  actionError?: string;
   demo?: boolean;
   socket?: ConversationSocket;
 };
@@ -93,7 +96,7 @@ function LeaveDialog({ leave, compact }: { leave?: () => void; compact: boolean 
   );
 }
 
-function PreviewHeader({ mode, demo, partner, leave }: Pick<PreviewProps, "mode" | "demo" | "partner" | "leave">) {
+function PreviewHeader({ mode, demo, partner, leave, report }: Pick<PreviewProps, "mode" | "demo" | "partner" | "leave" | "report">) {
   const t = useTranslations("conversation");
   const home = useTranslations("home");
   const Icon = modes[mode];
@@ -114,7 +117,8 @@ function PreviewHeader({ mode, demo, partner, leave }: Pick<PreviewProps, "mode"
       )}
       <div className="flex items-center justify-end text-muted-foreground">
         <ThemeMenu />
-        <Button variant="ghost" disabled className="disabled:opacity-90 max-[860px]:size-11 min-[860px]:ml-2 min-[860px]:border" aria-label={t("report")}>
+        <Button data-report={report ? "" : undefined} variant="ghost" disabled={!report} onClick={report}
+          className="disabled:opacity-90 max-[860px]:size-11 min-[860px]:ml-2 min-[860px]:border" aria-label={t("report")}>
           <Flag aria-hidden className="size-[17px]" /><span className="max-[860px]:hidden">{t("report")}</span>
         </Button>
       </div>
@@ -126,7 +130,7 @@ type DockProps = Pick<PreviewProps, "mode" | "next" | "leave"> & {
   call?: CallView;
   open: boolean;
   unread: number;
-  toggleChat: () => void;
+  toggleChat?: () => void;
 };
 
 function CallControls({ call, mode, open, unread, toggleChat, next, leave }: DockProps) {
@@ -150,7 +154,7 @@ function CallControls({ call, mode, open, unread, toggleChat, next, leave }: Doc
   return (
     <div data-enter className="flex flex-wrap items-center justify-center gap-2 @[600px]:gap-3">
       {mode !== "text" && (
-        <div className="flex gap-1 @[330px]:gap-2 @[600px]:gap-3 @[690px]:mr-2 @[690px]:border-r @[690px]:pr-4">
+        <div className="flex flex-wrap justify-center gap-1 @[330px]:gap-2 @[600px]:gap-3 @[690px]:mr-2 @[690px]:border-r @[690px]:pr-4">
           <AudioDeviceMenu kind="audioinput" choice={call?.microphone}>
             <Button size="icon" variant="outline"
               className={cn(iconButton, (unavailable || muted) && "text-destructive", unavailable && "flex-col gap-0")}
@@ -179,7 +183,7 @@ function CallControls({ call, mode, open, unread, toggleChat, next, leave }: Doc
               <SoundIcon aria-hidden className="size-[19px]" />
             </Button>
           </AudioDeviceMenu>
-          <Button size="icon" variant="outline" onClick={toggleChat} aria-expanded={open}
+          {toggleChat && <Button size="icon" variant="outline" onClick={toggleChat} aria-expanded={open}
             className={cn(iconButton, "relative", open && "border-selected-border bg-accent text-primary dark:border-selected-border dark:bg-accent")}
             aria-label={toggle} title={toggle}>
             <MessageSquareMore aria-hidden className="size-[19px]" />
@@ -188,7 +192,7 @@ function CallControls({ call, mode, open, unread, toggleChat, next, leave }: Doc
                 {unread}
               </span>
             )}
-          </Button>
+          </Button>}
         </div>
       )}
       <div className="flex gap-2 @[600px]:gap-3 [&>button]:rounded-lg">
@@ -197,9 +201,9 @@ function CallControls({ call, mode, open, unread, toggleChat, next, leave }: Doc
           <EndIcon aria-hidden className={cn("size-[19px]", mode !== "text" && "rotate-[135deg] fill-current")} />
           {search("leave")}
         </Button>
-        <Button disabled={!next} onClick={next} className="h-11 min-w-28 gap-2 font-semibold @[600px]:h-12 @[600px]:min-w-32 @[600px]:gap-3">
+        {toggleChat && <Button disabled={!next} onClick={next} className="h-11 min-w-28 gap-2 font-semibold @[600px]:h-12 @[600px]:min-w-32 @[600px]:gap-3">
           {search("next")} <SkipForward aria-hidden className="size-[19px]" />
-        </Button>
+        </Button>}
       </div>
     </div>
   );
@@ -214,11 +218,12 @@ function watchLayout(onChange: () => void) {
 }
 
 export function ConversationPreview({
-  mode, partner, globeReady, demo, failed, next, leave, socket, scope, reconnecting = false,
+  mode, partner, globeReady, demo, actionError, report, reportControls, next, leave, socket, scope, reconnecting = false,
 }: PreviewProps) {
   const t = useTranslations("conversation");
   const search = useTranslations("home.search");
   const locale = useLocale();
+  const reports = useTranslations("reports");
   const text = mode === "text";
   const compact = useSyncExternalStore(watchLayout, () => window.matchMedia(compactScreen).matches, () => true);
   const [chatChoice, setChatChoice] = useState<boolean>();
@@ -250,7 +255,13 @@ export function ConversationPreview({
         waiting && "motion-safe:[clip-path:inset(50%)]",
         text && "[background:var(--sky)]",
       )}>
-      <PreviewHeader mode={mode} demo={demo} partner={partner} leave={leave} />
+      <PreviewHeader mode={mode} demo={demo} partner={partner} leave={leave} report={scope ? report : undefined} />
+      {reportControls && !text && createPortal(
+        <div className="grid gap-2">
+          <p className="text-sm font-medium">{reports("continuing")}</p>
+          <CallControls call={call} mode={mode} open={open} unread={0} leave={leave} />
+        </div>, reportControls,
+      )}
       <h3 ref={heading} tabIndex={-1} aria-live="polite"
         className={reconnecting ? "mb-2 text-center text-sm font-semibold text-primary" : "sr-only"}>
         {search(reconnecting ? "reconnecting" : "matched")}
@@ -299,7 +310,7 @@ export function ConversationPreview({
           <CallControls call={call} unread={chat.unread} mode={mode} open={open} toggleChat={() => setChatChoice(!open)} next={next} leave={leave} />
         </div>
       </div>
-      {failed && <p role="alert" className="pt-2 text-center text-sm text-destructive">{search("actionFailed")}</p>}
+      {actionError && <p role="alert" className="pt-2 text-center text-sm text-destructive">{actionError}</p>}
     </section>
   );
 }

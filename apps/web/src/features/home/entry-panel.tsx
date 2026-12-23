@@ -3,8 +3,11 @@
 import { countryRoomSchema, modeSchema, type CountryRoom, type Mode, type PresenceGroup } from "@ollu/contracts";
 import dynamic from "next/dynamic";
 import { useLocale, useTranslations } from "next-intl";
+import { useCallback, useState } from "react";
+import { RecentReportButton, ReportDialog } from "@/features/reports/report-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useCountryRoomSuggestion } from "@/features/country-room/suggestion";
 import { countryName } from "@/features/presence/location-name";
 import { useBrowserPreference } from "@/lib/browser-preference";
@@ -14,6 +17,7 @@ import { MatchPreview } from "./match-preview";
 import { ModePicker } from "./mode-picker";
 import { SearchControls } from "./search-controls";
 import { useSearchHistory } from "./use-search-history";
+import { useRetryMessage } from "@/lib/use-retry-message";
 import { usePresence } from "./use-presence";
 
 const PresenceSimulator = process.env.NODE_ENV === "development"
@@ -24,6 +28,13 @@ function isMode(value: unknown): value is Mode {
 }
 
 export function EntryPanel() {
+  const [reportOpen, setReportOpen] = useState(false);
+  const [resumeGroup, setResumeGroup] = useState<PresenceGroup>();
+  const [reportControls, setReportControls] = useState<HTMLDivElement | null>(null);
+  const closeReport = useCallback(() => {
+    setReportOpen(false);
+    setResumeGroup(undefined);
+  }, []);
   const t = useTranslations("home");
   const locale = useLocale();
   const [manualRoom, selectRoom] = useBrowserPreference(
@@ -38,7 +49,7 @@ export function EntryPanel() {
     // Correct stale saved choices without turning suggestions into manual picks.
     if (manualRoom && manualRoom !== group.countryRoom) selectRoom(group.countryRoom);
     if (savedMode && savedMode !== group.mode) selectMode(group.mode);
-  });
+  }, reportOpen, closeReport);
   const { countryRoom: room, mode } = group;
   const modeLabel = t(`modes.${mode}`);
 
@@ -49,6 +60,13 @@ export function EntryPanel() {
   const canRetarget = presence.status === "live" && !search.starting && search.active?.controls &&
     (search.active.status === "searching" || search.active.status === "waiting-for-new");
 
+  async function reportDuringSearch() {
+    const canceled = await search.cancelForReport();
+    if (!canceled) return;
+    setResumeGroup(canceled);
+    setReportOpen(true);
+  }
+
   function changeSearch(next: PresenceGroup) {
     void search.change(next, () => {
       selectRoom(next.countryRoom);
@@ -57,9 +75,13 @@ export function EntryPanel() {
     });
   }
 
+  const retryMessage = useRetryMessage(search.failure && typeof search.failure === "object"
+    ? search.failure.retryAt : presence.retryAt);
+  const actionError = search.failure ? retryMessage ?? t("search.actionFailed") : undefined;
   const controls = searchGroup && (
     <SearchControls timerStart={search.timerStart} group={searchGroup} active={search.active} cancel={search.cancel}
-      disconnected={presence.status === "stale"} failed={!!search.failure}
+      report={canRetarget ? reportDuringSearch : undefined}
+      disconnected={presence.status === "stale"} actionError={actionError}
       next={search.next} leave={search.leave} start={search.start} transfer={search.transfer}
       available={available} change={changeSearch} />
   );
@@ -100,13 +122,14 @@ export function EntryPanel() {
               select({ mode: value });
             }} />
             <EntryDialog group={group} onStart={enter} verifying={verifying} summary={summary} />
-            {!searchGroup && (search.failure || checkFailed) && (
+            {!searchGroup && presence.status === "live" && <RecentReportButton onClick={() => setReportOpen(true)} />}
+            {!searchGroup && (retryMessage || search.failure || checkFailed) && (
               <div className="grid gap-2 text-sm">
                 <p role="alert" className="text-destructive">
-                  {search.failure === "unknown-origin" ? t("search.unknown")
+                  {retryMessage ?? (search.failure === "unknown-origin" ? t("search.unknown")
                     : search.failure === "origin-changed" ? t("search.moved")
                     : search.failure === "selection-changed" ? t("search.changed", { summary })
-                    : t("search.failed")}
+                    : t("search.failed"))}
                 </p>
                 {search.failure === "unknown-origin" && (
                   <Button variant="outline" className="min-h-11" onClick={() => search.retry(group)}>
@@ -120,12 +143,37 @@ export function EntryPanel() {
             onSelect={!searchGroup || canRetarget ? chooseRoom : undefined}
             searchState={searchState} controls={controls}
             conversation={{
-              socket, failed: !!search.failure,
+              socket, actionError, reportControls, report: () => setReportOpen(true),
               next: search.active?.resuming ? undefined : search.next,
               leave: search.active?.resuming ? undefined : search.leave,
             }} />
         </CardContent>
       </Card>
+      <ReportDialog controls={setReportControls} open={reportOpen} onOpenChange={setReportOpen}>
+        {resumeGroup && <p className="text-muted-foreground">{t("search.stopped")}</p>}
+      </ReportDialog>
+      {resumeGroup && !reportOpen && (
+        <Dialog open onOpenChange={() => setResumeGroup(undefined)}>
+          <DialogContent className="grid-cols-1" onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            document.querySelector<HTMLButtonElement>("[data-start]:not([inert] *)")?.focus();
+          }}>
+            <DialogHeader>
+              <DialogTitle>{t("search.resume")}</DialogTitle>
+              <DialogDescription>{t("search.backOfQueue", {
+                summary: `${countryName(resumeGroup.countryRoom, locale)} · ${t(`modes.${resumeGroup.mode}`)}`,
+              })}</DialogDescription>
+            </DialogHeader>
+            <DialogClose asChild>
+              <Button className="min-h-11" disabled={!!searchGroup || presence.status !== "live"}
+                onClick={() => enter(resumeGroup)}>{t("search.again")}</Button>
+            </DialogClose>
+            <DialogClose asChild>
+              <Button className="min-h-11" variant="outline">{t("search.stayHome")}</Button>
+            </DialogClose>
+          </DialogContent>
+        </Dialog>
+      )}
       {PresenceSimulator && simulator && (
         <PresenceSimulator socket={simulator} group={group} ready={presence.status === "live"}
           viewer={presence.view?.origin} />

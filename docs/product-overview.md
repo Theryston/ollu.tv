@@ -1,6 +1,6 @@
 # Ollu.tv product overview
 
-This overview describes the first public release. The [local build](../README.md#local-development) supports chat and recorded calls with synthetic Guests and media. **Report** remains disabled in all three Modes. The [roadmap](roadmap.md) tracks what remains before release.
+This overview describes the first public release. The [local build](../README.md#local-development) supports chat and recorded calls with synthetic Guests and media. Guests can report Conversations in every Mode and Administrators can view the queue. The [roadmap](roadmap.md) tracks what remains before release.
 
 ## User experience
 
@@ -57,9 +57,30 @@ Taking control in another tab preserves the same Conversation, history and accum
 
 ## Moderation
 
-The local build enforces active Bans. Reporting and administrative review are planned for release. Each Report will appear in the dashboard with its Conversation History. Reporting an active Conversation will end the Match. The last Conversation will remain reportable for ten minutes after it ends.
+The local build enforces active Bans and supports [Stage 2](roadmap.md#2-identity-and-entry) Report submission and the administrative queue. [Stage 5](roadmap.md#5-moderation-and-review) adds history review and moderation decisions.
 
-Only Administrators will have Accounts. They will sign in with an email address and password. The server must verify that the signed-in Account has Administrator privileges before granting access to `/admin` or its API.
+### Reporting a Conversation
+
+Offer **Report** in Text, Voice and Video. On the homepage and during a Search, show **Report a recent conversation** while an eligible Conversation exists.
+
+- During a Search, opening the dialog cancels the Search. Explain the loss of queue position and offer to resume at the back of the queue on close.
+- During a call, keep audio and video settings unchanged and controls accessible. Make clear that the call continues while the dialog is open.
+- Omit Conversations the Guest already reported. List the current Conversation first, then eligible Conversations that ended within the last ten minutes, newest first. Show one row per Conversation, even for repeat partners. Show the partner's country and available city as seen during that Conversation, Mode, time and duration. Keep recordings out of the picker.
+- Ask the Guest to select a Conversation and a reason, optionally add a comment of up to 2,000 characters and explicitly submit. Offer seven reasons — nudity or sexual content, suspected underage participant, harassment or discrimination, violence or threats, spam or scams, exposure of personal information, and other.
+
+On submission, the server verifies participation, identifies the other Guest from the selected Conversation and checks its own clock. Each Conversation has its own ten-minute window from its end. If it ends while the dialog is open, preserve the selection and text. Explain an expired window and reject the submission. Opening the dialog never extends the deadline.
+
+Save at most one Report per reporting Guest Identity per Conversation. Link both Guest Identities and the Conversation History. Confirm success and allow retries after a failure without duplicating the Report. A failed save must leave an active Match intact.
+
+If the saved Report concerns the active Conversation, end that Match, return the reporter home and send the other Guest through the usual departure and Search flow without disclosing the Report. Reporting an earlier Conversation preserves the current one. Every accepted Report [excludes the pair from new Matches for 24 hours](adr/0001-matchmaking-by-country-room.md#queue-order), including when the same two Guests are already in a different Conversation.
+
+### Administrator access and queue
+
+Only Administrators have Accounts. They sign in with an email address and password. The server verifies that the signed-in Account has Administrator privileges before granting access to `/admin` or its API.
+
+The installation operator manages individual Accounts through a [local command](../README.md#administrator-access). The queue shows the reason, optional comment, submission time, internal references to the Conversation and both Guest Identities, and any abuse signals flagged for review. Queue access alone exposes no messages, attachments or recordings.
+
+### Review and decisions
 
 An authorized Administrator must be able to review messages, recordings and labeled View-once Media in any Guest's Conversation History. Each review must log the Administrator, Conversation and timestamp. The product preference is to disclose this access in the terms of use. The official instance starts with one administrator, who intends to consult conversation history only in serious cases.
 
@@ -67,7 +88,7 @@ Three valid reports from distinct people against the same participant within 30 
 
 ## Guest identity
 
-The backend issues a guest identifier to track the session, conversation history, and moderation status. The free version of FingerprintJS helps flag attempts to return with a new identity. IP addresses help limit high-volume abuse through temporary rate limits. Fingerprints can match across browsers and IP addresses can be shared. If it is unclear whether reports came from distinct people, the case goes to review before an automatic ban takes effect. History and bans are tied to the identity issued by the service. [FingerprintJS](https://github.com/fingerprintjs/fingerprintjs) · [FingerprintJS license](https://github.com/fingerprintjs/fingerprintjs/blob/master/docs/licensing.md) · [IP address sharing, RFC 6269](https://datatracker.ietf.org/doc/html/rfc6269)
+The backend issues a guest identifier to track the session, conversation history, and moderation status. At Search start, the [abuse checks](adr/0004-guest-identity-and-abuse-signals.md) use free FingerprintJS to flag possible returns under a new identity. A missing signal allows entry. Temporary IP limits apply separately to identity creation, Search starts and failed Administrator sign-ins. Fingerprints can match across browsers and IP addresses can be shared. If it is unclear whether reports came from distinct people, the case goes to review before an automatic ban takes effect. History and bans are tied to the identity issued by the service. [FingerprintJS](https://github.com/fingerprintjs/fingerprintjs) · [FingerprintJS license](https://github.com/fingerprintjs/fingerprintjs/blob/master/docs/licensing.md) · [IP address sharing, RFC 6269](https://datatracker.ietf.org/doc/html/rfc6269)
 
 ## Distribution and data
 
@@ -76,6 +97,8 @@ The [monorepo](../README.md#local-development) contains the Next.js web app, Nes
 Locally, PostgreSQL stores Conversation History and private references to files in S3-compatible storage. Self-hosted LiveKit and Egress record Voice as audio and Video as a compressed 720p picture with both participants side by side and chat outside the frame. The [Conversation checks](conversation-acceptance.md) exercise real matchmaking with synthetic media. A separate [recording check](local-recording.md) measures two simultaneous calls outside matchmaking. Speech quality and sustained capacity still need validation. [LiveKit Egress](https://docs.livekit.io/transport/self-hosting/egress/) · [Recording destinations](https://docs.livekit.io/transport/media/ingress-egress/egress/outputs/)
 
 ## Before testing with real participants
+
+Review notice, access, retention and deletion for saved Reports, Conversation location snapshots and [Search signals](../README.md#search-signals). Expiring a signal after 30 days leaves the Report and Conversation in PostgreSQL.
 
 Review how the service estimates origin from IP addresses, including any transfers to location providers. Guests can see city and country totals from the first person in a group. Even a single visitor's estimated city may be visible. Review the notice, the precision of public markers and the lifetime of temporary location data before enabling this feature for real participants.
 
@@ -90,10 +113,10 @@ All work areas are part of the first public release. The [roadmap](roadmap.md) s
 | Work area | Expected outcome |
 | --- | --- |
 | Foundation and interface | A locally runnable monorepo, responsive web application, backend, Brazilian Portuguese and English interface, and independent language and country selection. |
-| Identity and entry | Guests join without registration. One age confirmation covers all three modes. Only Administrators sign in with an email address and password. |
+| Identity and entry | Guests join without registration. One age confirmation covers all three modes. Only Administrators sign in with an email address and password. Guests can submit Reports and Administrators can see the queue. |
 | Matchmaking and chat | Queues that respect reciprocal country choices and mode, one-to-one conversations, a Next button, shared chat, and regular or view-once photos and videos. |
 | Voice, video, and recording | Calls with chat, complete audio and video as applicable to the mode, compressed HD video recordings, and upload to S3. |
-| Moderation and review | Reporting during the conversation and for ten minutes after it ends, history review, access logs, and progressive global bans with reversal and early unbanning. |
+| Moderation and review | Conversation History review, access logs and progressive global Bans linked to Guest Identities, with reversal and early unbanning. |
 | Installation and launch | Reproducible self-hosting, queues and recording under concurrent use, privacy and age assurance validation, and preparation for the first public release. |
 
 The local build uses PostgreSQL for Guest Identity and age confirmation, and Redis for live presence and matchmaking. Hosting for the official instance remains an open design decision.

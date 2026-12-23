@@ -43,21 +43,24 @@ if not state or state.status ~= "connecting" or state.attemptId ~= attemptId or 
   or not peer or peer.status ~= "connecting" or peer.peer ~= id then return "stale" end
 if state.tab ~= tab then return "not-controller" end
 if expire(state) then return "stale" end
-if allowed ~= "1" or peerAllowed ~= "1" or not reachable(state) or not reachable(peer) then
+if allowed ~= "1" or peerAllowed ~= "1" or not reachable(state) or not reachable(peer)
+  or tonumber(ARGV[11]) > now then
   release(state, allowed == "1")
   release(peer, peerAllowed == "1")
   return "stale"
 end
 
 if peer.acknowledged then
+  local origin, destination = location(state), location(peer)
   if not state.simulated and not peer.simulated then
     state.conversation = {
-      id = conversationId, firstGuestId = id, secondGuestId = peer.id, mode = state.group.mode, startedAt = now
+      id = conversationId, firstGuestId = id, secondGuestId = peer.id, mode = state.group.mode, startedAt = now,
+      firstLocation = {country = origin.country, city = origin.city},
+      secondLocation = {country = destination.country, city = destination.city}
     }
     peer.conversation = state.conversation
     recordConversation(state)
   end
-  local origin, destination = location(state), location(peer)
   confirm(state, peer, pairId, age, origin, destination)
   confirm(peer, state, peerPairId, age, destination, origin)
 elseif not state.acknowledged then

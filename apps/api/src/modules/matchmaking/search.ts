@@ -1,3 +1,5 @@
+import { recordSignal } from "../signals/signals.repository.js";
+import { counterScript } from "../rate-limits/counter.js";
 import { matchRecoveryMs } from "@ollu/contracts";
 
 // All transitions run in Redis. Presence and matchmaking use the same server clock.
@@ -225,7 +227,15 @@ local function current(id)
 end
 `;
 
-export const start = transitions + `
+export const searchTransitions = transitions + counterScript + recordSignal + `
+local function admitSearch(key, limit, seconds, signalKey, signal)
+  local retry = retryAfter(key, limit, seconds)
+  if retry > 0 then return {"rate-limited", retry} end
+  observe(signalKey, signal)
+end
+`;
+
+export const start = searchTransitions + `
 local id, tab, expected, target, mode, searchId, resumeId = unpack(ARGV)
 if not subscribed(id, tab) then return "unavailable" end
 if redis.call("HGET", presence .. "groups", id) ~= target .. ":" .. mode then return "selection-changed" end
@@ -242,6 +252,8 @@ if origin == "" then
   if state then remove(state) end
   return "unknown-origin"
 end
+local rejection = admitSearch(unpack(ARGV, 8))
+if rejection then return rejection end
 state = {
   id = id, tab = tab, origin = origin, group = {countryRoom = target, mode = mode},
   startedAt = now, searchId = searchId, resumeId = resumeId
@@ -296,4 +308,13 @@ for i = 1, #ARGV, 3 do
   end
 end
 return updated
+`;
+
+// A retry may reach a different worker after the same Guests have met again.
+export const endReported = transitions + `
+local state = load(ARGV[1])
+if state and paired(state) and state.conversation and state.conversation.id == ARGV[2] then
+  depart(load(state.peer), "leave")
+  remove(state)
+end
 `;

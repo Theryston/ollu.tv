@@ -28,3 +28,16 @@ test("invalid Match events and command replies provide no usable state or privat
     assert.equal(result.data, undefined);
   }
 });
+
+test("rate-limit guidance only exposes validated retry seconds", async (context) => {
+  const reply = { reason: "rate-limited", retryAfterSeconds: 42 };
+  for (const body of [reply, { ...reply, private: "secret" }, { ...reply, retryAfterSeconds: -1 }]) {
+    context.mock.method(globalThis, "fetch", async () => Response.json(body, { status: 429 }));
+    await assert.rejects(requestJson("/guest/session", guestSessionSchema), (error) => {
+      assert.ok(error instanceof ApiError);
+      assert.equal(error.retryAfterSeconds, body === reply ? 42 : undefined);
+      assert.doesNotMatch(error.message, /secret/);
+      return true;
+    });
+  }
+});

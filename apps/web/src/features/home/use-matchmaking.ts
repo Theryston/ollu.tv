@@ -8,12 +8,13 @@ import { useMutation } from "@tanstack/react-query";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 import type { Socket } from "socket.io-client";
 import { resetCallPreferences } from "@/features/conversation/call-preferences";
+import { searchFingerprint } from "./search-fingerprint";
 import type { Presence } from "./use-presence";
 
-type Failure = Extract<MatchReply, { ok: false }>["reason"];
+type Failure = Exclude<Extract<MatchReply, { ok: false }>["reason"], "rate-limited"> | { retryAt: number };
 type Attempt = { group: PresenceGroup; phase: "changing" | "ready" | "sent"; canceled: boolean };
 
-export function useMatchmaking(socket: RefObject<Socket | null>, presence: Presence) {
+export function useMatchmaking(socket: RefObject<Socket | null>, presence: Presence, reportOpen: boolean) {
   const [view, setView] = useState<(MatchView & { resuming?: boolean }) | null>(null);
   const latest = useRef<MatchView | null>(null);
   // Keep this tab's capability in memory. A second tab must explicitly transfer control.
@@ -79,7 +80,12 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
     const connection = client.id;
 
     try {
-      const reply = matchReplySchema.parse(await client.timeout(5_000).emitWithAck("match:command", input));
+      // Collect after the mutation boundary to keep raw signals out of the cache.
+      const payload = input.action === "start" || input.action === "next"
+        ? { ...input, fingerprint: await searchFingerprint() } : input;
+      if (!client.connected || client.id !== connection) return;
+      if (input.action === "start" && attempt.current?.canceled) return;
+      const reply = matchReplySchema.parse(await client.timeout(5_000).emitWithAck("match:command", payload));
       // A reconnect always gets its own snapshot. Never replay a buffered action.
       if (client.id !== connection) return;
       if (!reply.ok) {
@@ -94,7 +100,8 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
         // A newer snapshot resolves races between tabs. Avoid showing a
         // failed Start when a former controller's reply arrives late.
         if (input.action !== "acknowledge" && reply.reason !== "stale" && reply.reason !== "not-controller") {
-          setFailure(reply.reason);
+          setFailure(reply.reason === "rate-limited"
+            ? { retryAt: Date.now() + reply.retryAfterSeconds * 1_000 } : reply.reason);
         }
         return;
       }
@@ -181,7 +188,7 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
     setStarting(group);
   }
 
-  const requeue = view?.status === "departed" && view.controls && presence.status === "live" && !failure
+  const requeue = !reportOpen && view?.status === "departed" && view.controls && presence.status === "live" && !failure
     ? view : null;
 
   const submit = useEffectEvent(() => {
@@ -209,7 +216,7 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
       setStarting(null);
     });
   });
-  useEffect(() => submit(), [presence.status, starting, view]);
+  useEffect(() => submit(), [presence.status, starting, view, reportOpen]);
 
   function retry(group: PresenceGroup) {
     // Origin comes from the handshake. Keep the saved selection on a fresh estimate.
@@ -239,6 +246,14 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
     }
     request.phase = "ready";
     select();
+  }
+
+  async function cancelForReport() {
+    const current = latest.current;
+    if (attempt.current || canceling.current || returning.current || !current || !("searchId" in current) ||
+      !current.controls || current !== view) return;
+    const result = await send({ action: "cancel", searchId: current.searchId });
+    if (result?.status === "idle" && latest.current?.version === result.version) return current.group;
   }
 
   function cancel() {
@@ -286,7 +301,7 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
     ? presence.view?.origin.precision === "unknown" ? "unknown-origin" : "origin-changed"
     : failure;
   return {
-    bind, reset, recover, start, retry, change, cancel, next, leave, transfer, active,
+    bind, reset, recover, start, retry, change, cancel, cancelForReport, next, leave, transfer, active,
     starting: requeue?.group ?? starting, timerStart, failure: feedback,
   };
 }
