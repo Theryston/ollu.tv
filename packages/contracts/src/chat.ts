@@ -13,20 +13,35 @@ export const chatSendSchema = conversationScopeSchema.extend({
 });
 export type ChatSend = z.infer<typeof chatSendSchema>;
 
+export const photoLimit = 10 * 1024 * 1024;
+export const photoTypes = ["image/jpeg", "image/png", "image/webp"] as const;
+const attachment = z.strictObject({
+  type: z.enum(photoTypes),
+  bytes: z.int().positive().max(photoLimit),
+});
+export type ChatAttachment = z.infer<typeof attachment>;
+const tab = z.string().min(1).max(128);
+const caption = z.union([z.literal(""), chatTextSchema]);
+export const uploadAttachmentSchema = chatSendSchema.extend({ tab, text: caption });
+export type UploadAttachment = z.infer<typeof uploadAttachmentSchema>;
+export const openAttachmentSchema = conversationScopeSchema.extend({ tab, messageId: z.uuidv7() });
+export type OpenAttachment = z.infer<typeof openAttachmentSchema>;
+
 const message = z.strictObject({
   id: z.uuidv7(),
   conversationId: z.uuidv7(),
   sequence: z.int().positive(),
   createdAt: z.iso.datetime(),
-  text: chatTextSchema,
-});
-const ownMessage = message.extend({ from: z.literal("self"), clientId: z.uuid() });
+  text: caption,
+  attachment: attachment.optional(),
+}).refine((value) => !!value.text || !!value.attachment);
+const ownMessage = message.safeExtend({ from: z.literal("self"), clientId: z.uuid() });
 export const chatMessageSchema = z.discriminatedUnion("from", [
-  ownMessage, message.extend({ from: z.literal("partner") }),
+  ownMessage, message.safeExtend({ from: z.literal("partner") }),
 ]);
 export type ChatMessage = z.infer<typeof chatMessageSchema>;
 
-export const chatChangedSchema = message.pick({ conversationId: true });
+export const chatChangedSchema = conversationScopeSchema.pick({ conversationId: true });
 export const chatHistorySchema = conversationScopeSchema.extend({ after: z.int().nonnegative() });
 export type ChatHistory = z.infer<typeof chatHistorySchema>;
 

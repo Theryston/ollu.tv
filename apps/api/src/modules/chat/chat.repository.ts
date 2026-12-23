@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import type { ChatHistory, ChatSend } from "@ollu/contracts";
+import type { ChatAttachment, ChatHistory, ChatSend, OpenAttachment } from "@ollu/contracts";
 import { and, eq, gt, isNull, max, or, sql } from "drizzle-orm";
 import { conversations } from "../conversations/conversations.schema.js";
 import type { Database } from "../database/database.module.js";
@@ -9,7 +9,7 @@ import { messages } from "./chat.schema.js";
 
 export type Attachment = {
   attachmentKey: string;
-  attachmentType: string;
+  attachmentType: ChatAttachment["type"];
   attachmentBytes: number;
   attachmentDigest: string;
 };
@@ -47,6 +47,13 @@ export class ChatRepository {
       where: and(visibleRecords(messages), eq(messages.conversationId, conversationId), gt(messages.sequence, after)),
       orderBy: messages.sequence,
       limit,
+    });
+  }
+
+  findAttachment({ conversationId, messageId }: OpenAttachment) {
+    return this.db.query.messages.findFirst({
+      where: and(visibleRecords(messages), eq(messages.conversationId, conversationId), eq(messages.id, messageId)),
+      columns: { attachmentKey: true, attachmentType: true, attachmentBytes: true },
     });
   }
 

@@ -217,7 +217,7 @@ export function ConversationPreview({ mode, partner, globeReady, demo, failed, n
             : "grid-rows-[minmax(0,1fr)_minmax(0,0fr)_auto] min-[560px]:grid-cols-[minmax(0,1fr)_0px] gap-x-0",
         ],
       )}>
-        {text ? <ChatPanel send={chat.send} messages={messages} place={place} /> : (
+        {text ? <ChatPanel send={chat.send} open={chat.open} messages={messages} place={place} /> : (
           <>
             <CallStage mode={mode} place={place} samples={samples} />
             <div inert={!open} aria-hidden={!open} className={cn(
@@ -225,7 +225,7 @@ export function ConversationPreview({ mode, partner, globeReady, demo, failed, n
               "motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:ease-out",
               !open && "translate-y-4 opacity-0 min-[560px]:translate-x-5 min-[560px]:translate-y-0",
             )}>
-              <ChatPanel send={chat.send} messages={messages} />
+              <ChatPanel send={chat.send} open={chat.open} messages={messages} />
             </div>
           </>
         )}

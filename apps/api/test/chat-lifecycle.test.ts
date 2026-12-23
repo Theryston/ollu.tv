@@ -29,7 +29,7 @@ test("archiving one message hides it without reusing its order or changing the n
     const send = { conversationId: open.id, pairId: randomUUID(), text: "Hello", clientId: randomUUID() };
     const other = { ...send, conversationId: next.id };
     const attachment = {
-      attachmentKey: "private/photo", attachmentType: "image/png", attachmentBytes: 200,
+      attachmentKey: "private/photo", attachmentType: "image/png" as const, attachmentBytes: 200,
       attachmentDigest: "synthetic",
     };
     const saved = await chat.save(first.id, send, attachment);
