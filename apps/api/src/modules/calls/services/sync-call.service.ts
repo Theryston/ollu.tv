@@ -7,6 +7,7 @@ import { approvalMs } from "../call-runtime.js";
 import { CallsRepository } from "../calls.repository.js";
 import { LiveKit } from "../livekit.js";
 
+const unavailable = { ok: false, reason: "unavailable" } as const;
 const stale = { ok: false, reason: "stale" } as const;
 
 @Injectable()
@@ -25,15 +26,16 @@ export class SyncCallService {
     const namespace = this.config.presenceNamespace;
     let call = participant ? await this.calls.current(participant.attemptId, scope.conversationId)
       : await this.calls.claim({ namespace, actor, scope, peerTab: access.peerTab });
+    if (call?.retiredAt || call?.status === "finalizing") return unavailable;
     if (!call?.runtime || call.runtime.namespace !== namespace || call.runtime.mode !== access.mode) return stale;
     const { runtime } = call;
     const first = runtime.actor.tab === actor.tab;
     if ((first ? runtime.peerTab : runtime.actor.tab) !== access.peerTab ||
-      (!first && runtime.peerTab !== actor.tab)) return stale;
+      (!first && runtime.peerTab !== actor.tab)) return unavailable;
     if (participant) {
       if (participant.attemptId !== call.id) return stale;
       call = await this.calls.heartbeat(call.id, first ? "first" : "second", { ...participant, at: Date.now() });
-      if (!call?.runtime) return stale;
+      if (!call?.runtime || call.status === "finalizing") return unavailable;
     }
     const { progress } = call.runtime;
     const connection = call.roomSid && !participant && call.status === "preparing"
@@ -41,11 +43,11 @@ export class SyncCallService {
       : undefined;
     if ((await this.authorize.execute(actor, scope))?.peerTab !== access.peerTab) return stale;
     const validForMs = Math.max(0, (progress.checkedAt ?? 0) + approvalMs - Date.now());
-    const publish = Boolean(validForMs && progress.granted && call.status !== "finalizing");
+    const publish = Boolean(validForMs && progress.granted);
     return {
       ok: true, attemptId: call.id, connection, publish, validForMs,
-      phase: call.status === "finalizing" || (call.status === "active" && !publish)
-        ? "interrupted" : call.status === "active" ? "recording" : "preparing",
+      phase: call.status === "active" && publish ? "recording"
+        : call.status === "active" || runtime.recovering ? "interrupted" : "preparing",
       released: publish ? progress.released ?? [] : [],
       elapsedMs: call.elapsedMs,
       remoteMicrophoneState: (first ? call.runtime.second : call.runtime.first)?.microphoneState,

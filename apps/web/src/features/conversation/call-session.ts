@@ -37,6 +37,7 @@ export class CallSession {
     private readonly scope: ConversationScope,
     private readonly render: (view: CallView) => void,
     video: boolean,
+    private readonly restart: () => void,
   ) {
     this.tab = socket.id;
     if (video) this.camera = new Camera(localVideo => this.update({ localVideo }));
@@ -54,13 +55,16 @@ export class CallSession {
       })
       .on(RoomEvent.TrackSubscribed, this.subscribe)
       .on(RoomEvent.TrackUnsubscribed, this.detach);
+    void this.sync();
+  }
+
+  private requestDevices() {
     void this.microphone.request();
     this.update({
       microphoneState: this.microphone.state, toggleMicrophone: this.toggleMicrophone,
       soundMuted: this.soundMuted, toggleSound: this.toggleSound,
     });
     void this.camera?.request();
-    void this.sync();
   }
 
   private toggleMicrophone = () => {
@@ -143,10 +147,13 @@ export class CallSession {
     try {
       const reply = callReplySchema.parse(await this.socket.timeout(this.approved ? 2_000 : 6_000).emitWithAck("call:sync", command));
       if (this.stopped) return;
+      if (!reply.ok && reply.reason !== "unavailable") return this.stop();
       if (!reply.ok || this.socket.id !== this.tab || (this.attemptId && reply.attemptId !== this.attemptId) ||
-        reply.phase === "interrupted" || (this.approved && !reply.publish)) return this.interrupt();
+        (this.approved && !reply.publish)) return this.interrupt();
       if (reply.connection && !this.attemptId) {
         this.attemptId = reply.attemptId;
+        this.view = { phase: reply.phase, elapsedMs: reply.elapsedMs };
+        this.requestDevices();
         void this.connect(reply.connection).catch(this.interrupt);
       }
       if (reply.publish) {
@@ -168,7 +175,7 @@ export class CallSession {
       const camera = this.remoteCamera;
       this.update({
         phase: reply.phase, elapsedMs: reply.elapsedMs,
-        microphoneState: this.microphone.state, remoteMicrophoneState: reply.remoteMicrophoneState,
+        microphoneState: this.attemptId ? this.microphone.state : undefined, remoteMicrophoneState: reply.remoteMicrophoneState,
         remoteVideo: camera?.sid && !camera.isMuted && reply.released.includes(camera.sid)
           ? camera.mediaStreamTrack : undefined,
       });
@@ -179,12 +186,14 @@ export class CallSession {
   }
 
   private interrupt = () => {
+    if (this.stopped) return;
     this.update({
       phase: "interrupted", remoteAudio: undefined, resumeSound: undefined,
       localVideo: undefined, remoteVideo: undefined,
       toggleMicrophone: undefined, toggleSound: undefined, microphoneState: undefined, remoteMicrophoneState: undefined,
     });
     this.stop();
+    this.restart();
   };
 
   stop() {

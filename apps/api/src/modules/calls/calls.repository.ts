@@ -34,9 +34,11 @@ export class CallsRepository {
       if (current && !current.retiredAt) return current;
       const [saved] = await tx.insert(records).values({
         conversationId,
+        elapsedMs: current?.elapsedMs ?? 0,
         retryUntil: current?.retryUntil ?? new Date(Date.now() + retryMs),
         runtime: {
-          actor, scope, peerTab, namespace, mode: active.mode, identities: [randomUUID(), randomUUID()], progress: {},
+          actor, scope, peerTab, namespace, mode: active.mode, recovering: !!current,
+          identities: [randomUUID(), randomUUID()], progress: {},
         },
         objectKey: `recordings/${conversationId}/${randomUUID()}.${active.mode === "video" ? "mp4" : "ogg"}`,
       }).onConflictDoNothing().returning();
@@ -63,7 +65,7 @@ export class CallsRepository {
   }
 
   async advance(record: Recording, changes: Partial<Pick<Recording,
-    "roomSid" | "egressId" | "elapsedMs" | "status" | "retiredAt">>, progress: Progress, hold = false) {
+    "roomSid" | "egressId" | "elapsedMs" | "status" | "retiredAt" | "retryUntil">>, progress: Progress, hold = false) {
     const [saved] = await this.db.update(records)
       .set({
         ...changes,

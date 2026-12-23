@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { EgressStatus, ParticipantInfo_State, TrackSource, type ParticipantInfo } from "livekit-server-sdk";
 import { AuthorizeConversationService } from "../../matchmaking/services/authorize-conversation.service.js";
-import { approvalMs, type Pulse } from "../call-runtime.js";
+import { approvalMs, retryMs, type Pulse } from "../call-runtime.js";
 import { CallsRepository, type Recording } from "../calls.repository.js";
 import { LiveKit } from "../livekit.js";
 
@@ -32,7 +32,7 @@ export class AdvanceCallService {
     if (call.status === "finalizing") return this.finalize(call);
     try {
       if (!await this.authorized(call)) return this.retire(call, false);
-      if (call.status === "preparing" && Date.now() - call.createdAt.getTime() > 30_000) {
+      if (call.retryUntil && Date.now() >= call.retryUntil.getTime()) {
         return this.retire(call, true);
       }
       if (!call.roomSid) {
@@ -87,15 +87,20 @@ export class AdvanceCallService {
     if (!await this.authorized(call)) return this.retire(call, false);
     const checkedAt = Date.now();
     const elapsed = checkedAt - (progress.checkedAt ?? checkedAt);
+    if (call.retryUntil && checkedAt >= call.retryUntil.getTime()) return this.retire(call, true);
     if (call.status === "active" && elapsed > approvalMs) return this.retire(call, true);
     return this.calls.advance(call, {
       status: ready ? "active" : call.status,
+      retryUntil: ready ? null : call.retryUntil,
       elapsedMs: call.elapsedMs + (call.status === "active" ? Math.max(0, elapsed) : 0),
     }, { granted: true, checkedAt, released: ready ? tracks : prior });
   }
 
   private async retire(call: Recording, interrupted: boolean) {
-    const closing = await this.calls.advance(call, { status: "finalizing" }, {
+    const closing = await this.calls.advance(call, {
+      status: "finalizing",
+      retryUntil: call.retryUntil ?? (interrupted ? new Date(Date.now() + retryMs) : null),
+    }, {
       granted: call.runtime!.progress.granted, interrupted: interrupted || call.status !== "active",
     }, true);
     if (closing) await this.finalize(closing);

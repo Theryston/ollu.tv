@@ -54,7 +54,7 @@ test("Voice waits for recording, plays both microphones and archives both openin
   }
 });
 
-test("an unanswered microphone permits listening and a recording interruption stops both Guests", async ({
+test("an unanswered microphone permits listening and both Guests recover after a recording interruption", async ({
   page, browser, baseURL, isMobile,
 }, info) => {
   test.setTimeout(90_000);
@@ -73,24 +73,32 @@ test("an unanswered microphone permits listening and a recording interruption st
     await expect.poll(() => hears(peer, 440), { timeout: 8_000 }).toBe(true);
     const first = await token(page);
     const second = await token(peer);
+    const devices = await Promise.all([page, peer].map(guest => guest.evaluateHandle(() => window.syntheticMic!)));
+    await expect(page.getByRole("timer")).toHaveText(/00:0[2-9]/);
     await stopRecording(first, second);
     await expect(page.getByText("Recording paused", { exact: true })).toBeVisible({ timeout: 3_000 });
     await expect(peer.getByText("Gravação pausada", { exact: true })).toBeVisible();
     const timer = await page.getByRole("timer").innerText();
     for (const guest of [page, peer]) {
       await expect(guest.locator("audio")).toHaveCount(0);
-      expect(await guest.evaluate(() => window.syntheticMic?.readyState)).toBe("ended");
+      expect(await devices[guest === page ? 0 : 1]!.evaluate(track => track.readyState)).toBe("ended");
       if (isMobile) await guest.getByRole("button", { name: /Show chat|Mostrar chat/ }).click();
     }
     await page.getByRole("textbox").fill("Can we still chat?");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(peer.getByRole("listitem")).toContainText("Can we still chat?");
-    await expect.poll(async () => (await recordingFor(first, second))[0]?.status,
-      { timeout: 20_000 }).toBe("incomplete");
     await expect(page.getByRole("timer")).toHaveText(timer);
     const shots = process.env.OLLU_EVIDENCE_DIR;
     if (shots) await peer.screenshot({ path: `${shots}/interrupted-${info.project.name}.png` });
+    await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(peer.getByText("Gravando", { exact: true })).toBeVisible();
+    await Promise.all([expect.poll(() => hears(page, 880)).toBe(true), expect.poll(() => hears(peer, 440)).toBe(true)]);
+    await expect(page.getByRole("timer")).not.toHaveText(timer);
     await page.getByRole("button", { name: "Leave", exact: true }).click();
+    await expect.poll(async () => (await recordingFor(first, second)).map(row => row.status),
+      { timeout: 30_000 }).toEqual(["incomplete", "complete"]);
+    const [prior, resumed] = await recordingFor(first, second);
+    expect(Number(resumed!.elapsed_ms)).toBeGreaterThan(Number(prior!.elapsed_ms));
   } finally {
     await peer.close();
   }
