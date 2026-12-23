@@ -105,7 +105,13 @@ export async function warmUp(page: Page, video: boolean) {
     const { Source } = window.LivekitClient.Track;
     const context = new AudioContext();
     await context.resume();
-    const [silent] = context.createMediaStreamDestination().stream.getAudioTracks();
+    // An unconnected destination can advance the player clock without sending RTP.
+    const destination = context.createMediaStreamDestination();
+    const zero = context.createConstantSource();
+    zero.offset.value = 0;
+    zero.connect(destination);
+    zero.start();
+    const [silent] = destination.stream.getAudioTracks();
     if (!silent) throw new Error("No silent track");
     const microphone = await local.publishTrack(silent, { source: Source.Microphone, dtx: false });
     const tracks = [microphone.trackSid];
