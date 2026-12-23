@@ -117,13 +117,13 @@ export class ChatRepository {
   async reserve(senderId: string, input: ReserveAttachment) {
     const openingId = randomUUID();
     const controller = openingController(input);
-    // A transfer or reconnect invalidates the previous controller, even if the tab later takes back control.
+    // A prepared opening may already have been displayed without an acknowledgment.
+    // Only an explicit pre-display release can return it to the available state.
     const [reserved] = await this.db.update(messages).set({
       openingId, openingTab: controller, openingServed: false, openingPrepared: false,
       openingExpiresAt: sql`clock_timestamp() + interval '2 minutes'`,
-    }).where(and(this.viewOnceMessage(senderId, input), isNull(messages.openedAt), or(isNull(messages.openingId),
-      lte(messages.openingExpiresAt, sql`clock_timestamp()`),
-      and(ne(messages.openingTab, controller), eq(messages.openingPrepared, false)))))
+    }).where(and(this.viewOnceMessage(senderId, input), isNull(messages.openedAt), eq(messages.openingPrepared, false),
+      or(isNull(messages.openingId), lte(messages.openingExpiresAt, sql`clock_timestamp()`), ne(messages.openingTab, controller))))
       .returning({ id: messages.id });
     if (reserved) return { openingId };
   }
@@ -149,8 +149,7 @@ export class ChatRepository {
     const display = input.action === "display";
     const opening = this.currentOpening(senderId, input, input.openingId);
     if (input.action === "prepare") {
-      // A decoded frame can only be shown by this opening. A superseding controller
-      // must wait for cancellation or expiry, even after a lost prepare reply.
+      // The deadline bounds cancellation and confirmation, never permission to reopen.
       const [prepared] = await this.db.update(messages).set({
         openingPrepared: true, openingExpiresAt: sql`clock_timestamp() + interval '30 seconds'`,
       }).where(and(opening, isNull(messages.openedAt), eq(messages.openingServed, true)))

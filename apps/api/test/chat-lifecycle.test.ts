@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { eq } from "drizzle-orm";
 import { AppConfig } from "../src/config/config.module.js";
 import { AttachmentStorage } from "../src/modules/chat/attachment-storage.js";
+import { attachmentMetadata } from "../src/modules/chat/attachment-metadata.js";
 import { PendingUploads } from "../src/modules/chat/pending-uploads.js";
 import { messages, pendingAttachments } from "../src/modules/chat/chat.schema.js";
 import { createApplication } from "../src/application.js";
@@ -89,19 +90,32 @@ test("archiving one message hides it without reusing its order or changing the n
     // Advance only this synthetic opening past its deadline, without sleeping for two minutes.
     await tx.update(messages).set({ openingExpiresAt: new Date(0) }).where(eq(messages.id, saved.id));
     assert.equal(await chat.finishOpening(first.id, { ...access, ...attempt, action: "display" }), undefined);
+    const [expiredDownload] = await list();
+    assert.ok(expiredDownload && !attachmentMetadata(expiredDownload, second.id).attachment?.opened);
     const retry = await chat.reserve(first.id, access);
     assert.ok(retry && retry.openingId !== attempt.openingId);
     assert.equal(await chat.serve(first.id, { ...access, ...attempt }), undefined);
     assert.ok(await chat.serve(first.id, { ...access, ...retry }));
     assert.ok(await chat.finishOpening(first.id, { ...access, ...retry, action: "prepare" }));
     assert.equal(await chat.reserve(first.id, { ...access, tab: "new-controller" }), undefined);
-    await tx.update(messages).set({ openingExpiresAt: new Date(0) }).where(eq(messages.id, saved.id));
+    assert.ok(await chat.finishOpening(first.id, { ...access, ...retry, action: "release" }));
     const transferred = await chat.reserve(first.id, { ...access, tab: "new-controller" });
     assert.ok(transferred);
     assert.equal(await chat.finishOpening(first.id, { ...access, ...retry, action: "display" }), undefined);
     assert.ok(await chat.serve(first.id, { ...access, tab: "new-controller", ...transferred }));
+    // Drop every display request after the file was prepared. Even another
+    // controller must not be able to fetch it after the deadline.
+    const shown = { ...access, tab: "new-controller", ...transferred };
+    assert.ok(await chat.finishOpening(first.id, { ...shown, action: "prepare" }));
+    await tx.update(messages).set({ openingExpiresAt: new Date(0) }).where(eq(messages.id, saved.id));
+    assert.equal(await chat.reserve(first.id, access), undefined);
+    assert.equal(await chat.reserve(first.id, shown), undefined);
+    assert.equal(await chat.findAttachment(first.id, shown), undefined);
+    assert.equal(await chat.finishOpening(first.id, { ...shown, action: "release" }), undefined);
     const [pending] = await list();
     assert.ok(pending && pending.updatedAt > read.updatedAt && pending.viewOnce && !pending.openedAt);
+    assert.equal(attachmentMetadata(pending, second.id).attachment?.opened, true);
+    assert.equal(attachmentMetadata(pending, first.id).attachment?.opened, undefined);
     await history.record({ ...open, endedAt: new Date(), endReason: "next" });
     assert.equal(await chat.save(first.id, { ...send, clientId: randomUUID() }), undefined);
     assert.equal(await chat.acknowledge(second.id, { ...receipt, ids: [reply.id] }), undefined);

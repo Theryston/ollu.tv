@@ -7,7 +7,8 @@ export function attachmentMetadata(row: typeof messages.$inferSelect, viewerId: 
   const attachment: ChatAttachment = { type: row.attachmentType, bytes: row.attachmentBytes };
   if (row.viewOnce) {
     attachment.viewOnce = true;
-    if (row.openedAt && row.senderId !== viewerId) attachment.opened = true;
+    const expired = row.openingPrepared && (!row.openingExpiresAt || row.openingExpiresAt.getTime() <= Date.now());
+    if (row.senderId !== viewerId && (row.openedAt || expired)) attachment.opened = true;
   }
   return { attachment };
 }
