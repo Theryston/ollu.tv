@@ -20,10 +20,13 @@ nub install --frozen-lockfile
 cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.example apps/web/.env.local
 nub run db:up
+nub run storage:up
 nub run dev
 ```
 
-Open [Ollu.tv](http://127.0.0.1:3000/). The root redirects to [English](http://127.0.0.1:3000/en) or [Brazilian Portuguese](http://127.0.0.1:3000/pt-br) using the locale cookie and browser preferences. The home page remembers the selected Country Room and Mode independently of Interface Language. [Matchmaking](#matchmaking) opens a private Conversation after a real Match in Text, Voice and Video. Messaging, calls and recording are planned for later stages.
+Open [Ollu.tv](http://127.0.0.1:3000/). The root redirects to [English](http://127.0.0.1:3000/en) or [Brazilian Portuguese](http://127.0.0.1:3000/pt-br) using the locale cookie and browser preferences. The home page remembers the selected Country Room and Mode independently of Interface Language. [Matchmaking](#matchmaking) opens a private Conversation after a real Match in Text, Voice and Video. All three Modes support live chat with regular photos. Run `nub run storage:up` to start just the private MinIO service and initialize its bucket. This also prepares the API and browser attachment tests without LiveKit or Egress. The full [media stack](docs/local-recording.md) includes the same storage.
+
+Choose **Attach a photo** in chat, check the preview, optionally add text and send. The API decodes JPEG, PNG or WebP photos up to 10 MB (10,485,760 bytes). Either participant can reopen a shared photo while controlling that Conversation. Only the API connects to object storage, using the server-side `S3_*` settings in the [API example](apps/api/.env.example). Local files remain in the Compose media volume under `attachments/` for Conversation History. Use synthetic test files only.
 
 For later sessions, `nub run db:up` starts PostgreSQL and Redis and applies pending migrations to the configured `DATABASE_URL`. Use the local URLs from [the API example](apps/api/.env.example) for development. Run `nub run dev` to start Next.js and NestJS with automatic reload.
 
@@ -172,7 +175,13 @@ With the web development server running, open [Video](http://127.0.0.1:3000/en/p
 
 In Video and Voice, the bottom chat button opens and closes the panel. It starts closed on phones. In Video, drag the self view and release it to snap to the closest corner. Tap it to cycle through the corners or use the arrow keys.
 
-After a confirmed Match, the controlling tab shows the same layout with the partner’s estimated location. Only the development previews and simulated visitors use fictional messages and camera stills. Media, messaging and reporting controls are disabled. **Next** and **Leave** keep their matchmaking behavior.
+Development previews and simulated visitors use read-only sample messages and camera stills. Only real Matches can exchange private messages.
+
+### Exchange messages after a Match
+
+Use the two independent browser profiles above and choose the same Mode. The controlling tab in each profile can send text and emojis as soon as the Conversation opens. In Voice or Video, use the chat button to open the panel on a phone. On desktop, **Enter** sends and **Shift+Enter** adds a line break. On a phone, **Return** adds a line break and the send button submits. A draft over 2,000 characters remains editable.
+
+The [message migration](apps/api/drizzle/0007_messages.sql) stores messages in PostgreSQL. A check marks a saved message. **Retry send** reuses the original identifier in the same Conversation. **Next** and **Leave** discard the local draft. To exercise two Guests against the local test services, run `nub run test:browser chat.acceptance.ts`.
 
 ## Building a feature
 

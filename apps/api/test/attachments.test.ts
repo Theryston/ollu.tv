@@ -1,0 +1,138 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { before, test } from "node:test";
+import { chatSendReplySchema } from "@ollu/contracts";
+import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
+import { AppConfig } from "../src/config/config.module.js";
+import { openTab, player } from "./match-client.js";
+import { guest } from "./presence-client.js";
+import { pair } from "./chat-client.js";
+
+// These tests may create private objects only in the disposable local bucket.
+before(() => {
+  for (const key of Object.keys(process.env)) if (key.startsWith("S3_")) delete process.env[key];
+});
+
+type Participant = Awaited<ReturnType<typeof pair>>[number];
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+
+function upload(guest: Participant, clientId = randomUUID(), files: Uint8Array[] = [png]) {
+  const body = new FormData();
+  for (const [key, value] of Object.entries({ ...guest.scope, tab: guest.socket.id!, clientId, text: "" })) {
+    body.set(key, value);
+  }
+  for (const file of files) body.append("file", new Blob([new Uint8Array(file)], { type: "image/png" }), "photo.png");
+  return fetch(new URL("/chat/attachments", guest.url), { method: "POST", headers: { cookie: guest.cookie }, body });
+}
+
+function open(guest: Participant, messageId: string) {
+  return fetch(new URL("/chat/attachments/open", guest.url), {
+    method: "POST",
+    headers: { cookie: guest.cookie, "Content-Type": "application/json" },
+    body: JSON.stringify({ ...guest.scope, tab: guest.socket.id, messageId }),
+  });
+}
+
+test("a private photo is part of the message and both participants can reopen it", async (context) => {
+  const [owner, peer] = await pair(context);
+  assert.ok(owner && peer);
+  const response = await upload(owner);
+  assert.equal(response.status, 200);
+  const saved = chatSendReplySchema.parse(await response.json());
+  assert.ok(saved.ok);
+  const { id, attachment } = saved.message;
+  assert.deepEqual(attachment, { type: "image/png", bytes: png.length });
+  const history = await peer.history();
+  assert.ok(history.ok);
+  assert.deepEqual(history.messages[0]?.attachment, attachment);
+  for (const viewer of [peer, owner, peer]) {
+    const photo = await open(viewer, id);
+    assert.equal(photo.status, 200);
+    assert.equal(photo.headers.get("content-type"), "image/png");
+    assert.equal(photo.headers.get("cache-control"), "private, no-store");
+    assert.deepEqual(Buffer.from(await photo.arrayBuffer()), png);
+  }
+});
+
+test("one complete photo up to 10 MB is accepted regardless of the filename or content type claim", async (context) => {
+  const [owner, peer] = await pair(context);
+  assert.ok(owner && peer);
+  const exact = Buffer.alloc(10 * 1024 * 1024);
+  png.copy(exact);
+  for (const files of [[], [png, png], [Buffer.from("not a PNG")], [png.subarray(0, 42)], [Buffer.concat([exact, Buffer.from([0])])]]) {
+    const response = await upload(owner, randomUUID(), files);
+    assert.ok([400, 413].includes(response.status), `Expected attachment validation, got ${response.status}`);
+  }
+  assert.deepEqual(await peer.history(), { ok: true, messages: [], more: false });
+  const saved = chatSendReplySchema.parse(await (await upload(owner, randomUUID(), [exact])).json());
+  assert.ok(saved.ok);
+  assert.equal(saved.message.attachment?.bytes, exact.length);
+});
+
+test("concurrent retries leave a single private object and a single message", async (context) => {
+  const [owner, peer] = await pair(context);
+  assert.ok(owner && peer);
+  const clientId = randomUUID();
+  const replies = await Promise.all([0, 1].map(async () => chatSendReplySchema.parse(await (await upload(owner, clientId)).json())));
+  assert.ok(replies[0]?.ok);
+  assert.deepEqual(replies[1], replies[0]);
+  const updated = Buffer.concat([png, Buffer.from([0])]);
+  const conflicting = await upload(owner, clientId, [updated]);
+  assert.equal(conflicting.status, 400);
+  const history = await peer.history();
+  assert.ok(history.ok && history.messages.length === 1);
+
+  const config = new AppConfig(process.env).storage;
+  const storage = new S3Client(config);
+  context.after(() => storage.destroy());
+  const list = await storage.send(new ListObjectsV2Command({
+    Bucket: config.bucket, Prefix: `attachments/${owner.scope.conversationId}/`,
+  }));
+  assert.equal(list.Contents?.length, 1);
+  const key = list.Contents[0]?.Key;
+  assert.ok(key);
+  const anonymous = await fetch(new URL(`/${config.bucket}/${key}`, config.endpoint));
+  assert.equal(anonymous.status, 403);
+});
+
+test("a third Guest, a superseded tab and a departed participant cannot fetch photos", async (context) => {
+  const [owner, peer] = await pair(context);
+  assert.ok(owner && peer);
+  const response = await upload(owner);
+  const saved = chatSendReplySchema.parse(await response.json());
+  assert.ok(saved.ok);
+  const { id } = saved.message;
+  assert.equal((await open({ ...peer, cookie: await guest(peer.url) }, id)).status, 403);
+  const observer = await openTab(context, owner.url, owner.cookie, owner.group);
+  const watching = await observer.wait("matched");
+  assert.equal((await open({ ...owner, socket: observer.socket }, id)).status, 403);
+  const moved = await observer.command({ action: "transfer", version: watching.version });
+  assert.ok(moved.ok && moved.view.status === "matched");
+  assert.equal((await open(owner, id)).status, 403);
+  assert.equal((await upload(owner)).status, 403);
+  await peer.command({ action: "leave", pairId: peer.scope.pairId });
+  assert.equal((await open(peer, id)).status, 403);
+});
+
+test("Next invalidates the original upload scope and keeps the old photo out of the next Match", async (context) => {
+  const [owner, peer] = await pair(context);
+  assert.ok(owner && peer);
+  const saved = chatSendReplySchema.parse(await (await upload(owner)).json());
+  assert.ok(saved.ok);
+  const first = await owner.wait("matched");
+  const next = await owner.command({ action: "next", pairId: owner.scope.pairId });
+  assert.ok(next.ok);
+  const newPartner = await player(context, owner.url, "US", "BR");
+  await newPartner.start();
+  for (const guest of [owner, newPartner]) {
+    const { attemptId } = await guest.wait("connecting", guest === owner ? first.version : -1);
+    await guest.command({ action: "acknowledge", attemptId });
+  }
+  const { conversationId, pairId } = await owner.wait("matched", first.version);
+  assert.ok(conversationId && conversationId !== owner.scope.conversationId);
+  assert.equal((await upload(owner)).status, 403);
+  assert.equal((await open(owner, saved.message.id)).status, 403);
+  assert.equal((await open({ ...owner, scope: { conversationId, pairId } }, saved.message.id)).status, 403);
+  const history = await owner.socket.timeout(3_000).emitWithAck("chat:history", { conversationId, pairId, after: 0 });
+  assert.deepEqual(history, { ok: true, messages: [], more: false });
+});
