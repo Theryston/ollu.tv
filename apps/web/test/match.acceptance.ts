@@ -115,11 +115,9 @@ for (const [mode, country] of [["voice", "AT"], ["video", "SK"]] as const) {
       await expect(page.getByRole("heading", { name: "Match found" })).toBeVisible();
       await expect(peer.getByRole("heading", { name: "Encontramos alguém" })).toBeVisible();
       for (const guest of [page, peer]) {
-        if (mode === "voice") {
-          await expect(guest.getByRole("button", { name: /^(Retry microphone|Tentar usar o microfone novamente)$/ })).toBeEnabled();
-          await expect(guest.getByText(/^(Your microphone is unavailable|Seu microfone está indisponível)$/)).toBeVisible();
-          await expect(guest.getByText(/^(Partner's microphone is unavailable|Microfone da outra pessoa indisponível)$/)).toBeVisible();
-        }
+        await expect(guest.getByRole("button", { name: /^(Retry microphone|Tentar usar o microfone novamente)$/ })).toBeEnabled();
+        await expect(guest.getByText(/^(Your microphone is unavailable|Seu microfone está indisponível)$/)).toBeVisible();
+        await expect(guest.getByText(/^(Partner's microphone is unavailable|Microfone da outra pessoa indisponível)$/)).toBeVisible();
         await expect(guest.getByRole("button", { name: /^(Report|Denunciar)$/ })).toBeDisabled();
         const camera = guest.getByRole("button", { name: /^(Turn off camera|Desligar câmera)$/ });
         if (mode === "video") await expect(camera).toBeDisabled();

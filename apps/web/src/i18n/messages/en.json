@@ -46,6 +46,8 @@
     "delivered": "Message delivered",
     "read": "Message read",
     "mic": "Mute microphone",
+    "micPending": "Waiting for your microphone",
+    "remoteMicPending": "Waiting for partner’s microphone",
     "unmuteMic": "Unmute microphone",
     "unmuteSpeaker": "Unmute sound",
     "micMuted": "Your microphone is muted",

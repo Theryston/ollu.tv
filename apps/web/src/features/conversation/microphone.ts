@@ -1,9 +1,10 @@
 import type { MicrophoneState } from "@ollu/contracts";
 import { Track, type LocalParticipant, type LocalTrackPublication } from "livekit-client";
+import { isDisabled, setDisabled } from "./call-preferences";
 
 // Only a silent sender may reach the recorder before its track SID is acknowledged.
 export class Microphone {
-  private muted = false;
+  private muted = isDisabled("microphone");
   private pending = false;
   private generation = 0;
   private input?: MediaStreamTrack;
@@ -31,6 +32,7 @@ export class Microphone {
   toggle() {
     if (this.stopped) return;
     this.muted = this.state === "live" || this.state === "pending";
+    setDisabled("microphone", this.muted);
     if (this.muted) {
       this.generation++;
       this.pending = false;

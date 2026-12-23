@@ -257,6 +257,8 @@ export function ConversationPreview({
         <div className="@container mt-(--gap) max-[800px]:col-span-full">
           {call && (
             <div role="status" className="flex flex-wrap justify-center gap-x-3 text-center text-xs text-muted-foreground [&>span]:pb-2">
+              {call.microphoneState === "pending" && <span>{t("micPending")}</span>}
+              {call.remoteMicrophoneState === "pending" && <span>{t("remoteMicPending")}</span>}
               {call.microphoneState === "muted" && <span>{t("micMuted")}</span>}
               {call.remoteMicrophoneState === "muted" && <span>{t("remoteMicMuted")}</span>}
               {call.microphoneState === "unavailable" && <span>{t("micUnavailable")}</span>}

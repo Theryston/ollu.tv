@@ -1,6 +1,7 @@
 import { callReplySchema, type CallState, type CallSync, type ConversationScope, type MicrophoneState } from "@ollu/contracts";
 import { Room, RoomEvent, Track, type RemoteTrack } from "livekit-client";
 import type { Socket } from "socket.io-client";
+import { isDisabled, setDisabled } from "./call-preferences";
 import { Camera } from "./camera";
 import { Microphone } from "./microphone";
 
@@ -22,7 +23,7 @@ export class CallSession {
   private remoteCamera?: RemoteTrack;
   private readonly tab;
   private readonly playback = new Map<RemoteTrack, HTMLMediaElement>();
-  private soundMuted = false;
+  private soundMuted = isDisabled("sound");
   private attemptId?: string;
   private connected = false;
   private stopped = false;
@@ -94,6 +95,7 @@ export class CallSession {
   private toggleSound = () => {
     if (this.stopped) return;
     this.soundMuted = !this.soundMuted;
+    setDisabled("sound", this.soundMuted);
     for (const element of this.playback.values()) element.muted = this.soundMuted;
     this.update({ soundMuted: this.soundMuted, resumeSound: undefined });
     if (!this.soundMuted) this.resumeSound();

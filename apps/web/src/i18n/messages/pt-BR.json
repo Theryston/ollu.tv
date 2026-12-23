@@ -46,6 +46,8 @@
     "delivered": "Mensagem entregue",
     "read": "Mensagem lida",
     "mic": "Silenciar microfone",
+    "micPending": "Aguardando seu microfone",
+    "remoteMicPending": "Aguardando o microfone da outra pessoa",
     "unmuteMic": "Ativar microfone",
     "unmuteSpeaker": "Ativar áudio",
     "micMuted": "Seu microfone está silenciado",
