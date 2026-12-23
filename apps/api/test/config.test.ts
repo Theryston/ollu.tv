@@ -110,3 +110,18 @@ test("recorders and the API use separate endpoints for the same private bucket",
   assert.throws(() => new AppConfig({ ...defaults, LIVEKIT_URL: "https://invalid" }), /LIVEKIT_URL/);
   assert.throws(() => new AppConfig({ ...defaults, S3_FORCE_PATH_STYLE: "no" }), /S3_FORCE_PATH_STYLE/);
 });
+
+test("the documented S3 setup directs both API and recorder to the regional endpoint", () => {
+  const endpoint = "https://s3.us-east-1.amazonaws.com";
+  const config = new AppConfig({
+    ...defaults,
+    S3_BUCKET: "synthetic-history",
+    S3_ENDPOINT: endpoint,
+    S3_EGRESS_ENDPOINT: endpoint,
+    S3_REGION: "us-east-1",
+    S3_FORCE_PATH_STYLE: "false",
+  });
+  assert.equal(config.storage.endpoint, endpoint);
+  assert.equal(config.livekit.egressEndpoint, endpoint);
+  assert.equal(config.storage.forcePathStyle, false);
+});
