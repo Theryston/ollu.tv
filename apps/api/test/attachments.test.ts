@@ -17,15 +17,26 @@ before(() => {
 type Participant = Awaited<ReturnType<typeof pair>>[number];
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
 
-function upload(guest: Participant, clientId = randomUUID(), files: (Uint8Array | Blob)[] = [png], viewOnce = false) {
+function upload(guest: Participant, clientId = randomUUID(), files: (Uint8Array | Blob)[] = [png], viewOnce = false, text = "") {
   const body = new FormData();
-  for (const [key, value] of Object.entries({ ...guest.scope, tab: guest.socket.id!, clientId, text: "" })) {
+  for (const [key, value] of Object.entries({ ...guest.scope, tab: guest.socket.id!, clientId, text })) {
     body.set(key, value);
   }
   if (viewOnce) body.set("viewOnce", "true");
   for (const file of files) body.append("file", file instanceof Blob ? file : new Blob([new Uint8Array(file)], { type: "image/png" }), "photo.png");
   return fetch(new URL("/chat/attachments", guest.url), { method: "POST", headers: { cookie: guest.cookie }, body });
 }
+
+test("a multipart line break counts once at the caption limit", async (context) => {
+  const [owner] = await pair(context);
+  const caption = "a".repeat(999) + "\n" + "b".repeat(1000);
+  const response = await upload(owner!, randomUUID(), [png], false, caption);
+  assert.equal(response.status, 200);
+  const saved = chatSendReplySchema.parse(await response.json());
+  assert.ok(saved.ok);
+  assert.equal(saved.message.text, caption);
+  assert.equal((await upload(owner!, randomUUID(), [png], false, caption + "x")).status, 400);
+});
 
 function attachmentRequest(guest: Participant, messageId: string, route: string, extra: object = {}) {
   return fetch(new URL(`/chat/attachments/${route}`, guest.url), {

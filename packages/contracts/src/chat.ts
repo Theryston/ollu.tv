@@ -3,7 +3,7 @@ import { conversationScopeSchema } from "./conversation.ts";
 
 export const chatTextLimit = 2_000;
 // Count code points so a supplementary-plane emoji occupies one character.
-export const chatTextSchema = z.string().refine((text) =>
+export const chatTextSchema = z.string().transform(text => text.replace(/\r\n?/g, "\n")).refine((text) =>
   text.length <= chatTextLimit * 2 && [...text].length <= chatTextLimit &&
   !!text.trim() && !text.includes("\0") && !/\p{Surrogate}/u.test(text));
 
