@@ -41,8 +41,12 @@ test("one tab takes over a search, responds in the background and hands the same
     await expect(take).toBeVisible();
     await expect(tab.getByRole("button", { name: "Sair", exact: true })).toHaveCount(0);
     await expect(page.getByText("Salvador, Brazil", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Leave", exact: true }).click();
-    await expect(partner.getByRole("heading", { name: "The other person left" })).toBeVisible();
+    await partner.getByRole("button", { name: "Leave", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Searching" })).toBeVisible();
+    await expect(tab.getByRole("heading", { name: "Buscando" })).toBeVisible();
+    await expect(take).toBeVisible();
+    await expect(tab.getByRole("button", { name: "Cancelar" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(tab.getByRole("button", { name: "Começar a conversar" })).toBeVisible();
     await expect(page).toHaveTitle(home);
     await expect(tab).toHaveTitle(localizedHome);

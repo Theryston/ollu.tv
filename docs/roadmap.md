@@ -33,7 +33,7 @@ Checked items are complete in the local build. Guests can [find a partner](produ
 - [x] Offer **Change country or mode** after 20 seconds and preserve the queue position on **Keep waiting**.
 - [x] Require both controlling tabs to acknowledge a Reservation before confirming a Match.
 - [x] Support control transfer between tabs and [recovery after disconnection](adr/0001-matchmaking-by-country-room.md#reservation-and-recovery).
-- [x] Let **Next** restart the Search only for the Guest who chose it. Let **Leave** return that Guest home.
+- [x] Let **Next** restart the Search and **Leave** return the Guest home. Automatically restart the other Guest’s Search in both cases.
 - [x] Test [presence](presence-capacity.md) and [matchmaking](matchmaking-capacity.md) with 5,000 connections across two API instances.
 
 ### Text chat

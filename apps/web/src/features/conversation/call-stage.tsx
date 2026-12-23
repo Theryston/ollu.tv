@@ -3,6 +3,7 @@ import Image from "next/image";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { SelfView } from "./self-view";
 
 // Interleaved orbits give the voice placeholder its shape without sampling audio.
 function VoiceOrb() {
@@ -21,16 +22,10 @@ function VoiceOrb() {
 }
 
 function VideoFrame({ remote, self }: { remote: ReactNode; self: ReactNode }) {
-  const t = useTranslations("home.origins");
   return (
     <>
       {remote}
-      <div data-enter className="absolute right-(--gap) bottom-(--gap) grid aspect-4/3 w-[clamp(min(30cqw,90px),min(34cqw,33cqh),220px)] place-items-center overflow-hidden rounded-lg border border-white/60 bg-[#101716] shadow-lg lg:rounded-xl lg:border-2">
-        {self}
-        <span className="absolute bottom-1 left-1 rounded-sm bg-black/60 px-1.5 py-0.5 text-[10px] font-medium backdrop-blur-sm lg:bottom-2 lg:left-2 lg:rounded-md lg:px-2 lg:py-1 lg:text-xs">
-          {t("you")}
-        </span>
-      </div>
+      <SelfView>{self}</SelfView>
     </>
   );
 }
@@ -61,17 +56,17 @@ export function CallStage({ mode, place, samples }: StageProps) {
             </div>
           )}
           self={samples
-            ? <Image src="/preview/self.webp" alt={t("selfImage")} fill unoptimized loading="eager" className="object-cover" />
+            ? <Image src="/preview/self.webp" alt={t("selfImage")} fill unoptimized loading="eager" draggable={false} className="pointer-events-none object-cover" />
             : <VideoOff aria-hidden size={24} />}
         />
       ) : <VoiceOrb />}
-      <div data-enter className="absolute top-(--gap) left-(--gap) flex items-center gap-1.5 rounded-md bg-black/60 px-2 py-1.5 text-xs font-medium tabular-nums backdrop-blur-md lg:gap-2 lg:px-3 lg:text-sm">
+      <div data-enter className="absolute top-(--gap) left-(--gap) flex items-center gap-1.5 rounded-md bg-black/60 px-2 py-1.5 text-xs font-medium tabular-nums backdrop-blur-md peer-data-[side=left]:right-(--gap) peer-data-[side=left]:left-auto lg:gap-2 lg:px-3 lg:text-sm">
         <AudioLines aria-hidden size={17} className="text-[#c8f983]" />
         {samples ? "02:18" : "00:00"}
       </div>
       <div data-enter className={cn("absolute flex items-center gap-1.5 font-semibold tracking-tight text-shadow-md",
         mode === "video"
-          ? "bottom-(--gap) left-(--gap) max-w-[54%] text-sm lg:text-[17px]"
+          ? "bottom-(--gap) left-(--gap) max-w-[54%] text-sm peer-data-[side=left]:right-(--gap) peer-data-[side=left]:left-auto lg:text-[17px]"
           : "top-[calc(46cqh+min(35cqmin,216px))] left-1/2 max-w-[88%] -translate-1/2 text-[clamp(16px,4cqmin,24px)]")}>
         <MapPin aria-hidden className="size-4 shrink-0 lg:size-[18px]" />
         <span className="truncate" title={place}>{place}</span>

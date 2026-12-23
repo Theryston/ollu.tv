@@ -31,9 +31,12 @@
     "failed": "Could not update the simulation. Please try again."
   },
   "conversation": {
-    "preview": "Preview",
-    "viewGlobe": "View globe",
-    "back": "Back to conversation",
+    "label": "Conversation",
+    "leaveTitle": "Leave this conversation?",
+    "leaveDescription": "This will end the conversation and take you back to the homepage.",
+    "stay": "Stay",
+    "confirmLeave": "Leave conversation",
+    "selfViewMove": "Move your camera. Drag it, tap to switch corners, or use the arrow keys.",
     "report": "Report",
     "chat": "Chat",
     "hide": "Hide chat",

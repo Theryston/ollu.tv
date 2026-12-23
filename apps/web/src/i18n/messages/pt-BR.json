@@ -31,9 +31,12 @@
     "failed": "Não foi possível atualizar a simulação. Tente novamente."
   },
   "conversation": {
-    "preview": "Prévia",
-    "viewGlobe": "Ver globo",
-    "back": "Voltar à conversa",
+    "label": "Conversa",
+    "leaveTitle": "Sair da conversa?",
+    "leaveDescription": "A conversa será encerrada e você voltará à página inicial.",
+    "stay": "Continuar aqui",
+    "confirmLeave": "Sair da conversa",
+    "selfViewMove": "Mover sua câmera. Arraste, toque para trocar de canto ou use as setas do teclado.",
     "report": "Denunciar",
     "chat": "Chat",
     "hide": "Ocultar chat",

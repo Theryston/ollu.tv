@@ -74,6 +74,14 @@ Expand the same globe to full screen as **Start chatting** sends a green pulse t
 
 See the [desktop and mobile examples](../../docs/matchmaking-globe.md) and [queue rules](../../docs/adr/0001-matchmaking-by-country-room.md#queue-order).
 
+## Conversation screens
+
+Reveal the Conversation from the confirmed destination. Keep the logo visible and ask for confirmation when a Guest uses it to leave. The **Leave** button exits directly.
+
+Text keeps the chat open. In Voice and Video, show the chat alongside the call on wide screens. Start with the chat closed on phones and use a single toggle in the call controls. Animate the panel and call frame together, skipping motion when requested. Keep the controls reachable while the panel is open.
+
+In Video, keep the self view inside the other person's frame. Snap it to the nearest corner after dragging and keep that corner when the frame resizes. Support taps and arrow keys. Move the timer and location out of its way.
+
 ## Interaction patterns
 
 | Pattern | Guidance |
@@ -108,4 +116,4 @@ Both projections use the same approximate city markers. Keep one [country point]
 
 The globe targets [30 fps during movement](../../docs/globe-performance.md). Draw up to 192 markers plus the viewer, or 96 plus the viewer below 470 px of map width. If visible camera movement falls below the target for 1.2 seconds, reduce pixel density, remove point glow and keep up to 12 cities in the selected country and one marker per other country. A second slow interval switches to Canvas 2D. Preserve the viewer's marker, location and group totals, camera and controls throughout.
 
-Use these foundations for subsequent screens. The detailed layouts for Conversations, Accounts, and moderation are open.
+Use these foundations for subsequent screens. The detailed layouts for Accounts and moderation are open.

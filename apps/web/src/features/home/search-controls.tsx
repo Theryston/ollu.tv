@@ -44,19 +44,16 @@ export function SearchControls({ group, active, timerStart, disconnected, failed
         )}
       </div>
       {partner ? (
-        <>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <p className="text-sm font-medium wrap-anywhere">
-              {[partner.city, countryName(partner.country, locale)].filter(Boolean).join(", ")}
-            </p>
-            {partner.simulated && (
-              <span className="rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-foreground">
-                {t("search.simulated")}
-              </span>
-            )}
-          </div>
-          <p className="text-sm text-muted-foreground">{t("search.limitation")}</p>
-        </>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <p className="text-sm font-medium wrap-anywhere">
+            {[partner.city, countryName(partner.country, locale)].filter(Boolean).join(", ")}
+          </p>
+          {partner.simulated && (
+            <span className="rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-foreground">
+              {t("search.simulated")}
+            </span>
+          )}
+        </div>
       ) : (
         <p className="text-sm font-medium">{countryName(group.countryRoom, locale)} · {t(`modes.${group.mode}`)}</p>
       )}

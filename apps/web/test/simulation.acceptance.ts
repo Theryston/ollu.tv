@@ -61,7 +61,7 @@ test("a separate browser can simulate online activity, queued partners, Next and
     await expect(page.getByRole("heading", { name: /Waiting for someone new|Aguardando alguém novo/ })).toBeVisible();
     await expect(page.getByText(/^Recife, Bra[sz]il$/)).toBeVisible({ timeout: 20_000 });
     await dialog.getByRole("button", { name: /Remove all|Remover todos/ }).click();
-    await expect(page.getByRole("heading", { name: /The other person left|A outra pessoa saiu/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Searching|Buscando/ })).toBeVisible();
     await expect(page.getByRole("status", { name: /Online now|Online agora/ })).toContainText("1 online");
   } finally {
     await controller.close();

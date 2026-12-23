@@ -87,7 +87,7 @@ Run `nub run dev` and choose **Simulate presence** below the globe on [localhost
 - **Online only** is the default. These visitors contribute to the globe and totals. **In queue** also enters them in matchmaking. Each has a distinct temporary identity and can pair only with a testing Guest. The simulator acknowledges its side automatically and the result says **Simulated visitor**. **Next** returns that same visitor to the queue.
 - **Remove all** clears every simulated visitor created by this tab across groups. Each tab can create up to 50 temporary visitors. They disappear when the tab reloads or disconnects. If the API worker stops abruptly, their leases expire within 12 seconds of the last renewal. No Account or Guest session is created for them.
 
-To [test the queue](apps/web/test/simulation.acceptance.ts) on an empty instance, use two browser profiles in Text. Set **My location** to Bogotá in each. In the first, add Salvador targeting Colombia with **Online only**. In the second, select Brazil and start. You should see activity while searching. In the first, switch to **In queue** and add Recife. After the match, add Manaus. **Next** in the second profile should find Manaus. Choose **Next** again to see **Waiting for someone new** before Recife returns. **Remove all** in the first profile should show a departure in the second.
+To [test the queue](apps/web/test/simulation.acceptance.ts) on an empty instance, use two browser profiles in Text. Set **My location** to Bogotá in each. In the first, add Salvador targeting Colombia with **Online only**. In the second, select Brazil and start. You should see activity while searching. In the first, switch to **In queue** and add Recife. After the match, add Manaus. **Next** in the second profile should find Manaus. Choose **Next** again to see **Waiting for someone new** before Recife returns. **Remove all** in the first profile should put the second profile back in the queue.
 
 The web simulator requires a development build and direct loopback access to both applications. The API requires a local allowed Origin, a Guest connection, and development mode with no trusted proxies. Isolated integration tests can enable the same controls with `NODE_ENV=test` and `LOCAL_TEST_ORIGINS=true`. Production ignores simulation commands.
 
@@ -137,7 +137,7 @@ Continue the [two-window example](#guest-presence) with both Guests targeting Br
 
 1. In Salvador, choose **Start chatting** and confirm 18+ if prompted. The globe expands to **Searching**. The Guest in New York is online, but Salvador is still looking in Brazil.
 2. In Salvador's expanded globe, click or tap the highlighted United States. The timer restarts at zero and Video stays selected. The route now leads to New York. The Guest there still needs to join the queue.
-3. In New York, choose **Start chatting** and confirm 18+ if prompted. Both windows should reach **Match found**. Choose **Next** in one window. Only that Guest starts searching again.
+3. In New York, choose **Start chatting** and confirm 18+ if prompted. Both windows should reach **Match found**. Choose **Next** in one window. Both Guests start searching again with their previous choices. If nobody else is available, both see **Waiting for someone new**.
 
 The [age confirmation migration](apps/api/drizzle/0005_guest-age-confirmation.sql) leaves existing Guests unconfirmed. The first successful `POST /guest/confirm-age` with `{"ageConfirmed":true}` saves the declaration in PostgreSQL. Each press of **Start chatting** checks `ageConfirmed` through `POST /guest/session`. Confirmation carries across visits, tabs and Modes for that Guest Identity. **Safety** keeps the history and recording disclosure available.
 
@@ -156,13 +156,15 @@ During **Searching** or **Waiting for someone new**, the connected controlling t
 | Connecting | The target is fixed. The server reserves both Guests for up to five seconds. Both tabs acknowledge automatically. **Cancel**, Escape and browser Back work until confirmation. |
 | Match found | The result shows the partner’s estimated country and, when available, city. **Next** starts a fresh search with the same choices. **Leave** returns home. |
 | Search paused / Reconnecting | A disconnected Guest has 30 seconds to reclaim a queue position or 15 seconds to recover a confirmed pair. The connected partner can still use **Next** or **Leave**. |
-| The other person left | Choose **Search again** or **Back to homepage**. |
+| The other person left | The controlling tab automatically starts a new Search in the same Country Room and Mode. If that fails, choose **Search again** or **Back to homepage**. |
 
 See the [desktop and mobile globe checks](docs/matchmaking-globe.md) and [two-instance queue measurements](docs/matchmaking-capacity.md) for reproduction steps and limitations.
 
 ### Preview the conversation screens
 
-With the web development server running, open [Video](http://127.0.0.1:3000/en/preview/video), [Voice](http://127.0.0.1:3000/en/preview/voice) or [Text](http://127.0.0.1:3000/en/preview/text). Use `/pt-br/` in place of `/en/` for Brazilian Portuguese. These development routes use a sample match from Salvador to Lisbon. **Next** replays the transition. **View globe** opens the route. **Leave** returns home.
+With the web development server running, open [Video](http://127.0.0.1:3000/en/preview/video), [Voice](http://127.0.0.1:3000/en/preview/voice) or [Text](http://127.0.0.1:3000/en/preview/text). Use `/pt-br/` in place of `/en/` for Brazilian Portuguese. These development routes use a sample match from Salvador to Lisbon. **Next** replays the transition. **Leave** returns home. Clicking the logo asks for confirmation before leaving.
+
+In Video and Voice, the bottom chat button opens and closes the panel. It starts closed on phones. In Video, drag the self view and release it to snap to the closest corner. Tap it to cycle through the corners or use the arrow keys.
 
 After a confirmed Match, the controlling tab shows the same layout with the partner’s estimated location. Only the development previews and simulated visitors use fictional messages and camera stills. Media, messaging and reporting controls are disabled. **Next** and **Leave** keep their matchmaking behavior.
 

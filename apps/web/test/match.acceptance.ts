@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { enter, holdAcknowledgments } from "./match-helpers";
 
-test("two independent browsers automatically confirm a Video match and can leave or search again", async ({
-  page, browser, baseURL,
+test("confirming an exit from the logo leaves Video and automatically requeues the partner", async ({
+  page, browser, baseURL, isMobile,
 }, info) => {
   const peer = await browser.newPage({
     viewport: page.viewportSize(), colorScheme: "dark", reducedMotion: "reduce",
@@ -26,23 +26,38 @@ test("two independent browsers automatically confirm a Video match and can leave
     replies.shift()!();
     await expect(page.getByRole("heading", { name: "Match found" })).toBeVisible();
     await expect(peer.getByRole("heading", { name: "Encontramos alguém" })).toBeVisible();
-    await expect(page.getByText("Chat and calls are unavailable in this release.")).toBeVisible();
-    const preview = page.getByRole("region", { name: "Preview" });
-    await expect(preview.getByRole("img")).toHaveCount(0);
-    await expect(preview.getByRole("list")).toHaveCount(0);
-    await expect(preview.getByRole("textbox")).toBeDisabled();
+    const conversation = page.getByRole("region", { name: "Conversation", exact: true });
+    await expect(conversation).toBeVisible();
+    await expect(conversation.getByText("Preview", { exact: true })).toHaveCount(0);
+    await expect(conversation.getByRole("button", { name: "View globe" })).toHaveCount(0);
+    if (isMobile) {
+      await expect(conversation.getByRole("region", { name: "Chat" })).toHaveCount(0);
+      await conversation.getByRole("button", { name: "Show chat" }).click();
+    }
+    await expect(conversation.getByRole("button", { name: "Hide chat" })).toHaveCount(1);
+    await expect(conversation.getByText("Chat and calls are unavailable in this release.")).toBeVisible();
+    await expect(conversation.getByRole("img")).toHaveCount(0);
+    await expect(conversation.getByRole("list")).toHaveCount(0);
+    await expect(conversation.getByRole("textbox")).toBeDisabled();
     await expect(peer.getByText("Salvador, Brasil", { exact: true })).toBeVisible();
     if (shots) await peer.screenshot({ path: `${shots}/matched-${info.project.name}.png` });
     for (const visitor of [page, peer]) {
       expect(await visitor.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     }
-    await page.getByRole("button", { name: "Leave", exact: true }).click();
+    const logo = conversation.getByRole("button", { name: "ollu.tv", exact: true });
+    await logo.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(logo).toBeFocused();
+    await expect(peer.getByRole("region", { name: "Conversa", exact: true })).toBeVisible();
+    await logo.press("Enter");
+    await dialog.getByRole("button", { name: "Leave conversation" }).click();
     await expect(page.getByRole("button", { name: "Start chatting" })).toBeVisible();
-    await expect(peer.getByRole("heading", { name: "A outra pessoa saiu" })).toBeVisible();
-    await expect(peer.getByRole("button", { name: "Voltar à página inicial" })).toBeVisible();
-    if (shots) await peer.screenshot({ path: `${shots}/departed-${info.project.name}.png` });
-    await peer.getByRole("button", { name: "Buscar de novo" }).click();
     await expect(peer.getByRole("heading", { name: "Buscando" })).toBeVisible();
+    await expect(peer.getByText("Brasil · Vídeo", { exact: true })).toBeVisible();
+    await expect(peer.getByRole("button", { name: "Buscar de novo" })).toHaveCount(0);
+    if (shots) await peer.screenshot({ path: `${shots}/requeued-${info.project.name}.png` });
     await peer.keyboard.press("Escape");
     await expect(peer.getByRole("button", { name: "Começar a conversar" })).toBeVisible();
   } finally {
@@ -63,9 +78,6 @@ test("Next starts a fresh search and both recent partners can wait or cancel", a
     await expect(next).toBeInViewport();
     await expect(peer.getByRole("button", { name: "Próximo", exact: true })).toBeInViewport();
     await next.press("Enter");
-    await expect(page.getByRole("heading", { name: "Searching" })).toBeVisible();
-    await expect(peer.getByRole("heading", { name: "A outra pessoa saiu" })).toBeVisible();
-    await peer.getByRole("button", { name: "Buscar de novo" }).click();
     await expect(page.getByRole("heading", { name: "Waiting for someone new" })).toBeVisible();
     await expect(peer.getByRole("heading", { name: "Aguardando alguém novo" })).toBeVisible();
     const shots = process.env.OLLU_EVIDENCE_DIR;
@@ -105,7 +117,7 @@ for (const [mode, country] of [["voice", "AT"], ["video", "SK"]] as const) {
         expect(await guest.evaluate(() => sessionStorage.getItem("media-requested"))).toBeNull();
       }
       await page.getByRole("button", { name: "Leave", exact: true }).click();
-      await expect(peer.getByRole("heading", { name: "A outra pessoa saiu" })).toBeVisible();
+      await expect(peer.getByRole("heading", { name: "Buscando" })).toBeVisible();
     } finally {
       await peer.close();
     }
@@ -131,7 +143,8 @@ test("a different Mode and a one-sided country choice stay queued while a recipr
     await enter(peer, baseURL!, "en", "PL", "CZ", "text");
     for (const guest of [page, peer]) {
       await expect(guest.getByRole("heading", { name: "Match found" })).toBeVisible();
-      await expect(guest.getByRole("button", { name: "View globe" })).toBeVisible();
+      await expect(guest.getByRole("region", { name: "Chat", exact: true })).toBeVisible();
+      await expect(guest.getByRole("button", { name: "View globe" })).toHaveCount(0);
       await expect(guest.getByRole("button", { name: /microphone|camera/i })).toHaveCount(0);
     }
     for (const guest of [otherMode, otherCountry]) {

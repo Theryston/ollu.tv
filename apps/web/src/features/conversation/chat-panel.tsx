@@ -1,4 +1,4 @@
-import { CheckCheck, ImagePlus, MessageSquareMore, PanelRightClose, SendHorizontal, Smile } from "lucide-react";
+import { CheckCheck, ImagePlus, MessageSquareMore, SendHorizontal, Smile } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -13,7 +13,6 @@ export type Message = {
 type ChatProps = {
   messages: readonly Message[];
   place?: string;
-  close?: () => void;
 };
 
 function Composer() {
@@ -68,22 +67,15 @@ function ConversationStart({ empty }: { empty: boolean }) {
   );
 }
 
-export function ChatPanel({ messages, place, close }: ChatProps) {
+export function ChatPanel({ messages, place }: ChatProps) {
   const t = useTranslations("conversation");
   const empty = messages.length === 0;
 
   return (
-    <section className={cn("grid min-h-0 min-w-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] rounded-xl border border-border bg-card",
-      close && "min-[560px]:col-start-2 min-[560px]:row-start-1 sm:row-span-2")} aria-label={t("chat")}>
+    <section className="grid min-h-0 min-w-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] rounded-xl border border-border bg-card" aria-label={t("chat")}>
       <header className="flex min-h-11 items-center gap-2 border-b border-divider pr-2 pl-4 lg:min-h-15 lg:pr-3 lg:pl-5">
         <MessageSquareMore aria-hidden size={19} className="text-primary" />
         <h4 className="text-base font-semibold tracking-tight">{t("chat")}</h4>
-        {close && (
-          <Button size="icon" variant="ghost" className="ml-auto size-11 text-muted-foreground"
-            onClick={close} title={t("hide")} aria-label={t("hide")}>
-            <PanelRightClose aria-hidden className="size-[18px]" />
-          </Button>
-        )}
         {place && <span className="mr-2 ml-auto truncate text-sm font-medium text-muted-foreground" title={place}>{place}</span>}
       </header>
       <div className="flex flex-col-reverse overflow-y-auto overscroll-contain px-3 outline-offset-[-3px] outline-ring [container-type:size] focus-visible:outline-2 lg:px-5" tabIndex={empty ? undefined : 0}>

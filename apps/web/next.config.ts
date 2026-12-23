@@ -14,6 +14,8 @@ if (apiUrl !== undefined) {
 const lan = process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_LAN_IP;
 const nextConfig: NextConfig = {
   allowedDevOrigins: lan ? [lan] : undefined,
+  // The floating development badge can cover the logo and call controls on phones.
+  devIndicators: false,
   transpilePackages: ["@ollu/contracts"],
   agentRules: false,
   experimental: { agentUpgrade: false },

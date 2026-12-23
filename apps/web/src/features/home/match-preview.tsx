@@ -1,7 +1,7 @@
 "use client";
 
 import type { CountryRoom, MatchView } from "@ollu/contracts";
-import { ArrowLeft, LocateFixed, Minus, Plus } from "lucide-react";
+import { LocateFixed, Minus, Plus } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useLocale, useTranslations } from "next-intl";
 import { Component, type CSSProperties, type ReactNode, Suspense, useCallback, useEffect, useId, useMemo, useState } from "react";
@@ -54,7 +54,6 @@ export function MatchPreview({
   const t = useTranslations("home.globe");
   const locale = useLocale();
   const status = useTranslations("home.search");
-  const chat = useTranslations("conversation");
   const [renderer, setRenderer] = useState<"globe" | "map" | "unavailable">("globe");
   const [simplified, setSimplified] = useState(false);
   const simplify = useCallback(() => setSimplified(true), []);
@@ -68,9 +67,8 @@ export function MatchPreview({
   const state = typeof searchState === "string" ? searchState : searchState.status;
   const expanded = state !== "idle";
   const pair = typeof searchState !== "string" && "partner" in searchState ? searchState : undefined;
-  const [exploringPair, setExploringPair] = useState<string>();
   const confirmed = pair?.status === "matched" && pair.controls && presence.status === "live" ? pair : null;
-  const inConversation = !!confirmed && exploringPair !== confirmed.pairId;
+  const inConversation = !!confirmed;
   const title = pair && status(presence.status === "stale" ? "reconnecting" : pair.status);
   useEffect(() => {
     if (!title) return;
@@ -210,19 +208,12 @@ export function MatchPreview({
       )}
       {expanded && !inConversation && (
         <div className={styles.actions} data-search-actions>
-          {confirmed && (
-            <Button type="button" variant="ghost" autoFocus className="mt-1 min-h-11 w-full text-primary"
-              onClick={() => setExploringPair(undefined)}>
-              <ArrowLeft aria-hidden /> {chat("back")}
-            </Button>
-          )}
           {controls}
         </div>
       )}
       {inConversation && (
         <ConversationPreview key={confirmed.pairId} mode={confirmed.group.mode} partner={confirmed.partner}
-          {...conversation} showGlobe={() => setExploringPair(confirmed.pairId)}
-          globeReady={ready || renderer === "unavailable"} />
+          {...conversation} globeReady={ready || renderer === "unavailable"} />
       )}
       {expanded && <span aria-hidden className={styles.pulse} data-pulse />}
     </figure>

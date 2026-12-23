@@ -1,4 +1,4 @@
-export function Wordmark() {
+export function Wordmark({ compact = false }: { compact?: boolean }) {
   return (
     <span className="flex items-center gap-2 text-[25px] leading-none font-[760] tracking-[-.075em] max-[361px]:gap-1.5 max-[361px]:text-[22px]">
       <svg
@@ -20,7 +20,7 @@ export function Wordmark() {
           transform="rotate(158 19.5 12.5)"
         />
       </svg>
-      ollu.tv
+      <span className={compact ? "max-[390px]:sr-only" : undefined}>ollu.tv</span>
     </span>
   );
 }

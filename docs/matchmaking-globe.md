@@ -12,7 +12,7 @@ The [launch checks](../apps/web/test/launch.acceptance.ts) measure the canvas ed
 
 During **Searching** and **Waiting for someone new**, the controlling tab can click or tap another [available country](adr/0001-matchmaking-by-country-room.md#country-availability). The globe stays expanded, the camera follows the new target and the queue position and timer reset. The Guest keeps their Origin and Mode. Dragging, zooming or tapping the current country, inactive land, water or **You** preserves the Search.
 
-The [two-Guest journey](../apps/web/test/search-globe.acceptance.ts) starts with Toronto and Austin both targeting Canada. Toronto switches to the United States before the 20-second button appears. A route to Austin shows compatible activity. The pair can form once Austin starts searching. After **Next** and **Search again**, Toronto can switch back to Canada while waiting for someone new.
+The [two-Guest journey](../apps/web/test/search-globe.acceptance.ts) starts with Toronto and Austin both targeting Canada. Toronto switches to the United States before the 20-second button appears. A route to Austin shows compatible activity. The pair can form once Austin starts searching. After **Next**, both Guests automatically search again. Toronto can switch back to Canada while waiting for someone new.
 
 The [2D journey](../apps/web/test/search-map.acceptance.ts) starts with Australia selected, changes the target to Indonesia and verifies that browser Back returns to the homepage with Indonesia selected.
 
@@ -22,7 +22,7 @@ The target stays fixed from **Connecting** through **Match found**. The [reserva
 
 When both Guests acknowledge, the API freezes the rounded public markers for the pair. Each Guest receives a `route` in [their presence snapshot](../packages/contracts/src/presence.ts) for the duration of the Match. The route starts at the viewer's country reference when only their country is known. A country-only destination highlights the territory, and a shared city uses one point with two rings.
 
-The [two-instance city test](../apps/api/test/presence-city.test.ts) puts 192 other cities ahead of Salvador. The live preview omits Salvador, but the US Guest receives its marker after confirmation. An unrelated Guest receives no route, and leaving clears it. The browser check changes the partner's Origin from Tokyo to Sydney, then transfers control to another tab. The compatible online total changes while both tabs keep the Tokyo marker and route.
+The [two-instance city test](../apps/api/test/presence-city.test.ts) puts 192 other cities ahead of Salvador. The live preview omits Salvador, but the US Guest receives its marker after confirmation. An unrelated Guest receives no route, and leaving clears it. The controlling tab opens the Conversation screen as the globe focuses on the destination. A second tab can still inspect the route. The browser check transfers control and then changes the partner's Origin from Tokyo to Sydney. The compatible online total changes while the Conversation and the route still show Tokyo.
 
 ## Reproduce the visual checks
 

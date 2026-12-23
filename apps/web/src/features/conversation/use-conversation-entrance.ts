@@ -35,18 +35,30 @@ function reveal(room: HTMLElement) {
 export function useConversationEntrance(globeReady: boolean) {
   const room = useRef<HTMLElement>(null);
   const [waiting, setWaiting] = useState(!globeReady);
+  const skipped = useRef(false);
   // Only the first frame matters. Switching renderers later must not replay the match.
   if (waiting && globeReady) setWaiting(false);
 
   useLayoutEffect(() => {
     const element = room.current;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (!element || motion.matches) return;
+    if (!element || skipped.current) return;
     if (waiting) {
+      // A skipped entrance must stay skipped even if the globe loads later.
+      const skip = () => {
+        skipped.current = true;
+        setWaiting(false);
+      };
+      if (motion.matches) return skip();
       // A missing texture must never block the controls indefinitely.
       const fallback = window.setTimeout(() => setWaiting(false), 1500);
-      return () => clearTimeout(fallback);
+      motion.addEventListener("change", skip);
+      return () => {
+        clearTimeout(fallback);
+        motion.removeEventListener("change", skip);
+      };
     }
+    if (motion.matches) return;
     const animations = reveal(element);
     const skip = () => animations.forEach((animation) => animation.cancel());
     motion.addEventListener("change", skip);

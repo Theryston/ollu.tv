@@ -3,9 +3,15 @@ import { holdAcknowledgments, start, visit } from "./match-helpers";
 import { measureMotion } from "./measure-motion";
 import { slowMovement } from "./slow-movement";
 
-async function viewGlobe(page: Page) {
-  await page.getByRole("button", { name: /^(View globe|Ver globo)$/ }).click();
-  await expect(page.getByRole("button", { name: /^(Back to conversation|Voltar à conversa)$/ })).toBeVisible();
+// The controlling tab opens the Conversation. A second tab keeps the
+// confirmed destination visible, including after the opening animation.
+async function observeDestination(controller: Page) {
+  await expect(controller.getByRole("region", { name: /^(Conversation|Conversa)$/ })).toBeVisible();
+  const observer = await controller.context().newPage();
+  await observer.goto(controller.url());
+  await expect(observer.getByRole("button", { name: /^(Take control|Assumir controle)$/ })).toBeVisible();
+  await expect(observer.getByRole("application")).toHaveAttribute("aria-busy", "false");
+  return observer;
 }
 
 async function loseContext(page: Page) {
@@ -59,14 +65,13 @@ test("a reservation concentrates on the territory and cancellation restores the 
     await expect(page.getByText("Lisboa, Portugal", { exact: true })).toHaveCount(0);
     replies.shift()!();
     await expect(page.getByText("Lisboa, Portugal", { exact: true })).toBeVisible();
-    await viewGlobe(page);
-    await expect(globe.getByText("You", { exact: true })).toBeVisible();
-    await capture(page, "route");
-    await page.getByRole("button", { name: "Back to conversation" }).press("Enter");
-    await expect(page.getByRole("button", { name: "View globe" })).toBeVisible();
-    await expect(page.getByText("Lisboa, Portugal", { exact: true })).toBeVisible();
+    const observer = await observeDestination(page);
+    await expect(observer.getByRole("application").getByText("You", { exact: true })).toBeVisible();
+    await capture(observer, "route");
+    await observer.close();
+    await expect(page.getByRole("button", { name: "View globe" })).toHaveCount(0);
     await page.getByRole("button", { name: "Next", exact: true }).press("Enter");
-    await expect(page.getByRole("heading", { name: "Searching" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Waiting for someone new" })).toBeVisible();
     await expect(arc).toBeVisible();
     await expect(page.getByRole("button", { name: "Return to search" })).toHaveCount(0);
     await page.keyboard.press("Escape");
@@ -78,7 +83,8 @@ test("a reservation concentrates on the territory and cancellation restores the 
 test("an immediate shared-city match has one point and stays centered in both languages", async ({
   page, browser, baseURL, isMobile,
 }) => {
-  const peer = await browser.newPage({ viewport: page.viewportSize(), reducedMotion: "reduce", colorScheme: "dark" });
+  const peerContext = await browser.newContext({ viewport: page.viewportSize(), reducedMotion: "reduce", colorScheme: "dark" });
+  const peer = await peerContext.newPage();
   try {
     await Promise.all([
       visit(page, baseURL!, "recife", "BR"),
@@ -89,8 +95,8 @@ test("an immediate shared-city match has one point and stays centered in both la
     await start(page);
     await expect(page.getByRole("heading", { name: "Match found" })).toBeVisible();
     for (const [visitor, label] of [[page, "In your city"], [peer, "Na sua cidade"]] as const) {
-      await viewGlobe(visitor);
-      const globe = visitor.getByRole("application");
+      const observer = await observeDestination(visitor);
+      const globe = observer.getByRole("application");
       await expect(globe.getByText(label)).toBeVisible();
       const marker = globe.getByRole("img");
       await expect(marker).toHaveCount(1);
@@ -102,12 +108,13 @@ test("an immediate shared-city match has one point and stays centered in both la
       })).toBeLessThan(1);
       await expect(visitor.getByRole("button", { name: /^(Next|Próximo)$/ })).toBeInViewport();
       await expect(visitor.getByRole("button", { name: /Leave|Sair/, exact: true })).toBeInViewport();
-      await expect(visitor.getByRole("figure").getByText(/°/)).toHaveCount(0);
+      await expect(observer.getByRole("figure").getByText(/°/)).toHaveCount(0);
+      if (visitor === (isMobile ? peer : page)) await capture(observer, "shared-city");
+      await observer.close();
     }
-    await capture(isMobile ? peer : page, "shared-city");
     await page.getByRole("button", { name: "Leave", exact: true }).click();
   } finally {
-    await peer.close();
+    await peerContext.close();
   }
 });
 
@@ -131,14 +138,16 @@ test("confirmation ends manual exploration and holds the distant city when its a
     await expect(page.getByRole("button", { name: "Return to search" })).toBeVisible();
     await start(peer);
     await expect(page.getByRole("heading", { name: "Match found" })).toBeVisible();
-    await viewGlobe(page);
+    const takeover = await observeDestination(page);
+    await takeover.getByRole("button", { name: "Take control" }).click();
+    await expect(page.getByRole("button", { name: "Take control" })).toBeVisible();
     const point = globe.getByRole("img", { name: "Match found · Tokyo" });
     await expect(point).toBeVisible();
     await expect(page.getByRole("button", { name: "Show destination" })).toHaveCount(0);
     await expect(globe.getByRole("img", { name: "Match found · Japan" })).toBeVisible();
     await expect(globe.getByRole("img", { name: /^You\b|Illustrative arc/ })).toHaveCount(0);
     await expect(page.getByText("Tokyo, Japan", { exact: true })).toBeVisible();
-    await expect(page.getByText("Chat and calls are unavailable in this release.")).toBeVisible();
+    await expect(takeover.getByText("Chat and calls are unavailable in this release.")).toBeVisible();
     await expect(page.getByRole("figure").getByText(/°/)).toHaveCount(0);
     const status = page.getByRole("status", { name: "Online now" });
     const before = await status.innerText();
@@ -150,15 +159,8 @@ test("confirmation ends manual exploration and holds the distant city when its a
     await expect(point).toBeVisible();
     await expect(page.getByText("Tokyo, Japan", { exact: true })).toBeVisible();
     await expect(globe.getByText(/Sydney/)).toHaveCount(0);
-    const takeover = await page.context().newPage();
-    await takeover.goto(new URL("/en", baseURL).href);
-    await takeover.getByRole("button", { name: "Take control" }).click();
-    await expect(page.getByRole("button", { name: "Take control" })).toBeVisible();
-    await viewGlobe(takeover);
-    for (const viewer of [takeover, page]) {
-      await expect(viewer.getByRole("img", { name: "Match found · Tokyo" })).toBeVisible();
-      await expect(viewer.getByRole("img", { name: "Match found · Japan" })).toBeVisible();
-    }
+    await expect(takeover.getByText("Tokyo, Japan", { exact: true })).toBeVisible();
+    await expect(page.getByRole("img", { name: "Match found · Japan" })).toBeVisible();
     await takeover.getByRole("button", { name: "Leave", exact: true }).click();
   } finally {
     await peerContext.close();
@@ -168,7 +170,8 @@ test("confirmation ends manual exploration and holds the distant city when its a
 test("a country-only match names the territory without inventing a city", async ({
   page, browser, baseURL, isMobile,
 }) => {
-  const peer = await browser.newPage({ viewport: page.viewportSize(), reducedMotion: "reduce" });
+  const peerContext = await browser.newContext({ viewport: page.viewportSize(), reducedMotion: "reduce" });
+  const peer = await peerContext.newPage();
   try {
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await Promise.all([
@@ -180,10 +183,13 @@ test("a country-only match names the territory without inventing a city", async 
     await expect(map.getByRole("img", { name: /^Você/ })).toBeVisible();
     await start(peer);
     await expect(page.getByRole("heading", { name: "Encontramos alguém" })).toBeVisible();
-    await Promise.all([viewGlobe(page), viewGlobe(peer)]);
-    await expect(peer.getByRole("img", { name: "Match found · Paris" })).toBeVisible();
-    await expect(peer.getByRole("img", { name: "Match found · France" })).toBeVisible();
-    const territory = map.getByRole("img");
+    const remote = await observeDestination(peer);
+    await expect(remote.getByRole("img", { name: "Match found · Paris" })).toBeVisible();
+    await expect(remote.getByRole("img", { name: "Match found · France" })).toBeVisible();
+    await remote.close();
+    const observer = await observeDestination(page);
+    const surface = observer.getByRole("application");
+    const territory = surface.getByRole("img");
     await expect(territory).toHaveCount(1);
     await expect(territory).toHaveAccessibleName("Encontramos alguém · Canadá");
     await expect(page.getByRole("figure").getByText("Canadá", { exact: true })).toBeVisible();
@@ -191,19 +197,19 @@ test("a country-only match names the territory without inventing a city", async 
     const next = page.getByRole("button", { name: "Próximo" });
     await expect(next).toBeInViewport();
     await expect(page.getByRole("button", { name: "Sair", exact: true })).toBeInViewport();
-    await loseContext(page);
-    await expect(map).toHaveAccessibleName("Explorar o mapa 2D");
-    await expect(map).toHaveAttribute("aria-busy", "false");
+    await loseContext(observer);
+    await expect(surface).toHaveAccessibleName("Explorar o mapa 2D");
+    await expect(surface).toHaveAttribute("aria-busy", "false");
     await expect(territory).toHaveAccessibleName("Encontramos alguém · Canadá");
     await expect(next).toBeInViewport();
-    await capture(page, "country-map");
+    await capture(observer, "country-map");
     if (isMobile) await next.tap();
     else await next.press("Enter");
-    await expect(page.getByRole("heading", { name: "Buscando" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Aguardando alguém novo" })).toBeVisible();
     await expect(map.getByRole("img", { name: /Encontramos alguém/ })).toHaveCount(0);
     await page.keyboard.press("Escape");
   } finally {
-    await peer.close();
+    await peerContext.close();
   }
 });
 
@@ -226,36 +232,36 @@ test("adaptive detail preserves the matched city, total and controls through the
     ]);
     await start(peer);
     await start(page);
-    await viewGlobe(page);
-    const surface = page.getByRole("application");
+    const observer = await observeDestination(page);
+    const surface = observer.getByRole("application");
     const city = "Match found · Lima";
     const marker = surface.getByRole("img", { name: city });
     const next = page.getByRole("button", { name: "Next", exact: true });
-    const status = page.getByRole("status", { name: "Online now" });
+    const status = observer.getByRole("status", { name: "Online now" });
     await expect(surface).toHaveAccessibleName("Explore the globe");
     await expect(marker).toBeVisible();
     await expect(marker).not.toHaveCSS("box-shadow", "none");
     const before = await status.innerText();
-    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await observer.emulateMedia({ reducedMotion: "no-preference" });
     await slowMovement(surface, 2_100, city);
     await expect(surface).toHaveAttribute("aria-busy", "false");
     await expect(marker).toHaveCSS("box-shadow", "none");
     await expect(status).toHaveText(before);
     await expect(next).toBeInViewport();
     await slowMovement(surface, 3_000);
-    const map = page.getByRole("application", { name: "Explore the 2D map" });
+    const map = observer.getByRole("application", { name: "Explore the 2D map" });
     await expect(map).toHaveAttribute("aria-busy", "false");
-    await page.getByRole("button", { name: "Show destination" }).click();
+    await observer.getByRole("button", { name: "Show destination" }).click();
     await expect(marker).toBeVisible();
     await expect(map.getByRole("img", { name: "Match found · Peru" })).toBeVisible();
     await expect(status).toHaveText(before);
     await expect(next).toBeInViewport();
     await expect(page.getByText("Lima, Peru", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Show destination" })).toHaveCount(0);
+    await expect(observer.getByRole("button", { name: "Show destination" })).toHaveCount(0);
     expect(starts).toBe(1);
-    await capture(page, "adaptive");
+    await capture(observer, "adaptive");
     await page.getByRole("button", { name: "Leave", exact: true }).click();
-    await expect(peer.getByRole("heading", { name: "The other person left" })).toBeVisible();
+    await expect(peer.getByRole("heading", { name: "Searching" })).toBeVisible();
   } finally {
     await peer.close();
   }

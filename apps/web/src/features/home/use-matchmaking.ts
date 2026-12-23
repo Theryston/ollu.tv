@@ -18,6 +18,8 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
   const resumeId = useRef<string | undefined>(undefined);
   const returning = useRef<string | undefined>(undefined);
   const canceling = useRef<string | null>(null);
+  const leaving = useRef<string | null>(null);
+  const restarted = useRef<MatchView | null>(null);
   const attempt = useRef<Attempt | null>(null);
   const [timerStart, setTimerStart] = useState<number>();
   const [starting, setStarting] = useState<PresenceGroup | null>(null);
@@ -30,7 +32,9 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
     if (next.status !== "idle") setFailure(null);
     if (!("startedAt" in next)) setTimerStart(undefined);
     latest.current = next;
-    if (returning.current && canceling.current) return;
+    // A broadcast can precede the Resume reply. Wait for the new capability
+    // before submitting another Start for a partner who left while offline.
+    if (returning.current && (canceling.current || (next.status === "departed" && next.controls))) return;
     setView(next);
   }, []);
 
@@ -94,8 +98,9 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
       : { action: "resume", resumeId: id });
     if (client.id !== connection) return;
     returning.current = undefined;
-    // Cancel may have been pressed during the resume round trip.
     const current = latest.current;
+    if (current?.status === "departed" && current.controls) setView(current);
+    // Cancel may have been pressed during the resume round trip.
     if (!searchId && current && "searchId" in current && current.controls && current.searchId === canceling.current) {
       await sendTo(client, { action: "cancel", searchId: current.searchId });
     }
@@ -153,16 +158,29 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
     setStarting(group);
   }
 
-  // A fast click may precede the acknowledged presence selection or the first
-  // match snapshot. Only submit the exact group that the visitor reviewed.
+  const requeue = view?.status === "departed" && view.controls && presence.status === "live" && !failure
+    ? view : null;
+
   const submit = useEffectEvent(() => {
+    if (!view || presence.status !== "live") return;
+    // Only the controlling tab starts another Search. Use the departing
+    // pair's exact selection and version, even after a transfer or reconnect.
+    if (requeue && latest.current === requeue && restarted.current !== requeue &&
+      !attempt.current && leaving.current !== requeue.pairId) {
+      restarted.current = requeue;
+      start(requeue.group);
+    }
     const request = attempt.current;
-    if (request?.phase !== "ready" || !view || presence.status !== "live") return;
+    if (request?.phase !== "ready") return;
     request.phase = "sent";
     void send({ action: "start", group: request.group, version: view.version }).then(async (accepted) => {
       if (request !== attempt.current) return;
       if (request.canceled && accepted && "searchId" in accepted && accepted.controls) {
         await send({ action: "cancel", searchId: accepted.searchId });
+      } else if (request.canceled && view.status === "departed" && latest.current === view && view.controls) {
+        // Start was rejected. Cancel still means leaving the previous pair.
+        setFailure(null);
+        leave();
       }
       attempt.current = null;
       setStarting(null);
@@ -213,6 +231,8 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
     const current = latest.current ?? view;
     if (current && "searchId" in current && current.controls) {
       void send({ action: "cancel", searchId: current.searchId });
+    } else if (current?.status === "departed" && current.controls) {
+      leave();
     }
   }
 
@@ -225,12 +245,15 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
 
   function leave() {
     const current = latest.current;
-    if (current && "pairId" in current && current.controls) {
-      void send({ action: "leave", pairId: current.pairId });
+    if (current && "pairId" in current && current.controls && leaving.current !== current.pairId) {
+      leaving.current = current.pairId;
+      void send({ action: "leave", pairId: current.pairId }).finally(() => {
+        if (leaving.current === current.pairId) leaving.current = null;
+      });
     }
   }
 
-  const active = view && view.status !== "idle" ? view : null;
+  const active = view && view.status !== "idle" && !requeue ? view : null;
   function transfer() {
     if (active && !active.controls) void send({ action: "transfer", version: active.version });
   }
@@ -240,6 +263,7 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
     ? presence.view?.origin.precision === "unknown" ? "unknown-origin" : "origin-changed"
     : failure;
   return {
-    bind, reset, recover, start, retry, change, cancel, next, leave, transfer, active, starting, timerStart, failure: feedback,
+    bind, reset, recover, start, retry, change, cancel, next, leave, transfer, active,
+    starting: requeue?.group ?? starting, timerStart, failure: feedback,
   };
 }

@@ -27,7 +27,7 @@ During **Searching** and **Waiting for someone new**, the controlling tab can ch
 
 Both ways of starting a new Search reset the timer and queue position. Exploring the globe or selecting the current country preserves both. Once **Connecting** begins, the target stays fixed for that Reservation and any resulting Match.
 
-The current flow in all three Modes ends at **Match found**. Only after both tabs respond does each Guest see the other person's estimated country and, when available, city. **Next** ends the pair and starts a new Search for that Guest with the same choices. **Leave** returns home. The other Guest can search again or return home. Search and confirmation require no camera or microphone access and create no Conversation History.
+After both tabs respond, **Match found** opens the Conversation screen in the selected Mode. Each Guest sees the other person's estimated country and, when available, city. **Next** starts a new Search with the same choices. **Leave** returns home. In either case the other Guest automatically searches again in their current Country Room and Mode. Search and confirmation require no camera or microphone access and create no Conversation History.
 
 ## Moderation
 

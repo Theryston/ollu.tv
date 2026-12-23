@@ -222,7 +222,6 @@ test("selecting online land restarts the search before 20 seconds and while wait
     await expect(figure.getByText("Austin, United States", { exact: true })).toBeVisible();
     await expect(peer.getByText("Toronto, Canadá", { exact: true })).toBeVisible();
     await figure.getByRole("button", { name: "Next", exact: true }).click();
-    await peer.getByRole("button", { name: "Buscar de novo" }).click();
     await expect(figure.getByRole("heading", { name: "Waiting for someone new" })).toBeVisible();
     const viewer = globe.getByRole("img", { name: "You · Toronto, Canada" });
     if (isMobile) await viewer.tap();

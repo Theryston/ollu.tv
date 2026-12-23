@@ -1,11 +1,14 @@
 import type { MatchPartner, Mode } from "@ollu/contracts";
 import {
-  Earth, Eye, Flag, LogOut, MessageSquareMore, Mic, Phone, SkipForward, Video, Volume2,
+  Flag, LogOut, MessageSquareMore, Mic, Phone, SkipForward, Video, Volume2,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ThemeMenu } from "@/components/theme-menu";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
+} from "@/components/ui/dialog";
 import { Wordmark } from "@/components/wordmark";
 import { countryName } from "@/features/presence/location-name";
 import { Link } from "@/i18n/navigation";
@@ -24,7 +27,6 @@ export type PreviewActions = {
 type PreviewProps = PreviewActions & {
   mode: Mode;
   partner: MatchPartner;
-  showGlobe: () => void;
   globeReady: boolean;
 };
 
@@ -53,32 +55,58 @@ function PreviewModes({ mode }: { mode: Mode }) {
   );
 }
 
-function PreviewHeader({ mode, demo, partner, showGlobe }: Pick<PreviewProps, "mode" | "demo" | "partner" | "showGlobe">) {
+function LeaveDialog({ leave, compact }: { leave: () => void; compact: boolean }) {
+  const t = useTranslations("conversation");
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <button type="button" title={t("confirmLeave")}
+          className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md outline-none hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+          <Wordmark compact={compact} />
+        </button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("leaveTitle")}</DialogTitle>
+          <DialogDescription>{t("leaveDescription")}</DialogDescription>
+        </DialogHeader>
+        <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:justify-end">
+          <DialogClose asChild>
+            <Button variant="outline" className="h-11">{t("stay")}</Button>
+          </DialogClose>
+          <DialogClose asChild>
+            <Button variant="destructive" className="h-11 dark:bg-destructive dark:hover:bg-destructive/90" onClick={leave}>
+              {t("confirmLeave")}
+            </Button>
+          </DialogClose>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PreviewHeader({ mode, demo, partner, leave }: Pick<PreviewProps, "mode" | "demo" | "partner" | "leave">) {
   const t = useTranslations("conversation");
   const home = useTranslations("home");
   const Icon = modes[mode];
   return (
     <header data-enter className="flex min-h-16 items-center justify-between min-[860px]:grid min-[860px]:min-h-[clamp(70px,9vh,86px)] min-[860px]:grid-cols-[1fr_auto_1fr]">
-      <div className="flex items-center gap-4">
-        <div className="max-[650px]:hidden"><Wordmark /></div>
-        <span className="flex items-center gap-1.5 rounded-md border border-divider bg-muted px-2 py-1 text-xs font-medium text-muted-foreground max-[380px]:border-0 max-[380px]:bg-transparent max-[380px]:px-0"
-          title={home("search.limitation")}>
-          <Eye aria-hidden size={15} className="max-[380px]:hidden" />
-          {partner.simulated ? home("search.simulated") : t("preview")}
-        </span>
+      <div className="flex items-center gap-2 sm:gap-4">
+        <LeaveDialog leave={leave} compact={!!demo || !!partner.simulated} />
+        {partner.simulated && (
+          <span className="rounded-md border border-divider bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
+            {home("search.simulated")}
+          </span>
+        )}
       </div>
       {demo ? <PreviewModes mode={mode} /> : (
-        <div className="flex items-center gap-2 text-sm font-semibold max-[550px]:hidden">
+        <div className={cn("flex items-center gap-2 text-sm font-semibold", partner.simulated && "max-[550px]:hidden")}>
           <Icon size={18} aria-hidden className="text-primary" /> {home(`modes.${mode}`)}
         </div>
       )}
       <div className="flex items-center justify-end text-muted-foreground">
-        <Button variant="ghost" size="icon" className="size-11" onClick={showGlobe}
-          title={t("viewGlobe")} aria-label={t("viewGlobe")}>
-          <Earth aria-hidden className="size-[19px]" />
-        </Button>
         <ThemeMenu />
-        <Button variant="ghost" disabled className={cn("disabled:opacity-90 max-[860px]:size-11 min-[860px]:ml-2 min-[860px]:border", demo && "max-[380px]:hidden")} aria-label={t("report")}>
+        <Button variant="ghost" disabled className="disabled:opacity-90 max-[860px]:size-11 min-[860px]:ml-2 min-[860px]:border" aria-label={t("report")}>
           <Flag aria-hidden className="size-[17px]" /><span className="max-[860px]:hidden">{t("report")}</span>
         </Button>
       </div>
@@ -89,10 +117,9 @@ function PreviewHeader({ mode, demo, partner, showGlobe }: Pick<PreviewProps, "m
 type DockProps = Pick<PreviewProps, "mode" | "next" | "leave"> & {
   open: boolean;
   toggleChat: () => void;
-  toggleRef: Ref<HTMLButtonElement>;
 };
 
-function CallControls({ mode, open, toggleChat, toggleRef, next, leave }: DockProps) {
+function CallControls({ mode, open, toggleChat, next, leave }: DockProps) {
   const t = useTranslations("conversation");
   const search = useTranslations("home.search");
   const EndIcon = mode === "text" ? LogOut : Phone;
@@ -114,7 +141,7 @@ function CallControls({ mode, open, toggleChat, toggleRef, next, leave }: DockPr
           <Button size="icon" variant="outline" className={iconButton} disabled aria-label={t("speaker")}>
             <Volume2 aria-hidden className="size-[19px]" />
           </Button>
-          <Button ref={toggleRef} size="icon" variant="outline" onClick={toggleChat} aria-expanded={open}
+          <Button size="icon" variant="outline" onClick={toggleChat} aria-expanded={open}
             className={cn(iconButton, open && "border-selected-border bg-accent text-primary dark:border-selected-border dark:bg-accent")}
             aria-label={toggle} title={toggle}>
             <MessageSquareMore aria-hidden className="size-[19px]" />
@@ -135,14 +162,24 @@ function CallControls({ mode, open, toggleChat, toggleRef, next, leave }: DockPr
   );
 }
 
-export function ConversationPreview({ mode, partner, globeReady, demo, showGlobe, failed, next, leave }: PreviewProps) {
+const compactScreen = "(width < 761px), (pointer: coarse) and (height < 550px)";
+
+function watchLayout(onChange: () => void) {
+  const query = window.matchMedia(compactScreen);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+export function ConversationPreview({ mode, partner, globeReady, demo, failed, next, leave }: PreviewProps) {
   const t = useTranslations("conversation");
   const search = useTranslations("home.search");
   const locale = useLocale();
-  const [open, setOpen] = useState(true);
+  const text = mode === "text";
+  const compact = useSyncExternalStore(watchLayout, () => window.matchMedia(compactScreen).matches, () => true);
+  const [chatChoice, setChatChoice] = useState<boolean>();
+  const open = text || (chatChoice ?? !compact);
   const { room, waiting } = useConversationEntrance(globeReady);
   const heading = useRef<HTMLHeadingElement>(null);
-  const toggle = useRef<HTMLButtonElement>(null);
   useEffect(() => heading.current?.focus({ preventScroll: true }), []);
 
   const place = [partner.city, countryName(partner.country, locale)].filter(Boolean).join(", ");
@@ -155,15 +192,9 @@ export function ConversationPreview({ mode, partner, globeReady, demo, showGlobe
     { id: "5", from: "self", text: t("example.question"), time: "19:44" },
     { id: "6", from: "partner", text: t("example.spot"), time: "19:44" },
   ] : [];
-  const text = mode === "text";
-
-  function hideChat() {
-    toggle.current?.focus({ preventScroll: true });
-    setOpen(false);
-  }
 
   return (
-    <section ref={room} aria-label={t("preview")}
+    <section ref={room} aria-label={t("label")}
       className={cn(
         "absolute inset-0 flex flex-col overflow-hidden bg-background [--gap:clamp(10px,1.5vw,24px)]",
         "px-(--gap) pt-[env(safe-area-inset-top)] pb-[max(var(--gap),env(safe-area-inset-bottom))] sm:px-[clamp(16px,2.1vw,36px)]",
@@ -171,19 +202,31 @@ export function ConversationPreview({ mode, partner, globeReady, demo, showGlobe
         text && "[background:var(--sky)]",
       )}>
       <h3 ref={heading} tabIndex={-1} className="sr-only">{search("matched")}</h3>
-      <PreviewHeader mode={mode} demo={demo} partner={partner} showGlobe={showGlobe} />
+      <PreviewHeader mode={mode} demo={demo} partner={partner} leave={leave} />
       <div className={cn(
-        "grid min-h-0 flex-1 grid-cols-1 gap-(--gap)",
-        text && "w-full max-w-[860px] self-center",
-        text || !open ? "grid-rows-[minmax(0,1fr)_auto]" :
-          "grid-rows-[minmax(0,1.08fr)_minmax(0,1fr)_auto] min-[560px]:grid-cols-[minmax(0,1fr)_clamp(280px,37vw,340px)] min-[560px]:grid-rows-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_clamp(340px,29vw,460px)]",
+        "grid min-h-0 flex-1 grid-cols-1",
+        text ? "w-full max-w-[860px] grid-rows-[minmax(0,1fr)_auto] self-center" : [
+          "min-[560px]:grid-rows-[minmax(0,1fr)_auto] [--chat-width:clamp(280px,37vw,340px)] lg:[--chat-width:clamp(340px,29vw,460px)]",
+          "motion-safe:transition-[grid-template-columns,grid-template-rows,column-gap] motion-safe:duration-300 motion-safe:ease-[cubic-bezier(.22,.8,.25,1)]",
+          open
+            ? "grid-rows-[minmax(0,1fr)_minmax(0,0.92fr)_auto] min-[560px]:grid-cols-[minmax(0,1fr)_var(--chat-width)] min-[560px]:gap-x-(--gap)"
+            : "grid-rows-[minmax(0,1fr)_minmax(0,0fr)_auto] min-[560px]:grid-cols-[minmax(0,1fr)_0px] gap-x-0",
+        ],
       )}>
-        {!text && <CallStage mode={mode} place={place} samples={samples} />}
-        {open && (
-          <ChatPanel messages={messages} place={text ? place : undefined} close={text ? undefined : hideChat} />
+        {text ? <ChatPanel messages={messages} place={place} /> : (
+          <>
+            <CallStage mode={mode} place={place} samples={samples} />
+            <div inert={!open} aria-hidden={!open} className={cn(
+              "grid min-h-0 min-w-0 grid-rows-1 overflow-hidden max-[560px]:[&>section]:mt-(--gap) min-[560px]:grid-cols-[var(--chat-width)] min-[800px]:row-span-2 min-[560px]:col-start-2 min-[560px]:row-start-1",
+              "motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:ease-out",
+              !open && "translate-y-4 opacity-0 min-[560px]:translate-x-5 min-[560px]:translate-y-0",
+            )}>
+              <ChatPanel messages={messages} />
+            </div>
+          </>
         )}
-        <div className="@container max-sm:col-span-full">
-          <CallControls mode={mode} open={open} toggleRef={toggle} toggleChat={() => setOpen(!open)} next={next} leave={leave} />
+        <div className="@container mt-(--gap) max-[800px]:col-span-full">
+          <CallControls mode={mode} open={open} toggleChat={() => setChatChoice(!open)} next={next} leave={leave} />
         </div>
       </div>
       {failed && <p role="alert" className="pt-2 text-center text-sm text-destructive">{search("actionFailed")}</p>}

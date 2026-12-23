@@ -20,8 +20,7 @@ for (const phase of ["Connecting", "Match found"] as const) {
       const cookie = (await context.cookies()).find(({ name }) => name === "ollu.guest");
       expect(cookie?.httpOnly).toBe(true);
       await revokeBrowserGuest(cookie!.value);
-      const notice = phase === "Connecting" ? "Searching" : "The other person left";
-      await expect(peer.getByRole("heading", { name: notice })).toBeVisible({ timeout: 4_000 });
+      await expect(peer.getByRole("heading", { name: "Searching" })).toBeVisible({ timeout: 4_000 });
       await expect(peer.getByText(/banned|access denied|archived/i)).toHaveCount(0);
       await expect(page.getByRole("status", { name: "Online now" })).toHaveText("Live count unavailable");
       await expect(page.getByRole("button", { name: "Start chatting" })).toBeVisible();
