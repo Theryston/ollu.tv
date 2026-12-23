@@ -3,6 +3,7 @@ import ipAddress from "ipaddr.js";
 import { z } from "zod";
 import { compileTrustedProxies } from "../shared/http/trusted-proxies.js";
 
+const mediaEndpoint = z.url({ protocol: /^https?$/, hostname: /.+/ });
 const environment = z.object({
   API_HOST: z.union([
     z.ipv4(),
@@ -25,6 +26,17 @@ const environment = z.object({
   LOCAL_GEOJS: z.enum(["true", "false"]).default("false"),
   TRUSTED_PROXIES: z.string().optional(),
   CLOUDFLARE_TRUSTED_PROXIES: z.string().optional(),
+  S3_ENDPOINT: mediaEndpoint.default("http://127.0.0.1:19000"),
+  S3_REGION: z.string().min(1).default("us-east-1"),
+  S3_BUCKET: z.string().min(1).default("ollu-local"),
+  S3_ACCESS_KEY_ID: z.string().min(1).default("ollulocal"),
+  S3_SECRET_ACCESS_KEY: z.string().min(1).default("synthetic-ollu-storage-only"),
+  S3_FORCE_PATH_STYLE: z.enum(["true", "false"]).default("true"),
+  S3_EGRESS_ENDPOINT: mediaEndpoint.default("http://storage:9000"),
+  LIVEKIT_URL: z.url({ protocol: /^wss?$/, hostname: /.+/ }).default("ws://127.0.0.1:17880"),
+  LIVEKIT_API_KEY: z.string().min(1).default("ollulocal"),
+  LIVEKIT_API_SECRET: z.string().min(1).default("synthetic-ollu-livekit-only-development"),
+  LIVEKIT_RECORDER_URL: mediaEndpoint.default("http://127.0.0.1:17883"),
   IPINFO_TOKEN: z.string().trim().optional(),
 });
 
@@ -62,6 +74,8 @@ export class AppConfig {
   readonly trustProxy;
   readonly trustCloudflare;
   readonly ipinfoToken;
+  readonly storage;
+  readonly livekit;
 
   constructor(env: NodeJS.ProcessEnv) {
     const result = environment.safeParse(env);
@@ -93,6 +107,20 @@ export class AppConfig {
       "CLOUDFLARE_TRUSTED_PROXIES",
       settings.CLOUDFLARE_TRUSTED_PROXIES,
     );
+    this.storage = {
+      endpoint: settings.S3_ENDPOINT,
+      region: settings.S3_REGION,
+      bucket: settings.S3_BUCKET,
+      forcePathStyle: settings.S3_FORCE_PATH_STYLE === "true",
+      credentials: { accessKeyId: settings.S3_ACCESS_KEY_ID, secretAccessKey: settings.S3_SECRET_ACCESS_KEY },
+    };
+    this.livekit = {
+      url: settings.LIVEKIT_URL,
+      key: settings.LIVEKIT_API_KEY,
+      secret: settings.LIVEKIT_API_SECRET,
+      recorderUrl: settings.LIVEKIT_RECORDER_URL,
+      egressEndpoint: settings.S3_EGRESS_ENDPOINT,
+    };
     this.ipinfoToken = settings.IPINFO_TOKEN || undefined;
   }
 }

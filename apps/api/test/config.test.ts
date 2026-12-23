@@ -92,3 +92,21 @@ for (const [name, values] of Object.entries({
     }
   });
 }
+
+test("recorders and the API use separate endpoints for the same private bucket", () => {
+  const config = new AppConfig({
+    ...defaults,
+    S3_ENDPOINT: "https://objects.example.com",
+    S3_BUCKET: "history",
+    S3_FORCE_PATH_STYLE: "false",
+    S3_EGRESS_ENDPOINT: "http://storage:9000",
+    LIVEKIT_URL: "wss://calls.example.com",
+  });
+  assert.equal(config.storage.endpoint, "https://objects.example.com");
+  assert.equal(config.storage.bucket, "history");
+  assert.equal(config.storage.forcePathStyle, false);
+  assert.equal(config.livekit.egressEndpoint, "http://storage:9000");
+  assert.equal(config.livekit.url, "wss://calls.example.com");
+  assert.throws(() => new AppConfig({ ...defaults, LIVEKIT_URL: "https://invalid" }), /LIVEKIT_URL/);
+  assert.throws(() => new AppConfig({ ...defaults, S3_FORCE_PATH_STYLE: "no" }), /S3_FORCE_PATH_STYLE/);
+});
