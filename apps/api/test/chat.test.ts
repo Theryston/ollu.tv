@@ -16,7 +16,7 @@ test("the peer on another worker can read a saved message in the correct Convers
   assert.ok(reply.ok);
   const { id, createdAt } = reply.message;
   assert.ok(Date.parse(createdAt) >= before && Date.parse(createdAt) <= Date.now());
-  const message = { id, createdAt, conversationId, text, sequence: 1 };
+  const message = { id, createdAt, conversationId, text, sequence: 1, receipt: "saved" };
   assert.deepEqual(reply.message, { ...message, clientId, from: "self" });
   assert.deepEqual(changed, { conversationId });
   assert.deepEqual(await peer.history(), { ok: true, messages: [{ ...message, from: "partner" }], more: false });

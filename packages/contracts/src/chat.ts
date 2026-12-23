@@ -27,10 +27,14 @@ export type UploadAttachment = z.infer<typeof uploadAttachmentSchema>;
 export const openAttachmentSchema = conversationScopeSchema.extend({ tab, messageId: z.uuidv7() });
 export type OpenAttachment = z.infer<typeof openAttachmentSchema>;
 
+const receipt = z.enum(["saved", "delivered", "read"]);
+export type ChatReceipt = z.infer<typeof receipt>;
+
 const message = z.strictObject({
   id: z.uuidv7(),
   conversationId: z.uuidv7(),
   sequence: z.int().positive(),
+  receipt,
   createdAt: z.iso.datetime(),
   text: caption,
   attachment: attachment.optional(),
