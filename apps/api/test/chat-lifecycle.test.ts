@@ -84,6 +84,24 @@ test("archiving one message hides it without reusing its order or changing the n
     assert.equal(await chat.reserve(first.id, { ...access, tab: "other" }), undefined);
     assert.deepEqual(await list(), [pending, reply]);
     assert.deepEqual(await chat.list({ ...other, after: 0 }, 100), [unrelated]);
+
+    // A lost confirmation may be replayed briefly without refreshing the original display time.
+    const once = await chat.save(first.id, { ...other, clientId: randomUUID() }, attachment);
+    assert.ok(once);
+    const recipient = { ...access, conversationId: next.id, messageId: once.id };
+    const opening = await chat.reserve(first.id, recipient);
+    assert.ok(opening);
+    const display = { ...recipient, ...opening, action: "display" as const };
+    assert.ok(await chat.serve(first.id, display));
+    assert.ok(await chat.finishOpening(first.id, display));
+    const afterDisplay = await chat.list({ ...other, after: 0 }, 100);
+    assert.ok(afterDisplay[1]?.openedAt);
+    assert.ok(await chat.finishOpening(first.id, display));
+    assert.deepEqual(await chat.list({ ...other, after: 0 }, 100), afterDisplay);
+    await tx.update(messages).set({ openingExpiresAt: new Date(0) }).where(eq(messages.id, once.id));
+    assert.equal(await chat.finishOpening(first.id, display), undefined);
+    assert.equal(await chat.reserve(first.id, recipient), undefined);
+    assert.equal(await chat.serve(first.id, display), undefined);
     throw rollback;
   }), (error) => error === rollback);
 });

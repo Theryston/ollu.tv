@@ -91,7 +91,13 @@ test("a failed first frame can retry, but an old attempt cannot release or displ
   }
   const confirmations = await Promise.all([peer, { ...peer, url: peer.alternateUrl }]
     .map((guest) => finish(guest, id, retry, "display")));
-  assert.deepEqual(confirmations.map(({ status }) => status).sort(), [200, 403]);
+  // A lost response may be retried on another API instance. Only the confirmation is repeatable.
+  for (const confirmation of confirmations) {
+    assert.equal(confirmation.status, 200);
+    assert.deepEqual(await confirmation.json(), { ok: true });
+  }
+  assert.equal((await finish(peer, id, first, "display")).status, 403);
+  assert.equal((await finish(owner, id, retry, "display")).status, 403);
   assert.equal((await finish(peer, id, retry, "release")).status, 403);
   for (const guest of [owner, peer]) {
     assert.equal((await attachmentRequest(guest, id, "reserve")).status, 403);
@@ -125,6 +131,8 @@ test("a transferred controller can replace an unfinished attempt but cannot reop
   const resumed = { ...peer, scope: { ...peer.scope, pairId: back.view.pairId } };
   assert.equal((await attachmentRequest(resumed, id, "reserve")).status, 403);
   assert.equal((await open(resumed, id, first)).status, 403);
+  assert.equal((await finish(resumed, id, next, "display")).status, 403);
+  assert.equal((await finish(current, id, next, "display")).status, 403);
 });
 
 test("a view-once send stays labeled in history and denies the sender access even on retry", async (context) => {

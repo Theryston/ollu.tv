@@ -266,7 +266,7 @@ export function ConversationPreview({
               "motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:ease-out",
               !open && "translate-y-4 opacity-0 min-[560px]:translate-x-5 min-[560px]:translate-y-0",
             )}>
-              <ChatPanel markRead={markRead} send={chat.send} open={chat.open} messages={messages} />
+              <ChatPanel markRead={markRead} send={chat.send} open={open ? chat.open : undefined} messages={messages} />
             </div>
           </>
         )}

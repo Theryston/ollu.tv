@@ -3,8 +3,8 @@ import { InjectDrizzle } from "@nestjs/drizzle";
 import type {
   AcknowledgeMessages, ChatAttachment, ChatHistory, ChatSend, FinishOpening, OpenAttachment, ReserveAttachment,
 } from "@ollu/contracts";
-import { and, eq, exists, gt, inArray, isNull, lte, max, ne, or, sql } from "drizzle-orm";
-import { randomUUID } from "node:crypto";
+import { and, eq, exists, gt, inArray, isNotNull, isNull, lte, max, ne, or, sql } from "drizzle-orm";
+import { createHash, randomUUID } from "node:crypto";
 import { conversations } from "../conversations/conversations.schema.js";
 import type { Database } from "../database/database.module.js";
 import { visibleRecords } from "../database/record-visibility.js";
@@ -16,6 +16,11 @@ export type Attachment = {
   attachmentBytes: number;
   attachmentDigest: string;
 };
+
+// A confirmation can be retried by this controller without keeping a raw tab or Match command id in history.
+function openingController({ tab, pairId }: ReserveAttachment) {
+  return createHash("sha256").update(`${tab}:${pairId}`).digest("hex");
+}
 
 @Injectable()
 export class ChatRepository {
@@ -71,54 +76,64 @@ export class ChatRepository {
     });
   }
 
-  private unopened(senderId: string, { conversationId, messageId }: ReserveAttachment) {
+  private viewOnceMessage(senderId: string, { conversationId, messageId }: ReserveAttachment) {
     const active = this.db.select({ id: conversations.id }).from(conversations)
       .where(and(eq(conversations.id, conversationId), isNull(conversations.endedAt), visibleRecords(conversations)))
       .for("share");
     return and(exists(active), visibleRecords(messages), eq(messages.conversationId, conversationId),
-      eq(messages.id, messageId), eq(messages.senderId, senderId), eq(messages.viewOnce, true), isNull(messages.openedAt));
+      eq(messages.id, messageId), eq(messages.senderId, senderId), eq(messages.viewOnce, true));
   }
 
   async reserve(senderId: string, input: ReserveAttachment) {
     const openingId = randomUUID();
-    const controller = `${input.tab}:${input.pairId}`;
+    const controller = openingController(input);
     // A transfer or reconnect invalidates the previous controller, even if the tab later takes back control.
     const [reserved] = await this.db.update(messages).set({
       openingId, openingTab: controller, openingServed: false,
       openingExpiresAt: sql`clock_timestamp() + interval '2 minutes'`,
-    }).where(and(this.unopened(senderId, input), or(isNull(messages.openingId),
+    }).where(and(this.viewOnceMessage(senderId, input), isNull(messages.openedAt), or(isNull(messages.openingId),
       lte(messages.openingExpiresAt, sql`clock_timestamp()`), ne(messages.openingTab, controller))))
       .returning({ id: messages.id });
     if (reserved) return { openingId };
   }
 
   private currentOpening(senderId: string, input: ReserveAttachment, openingId: string) {
-    return and(this.unopened(senderId, input), eq(messages.openingId, openingId),
-      eq(messages.openingTab, `${input.tab}:${input.pairId}`), gt(messages.openingExpiresAt, sql`clock_timestamp()`));
+    return and(this.viewOnceMessage(senderId, input), eq(messages.openingId, openingId),
+      eq(messages.openingTab, openingController(input)), gt(messages.openingExpiresAt, sql`clock_timestamp()`));
+  }
+
+  private downloadable(senderId: string, input: OpenAttachment, openingId: string) {
+    return and(this.currentOpening(senderId, input, openingId), isNull(messages.openedAt), eq(messages.openingServed, false));
   }
 
   async serve(senderId: string, input: OpenAttachment) {
     if (!input.openingId) return;
     const [served] = await this.db.update(messages).set({ openingServed: true })
-      .where(and(this.currentOpening(senderId, input, input.openingId), eq(messages.openingServed, false)))
+      .where(this.downloadable(senderId, input, input.openingId))
       .returning({ id: messages.id });
     return served;
   }
 
   async finishOpening(senderId: string, input: FinishOpening) {
     const display = input.action === "display";
-    const [updated] = await this.db.update(messages).set({
+    const opening = this.currentOpening(senderId, input, input.openingId);
+    const [updated] = await this.db.update(messages).set(display ? {
+      openedAt: sql`clock_timestamp()`, openingExpiresAt: sql`clock_timestamp() + interval '30 seconds'`,
+    } : {
       openingId: null, openingTab: null, openingExpiresAt: null, openingServed: false,
-      openedAt: display ? sql`clock_timestamp()` : null,
-    }).where(and(this.currentOpening(senderId, input, input.openingId),
-      display ? eq(messages.openingServed, true) : undefined))
+    }).where(and(opening, isNull(messages.openedAt), display ? eq(messages.openingServed, true) : undefined))
       .returning({ id: messages.id });
-    return updated;
+    if (updated || !display) return updated;
+
+    // A lost HTTP response can be confirmed again, without spending another opening or extending its deadline.
+    const [confirmed] = await this.db.select({ id: messages.id }).from(messages)
+      .where(and(opening, isNotNull(messages.openedAt)));
+    return confirmed;
   }
 
   async findAttachment(senderId: string, input: OpenAttachment) {
     const selected = input.openingId
-      ? and(this.currentOpening(senderId, input, input.openingId), eq(messages.openingServed, false))
+      ? this.downloadable(senderId, input, input.openingId)
       : and(visibleRecords(messages), eq(messages.conversationId, input.conversationId),
         eq(messages.id, input.messageId), eq(messages.viewOnce, false));
     const [row] = await this.db.select({

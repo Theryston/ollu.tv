@@ -356,3 +356,81 @@ test("closing a view-once photo while loading permits retry, then Next removes i
     await peer.close();
   }
 });
+
+test("a lost display acknowledgment recovers the same photo once and reconnecting never reopens it", async ({
+  page, browser, baseURL,
+}) => {
+  test.setTimeout(45_000);
+  const peer = await browser.newPage({ reducedMotion: "reduce", viewport: page.viewportSize() });
+  try {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await meet(page, peer, baseURL!);
+    await page.locator('input[type="file"]').setInputFiles(await photo(page));
+    await page.getByRole("checkbox", { name: "View once" }).click();
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const open = peer.getByRole("button", { name: "Abrir foto uma vez" });
+    const viewer = peer.getByRole("dialog");
+    let downloads = 0;
+    peer.on("response", (response) => {
+      if (response.url().endsWith("/chat/attachments/open") && response.status() === 200) downloads++;
+    });
+    // Commit the first display on the real API, then drop only the response to the browser.
+    await peer.route("**/chat/attachments/finish", async (route) => {
+      const response = await route.fetch();
+      expect(response.status()).toBe(200);
+      await expect(viewer.locator("img")).toBeHidden();
+      await route.abort("connectionreset");
+    }, { times: 1 });
+    await open.click();
+    await expect(viewer.getByRole("img")).toBeVisible();
+    await expect(viewer.getByRole("img")).toHaveJSProperty("naturalWidth", 320);
+
+    await peer.context().setOffline(true);
+    await expect(peer.getByRole("heading", { name: "Reconectando" })).toBeVisible();
+    await expect(viewer).toHaveCount(0);
+    await peer.context().setOffline(false);
+    await expect(peer.getByRole("textbox")).toBeEnabled({ timeout: 12_000 });
+    await expect(peer.getByText(/Foto · Já aberta/)).toBeVisible();
+    await expect(viewer).toHaveCount(0);
+    await expect(open).toHaveCount(0);
+    expect(downloads).toBe(1);
+  } finally {
+    await peer.close();
+  }
+});
+
+test("collapsing a Voice chat closes the view-once viewer and expanding it cannot restore the photo", async ({
+  page, browser, baseURL,
+}) => {
+  const wide = { width: 1100, height: 820 };
+  const peer = await browser.newPage({ reducedMotion: "reduce", viewport: wide });
+  try {
+    await page.setViewportSize(wide);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const guest of [page, peer]) {
+      await guest.addInitScript(() => {
+        navigator.mediaDevices.getUserMedia = () => new Promise<MediaStream>(() => {});
+      });
+    }
+    await Promise.all([
+      enter(page, baseURL!, "en", "NL", "BE", "voice"),
+      enter(peer, baseURL!, "pt-br", "BE", "NL", "voice"),
+    ]);
+    await expect(peer.getByRole("textbox")).toBeEnabled();
+    await peer.locator('input[type="file"]').setInputFiles(await photo(peer));
+    await peer.getByRole("checkbox", { name: "Visualização única" }).click();
+    await peer.getByRole("button", { name: "Enviar", exact: true }).click();
+    const open = page.getByRole("button", { name: "Open photo once" });
+    await open.click();
+    const viewer = page.getByRole("dialog");
+    await expect(viewer.getByRole("img")).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 720 });
+    await expect(viewer).toHaveCount(0);
+    await page.getByRole("button", { name: /^Show chat/ }).click();
+    await expect(page.getByText(/Photo · Opened/)).toBeVisible();
+    await expect(viewer).toHaveCount(0);
+    await expect(open).toHaveCount(0);
+  } finally {
+    await peer.close();
+  }
+});
