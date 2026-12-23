@@ -137,6 +137,18 @@ export class CallsRepository {
     return settled;
   }
 
+  async deleteVideo(id: string) {
+    const [archived] = await this.db.update(videos).set({ deletedAt: sql`statement_timestamp()` })
+      .where(and(eq(videos.id, id), visibleRecords(videos))).returning();
+    return archived;
+  }
+
+  async restoreVideo(id: string) {
+    const [restored] = await this.db.update(videos).set({ deletedAt: null })
+      .where(and(eq(videos.id, id), visibleRecords(videos, "deleted"))).returning();
+    return restored;
+  }
+
   async delete(id: string) {
     const [archived] = await this.db.update(records)
       .set({ deletedAt: sql`statement_timestamp()` })

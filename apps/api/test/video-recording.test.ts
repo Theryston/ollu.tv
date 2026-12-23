@@ -67,10 +67,16 @@ test("one private HD recording preserves both portions after rotating rooms, eve
     await finalize.execute(namespace);
     assert.equal((await calls.video(conversation.id))?.objectKey, null);
     await calls.finish(resumed.id, "complete");
+    // An earlier worker put the final object but lost the COMMIT response.
+    const pending = await calls.video(conversation.id);
+    assert.ok(pending);
+    const finalKey = `recordings/${conversation.id}/${pending.id}.mp4`;
+    keys.push(finalKey);
+    await app.get(VideoStorage).concatenate([opening.objectKey, resumed.objectKey], finalKey);
     await finalize.execute(namespace);
     const video = await calls.video(conversation.id);
     assert.ok(video?.objectKey);
-    keys.push(video.objectKey);
+    assert.equal(video.objectKey, finalKey);
     assert.equal(video.status, "incomplete");
     assert.equal((await fetch(`${config.endpoint}/${config.bucket}/${video.objectKey}`)).status, 403);
     const output = await storage.send(new GetObjectCommand({ Bucket: config.bucket, Key: video.objectKey }));
@@ -88,7 +94,15 @@ test("one private HD recording preserves both portions after rotating rooms, eve
     }
     await finalize.execute(namespace);
     assert.deepEqual(await calls.video(conversation.id), video);
+    const archived = await calls.deleteVideo(video.id);
+    assert.ok(archived?.deletedAt && archived.updatedAt > video.updatedAt);
+    assert.equal(await calls.video(conversation.id), undefined);
+    assert.equal(await calls.deleteVideo(video.id), undefined);
     assert.equal((await calls.list(conversation.id)).length, 2);
+    const restored = await calls.restoreVideo(video.id);
+    assert.ok(restored && restored.updatedAt > archived.updatedAt);
+    assert.equal(await calls.restoreVideo(video.id), undefined);
+    assert.equal((await calls.video(conversation.id))?.objectKey, finalKey);
     throw rollback;
   }), error => error === rollback);
 });

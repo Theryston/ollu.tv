@@ -1,6 +1,7 @@
 import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Injectable, type OnModuleDestroy } from "@nestjs/common";
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -48,6 +49,17 @@ export class VideoStorage implements OnModuleDestroy {
     // Bound the entire job inside the database lease. Only server-generated,
     // relative names enter the manifest. The directory is private to this job.
     const signal = AbortSignal.timeout(540_000);
+    const output = { Bucket: this.bucket, Key: key };
+    const sources = createHash("sha256").update(JSON.stringify(keys)).digest("hex");
+    // A worker may have finished the upload and crashed before linking it.
+    try {
+      const existing = await this.storage.send(new HeadObjectCommand(output), { abortSignal: signal });
+      if (existing.ContentLength && existing.Metadata?.sources === sources &&
+        existing.Metadata.bytes === String(existing.ContentLength)) return;
+      throw new Error("Inconsistent video object");
+    } catch (error) {
+      if (!(error instanceof Error && error.name === "NotFound")) throw error;
+    }
     const dir = await mkdtemp(join(tmpdir(), "ollu-recording-"));
     try {
       const files: string[] = [];
@@ -73,12 +85,11 @@ export class VideoStorage implements OnModuleDestroy {
       ], { signal });
       if (await duration(path, signal) + 0.1 < total) throw new Error("Incomplete recording");
       const { size } = await stat(path);
-      const output = { Bucket: this.bucket, Key: key };
       const body = createReadStream(path);
       try {
         await this.storage.send(new PutObjectCommand({
           ...output, Body: body, ContentLength: size, ContentType: "video/mp4", CacheControl: "private, no-store",
-          IfNoneMatch: "*",
+          IfNoneMatch: "*", Metadata: { sources, bytes: String(size) },
         }), { abortSignal: signal });
       } catch (error) {
         // A previous PUT may have committed before its response was lost.
@@ -87,7 +98,7 @@ export class VideoStorage implements OnModuleDestroy {
         body.destroy();
       }
       const stored = await this.storage.send(new HeadObjectCommand(output), { abortSignal: signal });
-      if (stored.ContentLength !== size) throw new Error("Recording upload not confirmed");
+      if (stored.ContentLength !== size || stored.Metadata?.sources !== sources) throw new Error("Recording upload not confirmed");
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
