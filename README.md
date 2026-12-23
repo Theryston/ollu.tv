@@ -160,6 +160,12 @@ During **Searching** or **Waiting for someone new**, the connected controlling t
 
 See the [desktop and mobile globe checks](docs/matchmaking-globe.md) and [two-instance queue measurements](docs/matchmaking-capacity.md) for reproduction steps and limitations.
 
+### Preview the conversation screens
+
+With the web development server running, open [Video](http://127.0.0.1:3000/en/preview/video), [Voice](http://127.0.0.1:3000/en/preview/voice) or [Text](http://127.0.0.1:3000/en/preview/text). Use `/pt-br/` in place of `/en/` for Brazilian Portuguese. These development routes use a sample match from Salvador to Lisbon. **Next** replays the transition. **View globe** opens the route. **Leave** returns home.
+
+After a confirmed Match, the controlling tab shows the same layout with the partner’s estimated location. Only the development previews and simulated visitors use fictional messages and camera stills. Media, messaging and reporting controls are disabled. **Next** and **Leave** keep their matchmaking behavior.
+
 ## Building a feature
 
 | Location | Responsibility | Example |

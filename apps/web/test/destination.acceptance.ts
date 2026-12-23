@@ -3,6 +3,11 @@ import { holdAcknowledgments, start, visit } from "./match-helpers";
 import { measureMotion } from "./measure-motion";
 import { slowMovement } from "./slow-movement";
 
+async function viewGlobe(page: Page) {
+  await page.getByRole("button", { name: /^(View globe|Ver globo)$/ }).click();
+  await expect(page.getByRole("button", { name: /^(Back to conversation|Voltar à conversa)$/ })).toBeVisible();
+}
+
 async function loseContext(page: Page) {
   await page.getByRole("application").locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
     const extension = canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context");
@@ -54,8 +59,12 @@ test("a reservation concentrates on the territory and cancellation restores the 
     await expect(page.getByText("Lisboa, Portugal", { exact: true })).toHaveCount(0);
     replies.shift()!();
     await expect(page.getByText("Lisboa, Portugal", { exact: true })).toBeVisible();
+    await viewGlobe(page);
     await expect(globe.getByText("You", { exact: true })).toBeVisible();
     await capture(page, "route");
+    await page.getByRole("button", { name: "Back to conversation" }).press("Enter");
+    await expect(page.getByRole("button", { name: "View globe" })).toBeVisible();
+    await expect(page.getByText("Lisboa, Portugal", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Next", exact: true }).press("Enter");
     await expect(page.getByRole("heading", { name: "Searching" })).toBeVisible();
     await expect(arc).toBeVisible();
@@ -80,6 +89,7 @@ test("an immediate shared-city match has one point and stays centered in both la
     await start(page);
     await expect(page.getByRole("heading", { name: "Match found" })).toBeVisible();
     for (const [visitor, label] of [[page, "In your city"], [peer, "Na sua cidade"]] as const) {
+      await viewGlobe(visitor);
       const globe = visitor.getByRole("application");
       await expect(globe.getByText(label)).toBeVisible();
       const marker = globe.getByRole("img");
@@ -121,6 +131,7 @@ test("confirmation ends manual exploration and holds the distant city when its a
     await expect(page.getByRole("button", { name: "Return to search" })).toBeVisible();
     await start(peer);
     await expect(page.getByRole("heading", { name: "Match found" })).toBeVisible();
+    await viewGlobe(page);
     const point = globe.getByRole("img", { name: "Match found · Tokyo" });
     await expect(point).toBeVisible();
     await expect(page.getByRole("button", { name: "Show destination" })).toHaveCount(0);
@@ -143,6 +154,7 @@ test("confirmation ends manual exploration and holds the distant city when its a
     await takeover.goto(new URL("/en", baseURL).href);
     await takeover.getByRole("button", { name: "Take control" }).click();
     await expect(page.getByRole("button", { name: "Take control" })).toBeVisible();
+    await viewGlobe(takeover);
     for (const viewer of [takeover, page]) {
       await expect(viewer.getByRole("img", { name: "Match found · Tokyo" })).toBeVisible();
       await expect(viewer.getByRole("img", { name: "Match found · Japan" })).toBeVisible();
@@ -168,6 +180,7 @@ test("a country-only match names the territory without inventing a city", async 
     await expect(map.getByRole("img", { name: /^Você/ })).toBeVisible();
     await start(peer);
     await expect(page.getByRole("heading", { name: "Encontramos alguém" })).toBeVisible();
+    await Promise.all([viewGlobe(page), viewGlobe(peer)]);
     await expect(peer.getByRole("img", { name: "Match found · Paris" })).toBeVisible();
     await expect(peer.getByRole("img", { name: "Match found · France" })).toBeVisible();
     const territory = map.getByRole("img");
@@ -213,6 +226,7 @@ test("adaptive detail preserves the matched city, total and controls through the
     ]);
     await start(peer);
     await start(page);
+    await viewGlobe(page);
     const surface = page.getByRole("application");
     const city = "Match found · Lima";
     const marker = surface.getByRole("img", { name: city });

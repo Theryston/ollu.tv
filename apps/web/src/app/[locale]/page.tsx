@@ -1,6 +1,7 @@
 import { Globe, MessageSquareMore, ShieldCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { getTranslations } from "next-intl/server";
+import { Wordmark } from "@/components/wordmark";
 import { EntryPanel } from "@/features/home/entry-panel";
 import { Preferences } from "@/features/home/preferences";
 import { SafetyDialog } from "@/features/home/safety-dialog";
@@ -22,30 +23,8 @@ function Header() {
       <div
         className={`${styles.wrap} flex min-h-[63px] items-center justify-between gap-1 min-[761px]:grid min-[761px]:min-h-[67px] min-[761px]:grid-cols-[1fr_auto_1fr]`}
       >
-        <a
-          href="#top"
-          className="flex min-h-11 w-fit items-center gap-2 text-[25px] leading-none font-[760] tracking-[-.075em] max-[361px]:gap-1.5 max-[361px]:text-[22px]"
-        >
-          <svg
-            aria-hidden
-            width="30"
-            height="25"
-            viewBox="0 0 30 25"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="3"
-            className="text-primary"
-          >
-            <path
-              d="M2 15v-3a8.5 8.5 0 1 1 8.5 8.5H7.5A5.5 5.5 0 0 1 2 15Z"
-              transform="rotate(-22 10.5 12.5)"
-            />
-            <path
-              d="M11 15v-3a8.5 8.5 0 1 1 8.5 8.5h-3A5.5 5.5 0 0 1 11 15Z"
-              transform="rotate(158 19.5 12.5)"
-            />
-          </svg>
-          ollu.tv
+        <a href="#top" className="flex min-h-11 w-fit items-center">
+          <Wordmark />
         </a>
         <nav
           aria-label={t("navigation")}

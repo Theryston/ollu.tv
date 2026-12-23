@@ -30,6 +30,35 @@
     "close": "Ver globo",
     "failed": "Não foi possível atualizar a simulação. Tente novamente."
   },
+  "conversation": {
+    "preview": "Prévia",
+    "viewGlobe": "Ver globo",
+    "back": "Voltar à conversa",
+    "report": "Denunciar",
+    "chat": "Chat",
+    "hide": "Ocultar chat",
+    "show": "Mostrar chat",
+    "mic": "Silenciar microfone",
+    "camera": "Desligar câmera",
+    "speaker": "Silenciar áudio",
+    "videoOff": "Câmera desligada",
+    "attach": "Anexar foto ou vídeo",
+    "message": "Digite uma mensagem…",
+    "send": "Enviar",
+    "emoji": "Adicionar emoji",
+    "partner": "Outra pessoa",
+    "today": "Hoje",
+    "selfImage": "Exemplo da sua câmera",
+    "partnerImage": "Exemplo de vídeo da outra pessoa",
+    "example": {
+      "hello": "Oi! 👋 Tudo bem?",
+      "reply": "Tudo! Acabei de voltar da praia ☀️",
+      "beach": "Que sorte! Como é a praia aí?",
+      "sunset": "Essa hora é bem tranquila. Vou pra ver o pôr do sol.",
+      "question": "Qual é seu lugar favorito na sua cidade?",
+      "spot": "Tem um miradouro perto de casa. Ao pôr do sol a cidade fica toda cor-de-rosa 🌅"
+    }
+  },
   "home": {
     "navigation": "Página inicial",
     "how": "Como funciona",

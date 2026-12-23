@@ -30,15 +30,6 @@ export function SearchControls({ group, active, timerStart, disconnected, failed
   const paired = active && "pairId" in active;
   const partner = active && "partner" in active ? active.partner : null;
   const status = disconnected && active ? (paired ? "reconnecting" : "suspended") : active?.status ?? "starting";
-  const title = partner ? `${t(`search.${status}`)} — Ollu.tv` : null;
-  useEffect(() => {
-    if (!title) return;
-    const previous = document.title;
-    document.title = title;
-    return () => {
-      if (document.title === title) document.title = previous;
-    };
-  }, [title]);
 
   return (
     <div className="grid min-w-0 content-center gap-3 p-4">

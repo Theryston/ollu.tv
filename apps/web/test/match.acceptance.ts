@@ -27,6 +27,10 @@ test("two independent browsers automatically confirm a Video match and can leave
     await expect(page.getByRole("heading", { name: "Match found" })).toBeVisible();
     await expect(peer.getByRole("heading", { name: "Encontramos alguém" })).toBeVisible();
     await expect(page.getByText("Chat and calls are unavailable in this release.")).toBeVisible();
+    const preview = page.getByRole("region", { name: "Preview" });
+    await expect(preview.getByRole("img")).toHaveCount(0);
+    await expect(preview.getByRole("list")).toHaveCount(0);
+    await expect(preview.getByRole("textbox")).toBeDisabled();
     await expect(peer.getByText("Salvador, Brasil", { exact: true })).toBeVisible();
     if (shots) await peer.screenshot({ path: `${shots}/matched-${info.project.name}.png` });
     for (const visitor of [page, peer]) {
@@ -94,6 +98,10 @@ for (const [mode, country] of [["voice", "AT"], ["video", "SK"]] as const) {
       await expect(page.getByRole("heading", { name: "Match found" })).toBeVisible();
       await expect(peer.getByRole("heading", { name: "Encontramos alguém" })).toBeVisible();
       for (const guest of [page, peer]) {
+        await expect(guest.getByRole("button", { name: /^(Mute microphone|Silenciar microfone)$/ })).toBeDisabled();
+        const camera = guest.getByRole("button", { name: /^(Turn off camera|Desligar câmera)$/ });
+        if (mode === "video") await expect(camera).toBeDisabled();
+        else await expect(camera).toHaveCount(0);
         expect(await guest.evaluate(() => sessionStorage.getItem("media-requested"))).toBeNull();
       }
       await page.getByRole("button", { name: "Leave", exact: true }).click();
@@ -123,6 +131,8 @@ test("a different Mode and a one-sided country choice stay queued while a recipr
     await enter(peer, baseURL!, "en", "PL", "CZ", "text");
     for (const guest of [page, peer]) {
       await expect(guest.getByRole("heading", { name: "Match found" })).toBeVisible();
+      await expect(guest.getByRole("button", { name: "View globe" })).toBeVisible();
+      await expect(guest.getByRole("button", { name: /microphone|camera/i })).toHaveCount(0);
     }
     for (const guest of [otherMode, otherCountry]) {
       await expect(guest.getByRole("heading", { name: "Searching" })).toBeVisible();
