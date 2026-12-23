@@ -5,25 +5,17 @@ import { setTimeout as delay } from "node:timers/promises";
 import { callReplySchema, type Mode } from "@ollu/contracts";
 import { RoomServiceClient } from "livekit-server-sdk";
 import { AppConfig } from "../src/config/config.module.js";
-import { openTab, player, workers } from "./match-client.js";
+import { z } from "zod";
+import { matchedPair, openTab } from "./match-client.js";
 
 async function pair(context: TestContext, mode: Mode) {
-  const [first, second] = await workers(context);
-  const owner = await player(context, first, "BR", "US", mode);
-  const peer = await player(context, second, "US", "BR", mode);
-  await Promise.all([owner.start(), peer.start()]);
-  for (const guest of [owner, peer]) {
-    const { attemptId } = await guest.wait("connecting");
-    await guest.command({ action: "acknowledge", attemptId });
-  }
-  return Promise.all([owner, peer].map(async (guest) => {
-    const { conversationId, pairId } = await guest.wait("matched");
-    assert.ok(conversationId);
-    const scope = { conversationId, pairId };
+  const guests = await matchedPair(context, mode);
+  return guests.map((guest) => {
+    const { scope } = guest;
     const sync = async (extra = {}, socket = guest.socket) =>
       callReplySchema.parse(await socket.timeout(3_000).emitWithAck("call:sync", { ...scope, ...extra }));
-    return { ...guest, scope, sync, url: second };
-  }));
+    return { ...guest, sync };
+  });
 }
 
 test("only controlling tabs on separate workers can enter a shared Voice call", async (context) => {
@@ -57,7 +49,10 @@ test("only controlling tabs on separate workers can enter a shared Voice call", 
       result = await owner.sync();
     }
     assert.ok(result.ok && result.connection);
-    const claims = JSON.parse(Buffer.from(result.connection.token.split(".")[1]!, "base64url").toString());
+    const claims = z.object({
+      video: z.object({ room: z.string(), canPublish: z.boolean(), canPublishData: z.boolean() }),
+      exp: z.number(),
+    }).parse(JSON.parse(Buffer.from(result.connection.token.split(".")[1]!, "base64url").toString()));
     assert.equal(claims.video.room, first.attemptId);
     assert.equal(claims.video.canPublish, false);
     assert.equal(claims.video.canPublishData, false);

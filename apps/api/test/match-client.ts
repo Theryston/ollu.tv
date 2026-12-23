@@ -41,3 +41,20 @@ export async function openTab(context: TestContext, url: string, cookie: string,
   const start = (version = 0) => command({ action: "start", group, version });
   return { socket, cookie, group, views, command, start, wait };
 }
+
+export async function matchedPair(context: TestContext, mode: Mode) {
+  const [first, second] = await workers(context);
+  const owner = await player(context, first, "BR", "US", mode);
+  const peer = await player(context, second, "US", "BR", mode);
+  await Promise.all([owner.start(), peer.start()]);
+  for (const guest of [owner, peer]) {
+    const { attemptId } = await guest.wait("connecting");
+    await guest.command({ action: "acknowledge", attemptId });
+  }
+  return Promise.all([owner, peer].map(async (guest) => {
+    const { conversationId, pairId } = await guest.wait("matched");
+    assert.ok(conversationId);
+    const scope = { conversationId, pairId };
+    return { ...guest, scope, url: second, alternateUrl: first };
+  }));
+}
