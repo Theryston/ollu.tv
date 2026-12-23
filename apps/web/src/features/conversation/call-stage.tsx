@@ -109,7 +109,7 @@ export function CallStage({ mode, place, samples, call }: StageProps) {
             ? <Image src="/preview/self.webp" alt={t("selfImage")} fill unoptimized loading="eager" draggable={false} className="pointer-events-none object-cover" />
             : call?.localVideo
               ? <LiveVideo track={call.localVideo} self />
-              : <VideoOff aria-label={t("videoOff")} size={24} />}
+              : <VideoOff aria-hidden size={24} />}
         />
       ) : <VoiceOrb audio={call?.remoteAudio} paused={!!call?.retry} />}
       <div data-enter className="absolute top-(--gap) left-(--gap) flex max-w-[56%] items-center gap-1.5 rounded-md bg-black/60 px-2 py-1.5 @max-[300px]:gap-1 @max-[300px]:px-1 text-xs font-medium tabular-nums backdrop-blur-md peer-data-[side=left]:right-(--gap) peer-data-[side=left]:left-auto lg:gap-2 lg:px-3 lg:text-sm">
