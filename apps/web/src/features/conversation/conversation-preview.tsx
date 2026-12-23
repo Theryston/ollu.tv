@@ -14,6 +14,7 @@ import { countryName } from "@/features/presence/location-name";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { CallStage } from "./call-stage";
+import { useCall } from "./use-call";
 import { ChatPanel, type Message } from "./chat-panel";
 import { useChat, type ConversationSocket } from "./use-chat";
 import { useConversationEntrance } from "./use-conversation-entrance";
@@ -188,6 +189,7 @@ export function ConversationPreview({ mode, partner, globeReady, demo, failed, n
   const place = [partner.city, countryName(partner.country, locale)].filter(Boolean).join(", ");
   const samples = demo || !!partner.simulated;
   const chat = useChat(socket, scope);
+  const call = useCall(socket, !samples && mode === "voice" ? scope : undefined);
   const messages: Message[] = samples ? [
     { id: "1", from: "partner", text: t("example.hello"), time: "19:42" },
     { id: "2", from: "self", text: t("example.reply"), time: "19:42" },
@@ -219,7 +221,7 @@ export function ConversationPreview({ mode, partner, globeReady, demo, failed, n
       )}>
         {text ? <ChatPanel send={chat.send} messages={messages} place={place} /> : (
           <>
-            <CallStage mode={mode} place={place} samples={samples} />
+            <CallStage call={call} mode={mode} place={place} samples={samples} />
             <div inert={!open} aria-hidden={!open} className={cn(
               "grid min-h-0 min-w-0 grid-rows-1 overflow-hidden max-[560px]:[&>section]:mt-(--gap) min-[560px]:grid-cols-[var(--chat-width)] min-[800px]:row-span-2 min-[560px]:col-start-2 min-[560px]:row-start-1",
               "motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:ease-out",

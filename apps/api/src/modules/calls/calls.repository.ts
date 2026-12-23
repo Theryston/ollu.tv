@@ -1,0 +1,107 @@
+import { Injectable } from "@nestjs/common";
+import { InjectDrizzle } from "@nestjs/drizzle";
+import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { conversations } from "../conversations/conversations.schema.js";
+import type { Database } from "../database/database.module.js";
+import { visibleRecords } from "../database/record-visibility.js";
+import { callRecordings as records } from "./calls.schema.js";
+
+import type { Binding, Progress, Pulse } from "./call-runtime.js";
+
+export type Recording = typeof records.$inferSelect;
+
+@Injectable()
+export class CallsRepository {
+  constructor(@InjectDrizzle() private readonly db: Database) {}
+
+  current(id: string, conversationId: string) {
+    return this.db.query.callRecordings.findFirst({
+      where: and(eq(records.id, id), eq(records.conversationId, conversationId), visibleRecords(records)),
+    });
+  }
+
+  claim({ actor, scope, peerTab, namespace }: Binding) {
+    const { conversationId } = scope;
+    return this.db.transaction(async (tx) => {
+      const [active] = await tx.select().from(conversations)
+        .where(and(eq(conversations.id, conversationId), isNull(conversations.endedAt), visibleRecords(conversations)))
+        .for("update");
+      if (active?.mode !== "voice") return;
+      const current = await tx.query.callRecordings.findFirst({
+        where: and(eq(records.conversationId, conversationId), isNull(records.retiredAt), visibleRecords(records)),
+      });
+      if (current) return current;
+      const [saved] = await tx.insert(records).values({
+        conversationId,
+        runtime: {
+          actor, scope, peerTab, namespace, identities: [randomUUID(), randomUUID()], progress: {},
+        },
+        objectKey: `recordings/${conversationId}/${randomUUID()}.ogg`,
+      }).onConflictDoNothing().returning();
+      return saved;
+    });
+  }
+
+  async heartbeat(id: string, side: "first" | "second", pulse: Pulse) {
+    const [saved] = await this.db.update(records)
+      .set({ runtime: sql`${records.runtime} || ${JSON.stringify({ [side]: pulse })}::jsonb` })
+      .where(and(eq(records.id, id), visibleRecords(records), isNull(records.retiredAt)))
+      .returning();
+    return saved;
+  }
+
+  // A short database lease serializes provider calls across API instances. Never
+  // hold a transaction open while waiting for LiveKit or object storage.
+  lease(namespace: string) {
+    return this.db.update(records)
+      .set({ leaseUntil: new Date(Date.now() + 10_000) })
+      .where(and(visibleRecords(records), sql`${records.runtime}->>'namespace' = ${namespace}`,
+        or(isNull(records.leaseUntil), lt(records.leaseUntil, new Date()))))
+      .returning();
+  }
+
+  async advance(record: Recording, changes: Partial<Pick<Recording,
+    "roomSid" | "egressId" | "elapsedMs" | "status" | "retiredAt">>, progress: Progress, hold = false) {
+    const [saved] = await this.db.update(records)
+      .set({
+        ...changes,
+        leaseUntil: hold ? record.leaseUntil : null,
+        runtime: sql`${records.runtime} || ${JSON.stringify({ progress })}::jsonb`,
+      })
+      .where(and(eq(records.id, record.id), visibleRecords(records), eq(records.leaseUntil, record.leaseUntil!)))
+      .returning();
+    return saved;
+  }
+
+  list(conversationId: string) {
+    return this.db.query.callRecordings.findMany({
+      where: and(visibleRecords(records), eq(records.conversationId, conversationId)),
+      orderBy: records.id,
+    });
+  }
+
+  async finish(id: string, status: "complete" | "incomplete" | "failed") {
+    const [saved] = await this.db.update(records)
+      .set({ status, runtime: null, leaseUntil: null, retiredAt: sql`coalesce(${records.retiredAt}, statement_timestamp())` })
+      .where(and(eq(records.id, id), visibleRecords(records), inArray(records.status, ["preparing", "active", "finalizing"])))
+      .returning();
+    return saved;
+  }
+
+  async delete(id: string) {
+    const [archived] = await this.db.update(records)
+      .set({ deletedAt: sql`statement_timestamp()` })
+      .where(and(eq(records.id, id), visibleRecords(records)))
+      .returning();
+    return archived;
+  }
+
+  async restore(id: string) {
+    const [restored] = await this.db.update(records)
+      .set({ deletedAt: null })
+      .where(and(eq(records.id, id), visibleRecords(records, "deleted")))
+      .returning();
+    return restored;
+  }
+}

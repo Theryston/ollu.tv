@@ -1,0 +1,29 @@
+import { z } from "zod";
+import { conversationScopeSchema } from "./conversation.ts";
+
+const track = z.string().regex(/^TR_[a-zA-Z0-9_-]{1,100}$/);
+export const callSyncSchema = conversationScopeSchema.extend({
+  participant: z.strictObject({
+    attemptId: z.uuidv7(),
+    connected: z.boolean(),
+    prepared: z.boolean(),
+    microphone: track.optional(),
+  }).optional(),
+});
+export type CallSync = z.infer<typeof callSyncSchema>;
+
+export const callReplySchema = z.discriminatedUnion("ok", [
+  z.strictObject({
+    ok: z.literal(true),
+    attemptId: z.uuidv7(),
+    phase: z.enum(["preparing", "recording", "interrupted"]),
+    elapsedMs: z.int().nonnegative(),
+    connection: z.strictObject({ url: z.url({ protocol: /^wss?$/ }), token: z.string().min(1) }).optional(),
+    publish: z.boolean(),
+    released: z.array(track),
+    validForMs: z.int().nonnegative(),
+  }),
+  z.strictObject({ ok: z.literal(false), reason: z.enum(["invalid", "stale", "unavailable"]) }),
+]);
+export type CallReply = z.infer<typeof callReplySchema>;
+export type CallState = Extract<CallReply, { ok: true }>;

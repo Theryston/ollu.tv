@@ -1,0 +1,122 @@
+import { callReplySchema, type CallState, type CallSync, type ConversationScope } from "@ollu/contracts";
+import { Room, RoomEvent, Track, type RemoteTrack } from "livekit-client";
+import type { Socket } from "socket.io-client";
+import { Microphone } from "./microphone";
+
+export type CallView = Pick<CallState, "phase" | "elapsedMs"> & { resumeSound?: () => void };
+
+export class CallSession {
+  private readonly room = new Room({ reconnectPolicy: { nextRetryDelayInMs: () => null } });
+  private readonly microphone = new Microphone();
+  private readonly tab;
+  private readonly playback = new Map<RemoteTrack, HTMLMediaElement>();
+  private attemptId?: string;
+  private connected = false;
+  private stopped = false;
+  private approved = false;
+  private poll?: number;
+  private expiry?: number;
+  private view: CallView = { phase: "preparing", elapsedMs: 0 };
+
+  constructor(
+    private readonly socket: Socket,
+    private readonly scope: ConversationScope,
+    private readonly render: (view: CallView) => void,
+  ) {
+    this.tab = socket.id;
+  }
+
+  start() {
+    this.socket.on("disconnect", this.interrupt);
+    this.room.on(RoomEvent.Disconnected, this.interrupt)
+      .on(RoomEvent.Reconnecting, this.interrupt)
+      .on(RoomEvent.SignalReconnecting, this.interrupt)
+      .on(RoomEvent.TrackSubscribed, this.subscribe)
+      .on(RoomEvent.TrackUnsubscribed, this.detach);
+    void this.microphone.request();
+    void this.sync();
+  }
+
+  private subscribe = (track: RemoteTrack) => {
+    if (this.stopped || track.kind !== Track.Kind.Audio) return;
+    const element = track.attach();
+    this.playback.set(track, element);
+    document.body.append(element);
+    void element.play().catch(() => this.update({ resumeSound: this.resumeSound }));
+  };
+
+  private resumeSound = () => {
+    void this.room.startAudio().then(() => this.update({ resumeSound: undefined })).catch(() => {});
+  };
+
+  private detach = (track: RemoteTrack) => {
+    const element = this.playback.get(track);
+    if (!element) return;
+    element.pause();
+    track.detach(element);
+    element.remove();
+    this.playback.delete(track);
+  };
+
+  private update(change: Partial<CallView>) {
+    if (this.stopped) return;
+    this.view = { ...this.view, ...change };
+    this.render(this.view);
+  }
+
+  private async connect({ token, url }: NonNullable<CallState["connection"]>) {
+    await this.room.connect(url, token);
+    if (this.stopped) return this.room.disconnect();
+    this.connected = true;
+  }
+
+  private async sync() {
+    if (this.stopped || !this.socket.connected || this.socket.id !== this.tab) return this.interrupt();
+    const command: CallSync = { ...this.scope };
+    if (this.attemptId) {
+      command.participant = {
+        attemptId: this.attemptId, connected: this.connected, prepared: this.microphone.prepared,
+        microphone: this.microphone.sid,
+      };
+    }
+    const sentAt = performance.now();
+    try {
+      const reply = callReplySchema.parse(await this.socket.timeout(2_000).emitWithAck("call:sync", command));
+      if (this.stopped) return;
+      if (!reply.ok || this.socket.id !== this.tab || (this.attemptId && reply.attemptId !== this.attemptId) ||
+        reply.phase === "interrupted" || (this.approved && !reply.publish)) return this.interrupt();
+      if (reply.connection && !this.attemptId) {
+        this.attemptId = reply.attemptId;
+        void this.connect(reply.connection).catch(this.interrupt);
+      }
+      if (reply.publish) {
+        const remaining = reply.validForMs - (performance.now() - sentAt);
+        if (remaining <= 0 || !this.connected) return this.interrupt();
+        this.approved = true;
+        window.clearTimeout(this.expiry);
+        this.expiry = window.setTimeout(this.interrupt, remaining);
+        void this.microphone.publish(this.room.localParticipant, reply.released).catch(this.interrupt);
+      }
+      this.update({ phase: reply.phase, elapsedMs: reply.elapsedMs });
+      this.poll = window.setTimeout(() => void this.sync(), 250);
+    } catch {
+      this.interrupt();
+    }
+  }
+
+  private interrupt = () => {
+    this.update({ phase: "interrupted", resumeSound: undefined });
+    this.stop();
+  };
+
+  stop() {
+    if (this.stopped) return;
+    this.stopped = true;
+    window.clearTimeout(this.poll);
+    window.clearTimeout(this.expiry);
+    this.socket.off("disconnect", this.interrupt);
+    this.microphone.stop();
+    for (const track of this.playback.keys()) this.detach(track);
+    void this.room.disconnect();
+  }
+}
