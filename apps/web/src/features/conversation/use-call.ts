@@ -3,8 +3,8 @@ import { useEffect, useState } from "react";
 import type { CallSession, CallView } from "./call-session";
 import type { ConversationSocket } from "./use-chat";
 
-export function useCall(socket?: ConversationSocket, scope?: ConversationScope, video = false) {
-  const { conversationId, pairId } = scope ?? {};
+export function useCall(socket?: ConversationSocket, scope?: ConversationScope, video = false, reconnecting = false): CallView | undefined {
+  const { conversationId, pairId } = reconnecting ? {} : scope ?? {};
   const [view, setView] = useState<CallView>({ phase: "preparing", elapsedMs: 0 });
   useEffect(() => {
     const client = socket?.current;
@@ -32,8 +32,13 @@ export function useCall(socket?: ConversationSocket, scope?: ConversationScope, 
     return () => {
       disposed = true;
       window.clearTimeout(retry);
-      session?.stop();
+      if (session) {
+        session.stop();
+        // A fresh Match controller must not inherit old tracks, controls or recording status.
+        setView(previous => ({ phase: "interrupted", elapsedMs: previous.elapsedMs }));
+      }
     };
   }, [conversationId, pairId, socket, video]);
-  return scope ? view : undefined;
+  if (!scope) return;
+  return reconnecting ? { phase: "interrupted", elapsedMs: view.elapsedMs } : view;
 }
