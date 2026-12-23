@@ -26,7 +26,7 @@ export class CallsRepository {
       const [active] = await tx.select().from(conversations)
         .where(and(eq(conversations.id, conversationId), isNull(conversations.endedAt), visibleRecords(conversations)))
         .for("update");
-      if (active?.mode !== "voice") return;
+      if (active?.mode !== "voice" && active?.mode !== "video") return;
       const current = await tx.query.callRecordings.findFirst({
         where: and(eq(records.conversationId, conversationId), isNull(records.retiredAt), visibleRecords(records)),
       });
@@ -34,9 +34,9 @@ export class CallsRepository {
       const [saved] = await tx.insert(records).values({
         conversationId,
         runtime: {
-          actor, scope, peerTab, namespace, identities: [randomUUID(), randomUUID()], progress: {},
+          actor, scope, peerTab, namespace, mode: active.mode, identities: [randomUUID(), randomUUID()], progress: {},
         },
-        objectKey: `recordings/${conversationId}/${randomUUID()}.ogg`,
+        objectKey: `recordings/${conversationId}/${randomUUID()}.${active.mode === "video" ? "mp4" : "ogg"}`,
       }).onConflictDoNothing().returning();
       return saved;
     });
