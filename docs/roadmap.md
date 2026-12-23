@@ -48,7 +48,7 @@ Checked items are complete in the local build. Guests can [find a partner](produ
 
 ## 4. Voice, video, and recording
 
-- [ ] Choose the calling platform using the [technical evaluation](#work-that-can-proceed-in-parallel).
+- [x] Choose self-hosted LiveKit and Egress for [local recording tests](local-recording.md).
 - [ ] Connect Voice Matches to audio calls and record both participants' complete audio.
 - [ ] Connect Video Matches to video calls and record both participants' complete audio and video.
 - [ ] Reuse identity, text chat and reporting during calls in both Modes.
@@ -76,5 +76,5 @@ Checked items are complete in the local build. Guests can [find a partner](produ
 
 ## Work that can proceed in parallel
 
-- [ ] **LiveKit evaluation.** Test call quality, recording from the start of each call, S3 uploads, concurrent call costs and self-hosted operation during development.
+- [x] **LiveKit evaluation.** Verify [synthetic Voice and Video](local-recording.md#verification-notes), opening markers, private S3-compatible uploads and concurrent local resource use.
 - [ ] **Preparation for real participants.** Validate location estimates, recording, retention, deletion and age assurance requirements.

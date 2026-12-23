@@ -1,0 +1,19 @@
+{
+  "name": "@ollu/media-test",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test:media": "node --test test.ts"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-s3": "3.1195.0",
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
+    "eslint": "9.39.5",
+    "livekit-client": "2.26.3",
+    "livekit-server-sdk": "2.21.0",
+    "typescript": "5.9.3"
+  }
+}

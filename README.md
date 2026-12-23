@@ -218,6 +218,8 @@ On Socket.IO connections the same trusted ingress can provide [Cloudflare locati
 
 ## Verification
 
+For an isolated [synthetic Call Recording check](docs/local-recording.md), run `nub run media:up` and `nub run test:media`. The two browsers exercise LiveKit, Egress and private S3-compatible storage independently of matchmaking.
+
 Run `nub run check` with Redis running and the local PostgreSQL instance migrated. It checks migration metadata, runs ESLint, checks TypeScript, runs the API and web tests, and builds both apps. Run `nub run test` for just the Node suites.
 
 The [API suite](apps/api/package.json) runs up to four test files at once to limit the number of NestJS connection pools sharing the test database. Each scenario keeps its concurrent Guests, workers and deadlines. The database lifecycle test rolls back its transaction. The Socket.IO tests use isolated Redis namespaces and create synthetic Guests in the configured database. Run `nub run --filter @ollu/api test:presence` for the presence subset.
