@@ -1,6 +1,8 @@
 import { type OnGatewayInit, SubscribeMessage, WebSocketGateway } from "@nestjs/websockets";
 import { acknowledgeMessagesSchema, type AcknowledgeMessagesReply, chatHistorySchema, chatSendSchema, type ChatHistoryReply, type ChatSendReply } from "@ollu/contracts";
 import type { Server } from "socket.io";
+import type { ZodType } from "zod";
+import type { MatchActor } from "../matchmaking/match-actor.js";
 import type { Visitor } from "../presence/presence.gateway.js";
 import { ChatNotifications } from "./chat-notifications.js";
 import { AcknowledgeMessagesService } from "./services/acknowledge-messages.service.js";
@@ -25,34 +27,29 @@ export class ChatGateway implements OnGatewayInit {
 
   @SubscribeMessage("chat:send")
   async send(socket: Visitor, input: unknown): Promise<ChatSendReply> {
-    const command = chatSendSchema.safeParse(input);
-    if (!command.success || !socket.data.revision) return { ok: false, reason: "invalid" };
-    try {
-      return await this.sendMessage.execute({ id: socket.data.guestId, tab: socket.id }, command.data);
-    } catch {
-      return { ok: false, reason: "unavailable" };
-    }
+    return this.dispatch(socket, input, chatSendSchema, this.sendMessage);
   }
 
   @SubscribeMessage("chat:receipt")
   async receipt(socket: Visitor, input: unknown): Promise<AcknowledgeMessagesReply> {
-    const command = acknowledgeMessagesSchema.safeParse(input);
-    if (!command.success || !socket.data.revision) return { ok: false, reason: "invalid" };
-    try {
-      return await this.acknowledgeMessages.execute({ id: socket.data.guestId, tab: socket.id }, command.data);
-    } catch {
-      return { ok: false, reason: "unavailable" };
-    }
+    return this.dispatch(socket, input, acknowledgeMessagesSchema, this.acknowledgeMessages);
   }
 
   @SubscribeMessage("chat:history")
   async history(socket: Visitor, input: unknown): Promise<ChatHistoryReply> {
-    const command = chatHistorySchema.safeParse(input);
-    if (!command.success || !socket.data.revision) return { ok: false, reason: "invalid" };
+    return this.dispatch(socket, input, chatHistorySchema, this.readChat);
+  }
+
+  private async dispatch<Input, Reply>(
+    socket: Visitor, input: unknown, schema: ZodType<Input>,
+    action: { execute(actor: MatchActor, command: Input): Promise<Reply> },
+  ) {
+    const command = schema.safeParse(input);
+    if (!command.success || !socket.data.revision || !socket.connected) return { ok: false, reason: "invalid" } as const;
     try {
-      return await this.readChat.execute({ id: socket.data.guestId, tab: socket.id }, command.data);
+      return await action.execute({ id: socket.data.guestId, tab: socket.id }, command.data);
     } catch {
-      return { ok: false, reason: "unavailable" };
+      return { ok: false, reason: "unavailable" } as const;
     }
   }
 }
