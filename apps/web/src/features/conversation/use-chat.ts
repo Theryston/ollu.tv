@@ -3,7 +3,7 @@ import {
   type ChatHistory, type ChatMessage, type ChatSend, type ConversationScope,
 } from "@ollu/contracts";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { Socket } from "socket.io-client";
 
 import { fetchAttachment, InvalidAttachment, uploadAttachment, type OpenPhoto } from "./attachments";
@@ -20,26 +20,22 @@ export type Unsent = {
   invalid?: boolean;
 };
 
-export function useChat(socket?: ConversationSocket, scope?: ConversationScope) {
+export function useChat(socket?: ConversationSocket, scope?: ConversationScope, enabled = true) {
   const { conversationId, pairId } = scope ?? {};
   const [outbox, setOutbox] = useState<Unsent[]>([]);
-  const uploads = useRef(new Set<AbortController>());
-  useEffect(() => {
-    const active = uploads.current;
-    return () => { for (const controller of active) controller.abort(); };
-  }, [conversationId, pairId]);
   const cache = useQueryClient();
-  const queryKey = ["conversation", conversationId, "chat"] as const;
+  const queryKey = useMemo(() => ["conversation", conversationId, "chat"] as const, [conversationId]);
   const history = useQuery(queryOptions({
     queryKey,
-    enabled: !!scope && !!socket,
+    enabled: enabled && !!scope && !!socket,
     networkMode: "always",
+    retry: 3,
     gcTime: 0,
     initialData: [] as ChatMessage[],
     staleTime: 0,
     queryFn: async ({ signal }) => {
       const client = socket?.current;
-      if (!client?.connected || !conversationId || !pairId) throw new Error("No active Conversation");
+      if (!enabled || !client?.connected || !conversationId || !pairId) throw new Error("No active Conversation");
       const tab = client.id;
       const messages = [...(cache.getQueryData<ChatMessage[]>(queryKey) ?? [])];
       while (true) {
@@ -59,32 +55,39 @@ export function useChat(socket?: ConversationSocket, scope?: ConversationScope) 
     },
   }));
   const { refetch } = history;
-  useEffect(() => {
+  const authority = useRef<AbortSignal | undefined>(undefined);
+  useLayoutEffect(() => {
     const client = socket?.current;
-    if (!client || !conversationId) return;
+    if (!client || !conversationId || !pairId || !enabled) return;
+    // Queued sends can outlive the tab's control even while its socket stays connected.
+    const controller = new AbortController();
+    authority.current = controller.signal;
     function changed(event: unknown) {
       const update = chatChangedSchema.safeParse(event);
       if (update.success && update.data.conversationId === conversationId) void refetch();
     }
     client.on("chat:changed", changed);
-    return () => { client.off("chat:changed", changed); };
-  }, [conversationId, refetch, socket]);
+    return () => {
+      controller.abort();
+      client.off("chat:changed", changed);
+      void cache.cancelQueries({ queryKey, exact: true });
+    };
+  }, [cache, conversationId, enabled, pairId, queryKey, refetch, socket]);
 
   const { mutate } = useMutation({
     networkMode: "always",
     gcTime: 0,
     scope: { id: `chat:${conversationId}` },
-    mutationFn: async ({ input, tab, file }: { input: ChatSend; tab: string; file?: File }) => {
+    mutationFn: async ({ input, tab, file, signal }: { input: ChatSend; tab: string; file?: File; signal: AbortSignal }) => {
+      signal.throwIfAborted();
       const client = socket?.current;
       if (!client?.connected || client.id !== tab) throw new Error("Chat disconnected");
-      const controller = new AbortController();
-      if (file) uploads.current.add(controller);
       const update = (progress: number) => setOutbox((current) => current.map((item) =>
         item.id === input.clientId ? { ...item, progress } : item));
       const reply = chatSendReplySchema.parse(file
-        ? await uploadAttachment({ ...input, tab }, file, controller.signal, update)
-          .finally(() => uploads.current.delete(controller))
+        ? await uploadAttachment({ ...input, tab }, file, signal, update)
         : await client.timeout(5_000).emitWithAck("chat:send", input));
+      signal.throwIfAborted();
       if (!reply.ok || client.id !== tab || reply.message.clientId !== input.clientId ||
         reply.message.conversationId !== input.conversationId) throw new Error("Send failed");
       return reply.message;
@@ -107,10 +110,11 @@ export function useChat(socket?: ConversationSocket, scope?: ConversationScope) 
 
   function send(text: string, clientId: string = crypto.randomUUID(), file?: File) {
     const tab = socket?.current?.id;
-    if (!scope || !tab) return false;
+    const signal = authority.current;
+    if (!scope || !tab || !signal || signal.aborted) return false;
     const pending: Unsent = { id: clientId, text, file, from: "self", state: "pending" };
     setOutbox((current) => [...current.filter((item) => item.id !== clientId), pending]);
-    mutate({ input: { ...scope, text, clientId }, tab, file });
+    mutate({ input: { ...scope, text, clientId }, tab, file, signal });
     return true;
   }
 
@@ -126,5 +130,9 @@ export function useChat(socket?: ConversationSocket, scope?: ConversationScope) 
   // A peer's reply or a history refresh may settle an uncertain send before its acknowledgment.
   const unsent = outbox.filter((item) =>
     !history.data.some((message) => message.from === "self" && message.clientId === item.id));
-  return { messages: [...history.data, ...unsent], send: scope ? send : undefined, open: scope ? open : undefined };
+  return {
+    messages: [...history.data, ...unsent],
+    send: enabled && scope ? send : undefined,
+    open: enabled && scope ? open : undefined,
+  };
 }

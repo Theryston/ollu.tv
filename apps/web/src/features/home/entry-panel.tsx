@@ -119,7 +119,11 @@ export function EntryPanel() {
           <MatchPreview room={room} mode={modeLabel} presence={presence} available={available}
             onSelect={!searchGroup || canRetarget ? chooseRoom : undefined}
             searchState={searchState} controls={controls}
-            conversation={{ socket, next: search.next, leave: search.leave, failed: !!search.failure }} />
+            conversation={{
+              socket, failed: !!search.failure,
+              next: search.active?.resuming ? undefined : search.next,
+              leave: search.active?.resuming ? undefined : search.leave,
+            }} />
         </CardContent>
       </Card>
       {PresenceSimulator && simulator && (
