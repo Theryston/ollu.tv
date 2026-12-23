@@ -139,12 +139,18 @@ for (const mode of ["voice", "video"] as const) {
       const [initial, resumed] = await recordings();
       expect(resumed!.conversation_id).toBe(initial!.conversation_id);
       expect(resumed!.room_sid).not.toBe(initial!.room_sid);
+      expect(resumed!.object_key).not.toBe(initial!.object_key);
+      expect(resumed!.egress_id).not.toBe(initial!.egress_id);
       expect(Number(resumed!.elapsed_ms)).toBeGreaterThan(Number(initial!.elapsed_ms));
       expect(Math.abs(Number(resumed!.elapsed_ms) - stoppedAt * 1_000)).toBeLessThan(2_000);
       for (const segment of [initial!, resumed!]) {
         const path = info.outputPath(segment.id + (video ? ".mp4" : ".ogg"));
         await downloadRecording(segment.object_key, path);
-        for (const duration of toneDurations(path, [440, 880])) expect(duration).toBeGreaterThan(0);
+        // Both senders begin with a 400 ms marker, including a microphone
+        // enabled only after recovery. A late recorder would miss its onset.
+        const signals = toneDurations(path, [1200, 1600, 440, 880]);
+        expect(Math.min(...signals.slice(0, 2))).toBeGreaterThanOrEqual(360);
+        expect(Math.min(...signals.slice(2))).toBeGreaterThan(0);
       }
     } finally {
       await peer.close();
