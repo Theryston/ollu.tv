@@ -99,7 +99,9 @@ export function CallStage({ mode, place, samples, call }: StageProps) {
             </>
           ) : (
             <div className="grid justify-items-center gap-3 text-[15px] font-medium">
-              <VideoOff aria-hidden size={40} />{t("videoOff")}
+              <VideoOff aria-hidden size={40} />
+              <span role="status">{t(call?.remoteCameraState === "unavailable" ? "remoteCameraUnavailable"
+                : call?.remoteCameraState === "pending" ? "remoteCameraPending" : "videoOff")}</span>
             </div>
           )}
           self={samples

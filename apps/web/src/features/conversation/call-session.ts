@@ -1,12 +1,16 @@
-import { callReplySchema, type CallState, type CallSync, type ConversationScope, type MicrophoneState } from "@ollu/contracts";
+import { callReplySchema, type CameraState, type CallState, type CallSync, type ConversationScope, type MicrophoneState } from "@ollu/contracts";
 import { Room, RoomEvent, Track, type RemoteTrack } from "livekit-client";
 import type { Socket } from "socket.io-client";
 import { isDisabled, setDisabled } from "./call-preferences";
 import { Camera } from "./camera";
 import { Microphone } from "./microphone";
 
-export type CallView = Pick<CallState, "phase" | "elapsedMs" | "remoteMicrophoneState"> & {
+export type CallView = Pick<CallState, "phase" | "elapsedMs" | "remoteMicrophoneState" | "remoteCameraState"> & {
   microphoneState?: MicrophoneState;
+  cameraState?: CameraState;
+  toggleCamera?: () => void;
+  switchCamera?: () => void;
+  alternativeCamera?: "user" | "environment";
   toggleMicrophone?: () => void;
   toggleSound?: () => void;
   soundMuted?: boolean;
@@ -57,11 +61,22 @@ export class CallSession {
     void this.microphone.request();
     this.update({
       microphoneState: this.microphone.state, toggleMicrophone: this.toggleMicrophone,
+      toggleCamera: this.camera && this.toggleCamera, switchCamera: this.camera && this.switchCamera,
       soundMuted: this.soundMuted, toggleSound: this.toggleSound,
     });
     void this.camera?.request();
     void this.sync();
   }
+
+  private toggleCamera = () => {
+    this.camera?.toggle();
+    this.update({ cameraState: this.camera?.state, alternativeCamera: this.camera?.alternative });
+  };
+
+  private switchCamera = () => {
+    this.camera?.switchCamera();
+    this.update({ cameraState: this.camera?.state, alternativeCamera: this.camera?.alternative });
+  };
 
   private toggleMicrophone = () => {
     this.microphone.toggle();
@@ -136,7 +151,7 @@ export class CallSession {
         attemptId: this.attemptId, connected: this.connected,
         prepared: this.microphone.prepared && (this.camera?.prepared ?? true),
         microphone: this.microphone.sid, microphoneState: this.microphone.state,
-        camera: this.camera?.sid,
+        camera: this.camera?.sid, cameraState: this.camera?.state,
       };
     }
     const sentAt = performance.now();
@@ -169,7 +184,9 @@ export class CallSession {
       this.update({
         phase: reply.phase, elapsedMs: reply.elapsedMs,
         microphoneState: this.microphone.state, remoteMicrophoneState: reply.remoteMicrophoneState,
-        remoteVideo: camera?.sid && !camera.isMuted && reply.released.includes(camera.sid)
+        cameraState: this.camera?.state, remoteCameraState: reply.remoteCameraState,
+        alternativeCamera: this.camera?.alternative,
+        remoteVideo: reply.remoteCameraState === "live" && camera?.sid && !camera.isMuted && reply.released.includes(camera.sid)
           ? camera.mediaStreamTrack : undefined,
       });
       this.poll = window.setTimeout(() => void this.sync(), 250);
@@ -182,6 +199,7 @@ export class CallSession {
     this.update({
       phase: "interrupted", remoteAudio: undefined, resumeSound: undefined,
       localVideo: undefined, remoteVideo: undefined,
+      toggleCamera: undefined, switchCamera: undefined, alternativeCamera: undefined, cameraState: undefined, remoteCameraState: undefined,
       toggleMicrophone: undefined, toggleSound: undefined, microphoneState: undefined, remoteMicrophoneState: undefined,
     });
     this.stop();

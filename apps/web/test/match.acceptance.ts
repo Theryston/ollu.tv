@@ -122,14 +122,18 @@ for (const [mode, country] of [["voice", "AT"], ["video", "SK"]] as const) {
         await expect(guest.getByText(/^(Your microphone is unavailable|Seu microfone está indisponível)$/)).toBeVisible();
         await expect(guest.getByText(/^(Partner's microphone is unavailable|Microfone da outra pessoa indisponível)$/)).toBeVisible();
         await expect(guest.getByRole("button", { name: /^(Report|Denunciar)$/ })).toBeDisabled();
-        const camera = guest.getByRole("button", { name: /^(Turn off camera|Desligar câmera)$/ });
-        if (mode === "video") await expect(camera).toBeDisabled();
-        else await expect(camera).toHaveCount(0);
+        const camera = guest.getByRole("button", { name: /^(Retry camera|Tentar usar a câmera novamente)$/ });
+        if (mode === "video") {
+          await expect(camera).toBeEnabled();
+          await expect(camera).toHaveText(/^(Retry|Tentar)$/);
+          await expect(camera).toBeInViewport({ ratio: 1 });
+          await expect(guest.getByText(/^(Your camera is unavailable|Sua câmera está indisponível)$/)).toBeVisible();
+        } else await expect(camera).toHaveCount(0);
         await expect.poll(() => guest.evaluate(() => sessionStorage.getItem("microphone-requested"))).toBe("yes");
         await expect(guest.getByText(/^(Recording|Gravando)$/)).toBeVisible({ timeout: 30_000 });
         expect(await guest.evaluate(() => sessionStorage.getItem("camera-requested"))).toBe(mode === "video" ? "yes" : null);
         if (mode === "video") {
-          await expect(guest.getByText(/^(Camera off|Câmera desligada)$/)).toBeVisible();
+          await expect(guest.getByText(/^(Partner's camera is unavailable|Câmera da outra pessoa indisponível)$/)).toBeVisible();
           await expect(guest.locator("[data-call-stage] video")).toHaveCount(0);
         }
       }

@@ -5,6 +5,7 @@ declare global {
   interface Window {
     syntheticCamera?: MediaStreamTrack;
     frontCamera?: boolean;
+    noCamera?: boolean;
     allowCamera?: () => void;
   }
 }
@@ -12,9 +13,14 @@ declare global {
 export async function supplyVideo(page: Page, first: boolean, pending?: "camera" | "mic") {
   await supplyMicrophone(page, first, pending === "mic");
   await page.addInitScript(({ first, pending }) => {
+    navigator.mediaDevices.enumerateDevices = async () => (first ? ["user", "environment"] : ["user"])
+      .map(deviceId => ({ kind: "videoinput", deviceId, groupId: deviceId, label: deviceId, toJSON: () => ({}) }));
     window.supplyCamera = async constraints => {
+      if (window.noCamera) throw new DOMException("No camera", "NotFoundError");
       const facing = typeof constraints === "object" && constraints.facingMode;
-      window.frontCamera = facing === "user" || (!!facing && typeof facing === "object" && "ideal" in facing && facing.ideal === "user");
+      const side = typeof facing === "object" && !Array.isArray(facing) ? facing.exact ?? facing.ideal : facing;
+      window.frontCamera = side === "user";
+      const rear = side === "environment";
       if (pending === "camera") await new Promise<void>(resolve => { window.allowCamera = resolve; });
       const canvas = document.createElement("canvas");
       canvas.width = 640;
@@ -22,6 +28,8 @@ export async function supplyVideo(page: Page, first: boolean, pending?: "camera"
       const context = canvas.getContext("2d")!;
       const stream = canvas.captureStream(30);
       const camera = window.syntheticCamera = stream.getVideoTracks()[0]!;
+      const settings = camera.getSettings.bind(camera);
+      camera.getSettings = () => ({ ...settings(), facingMode: rear ? "environment" : "user" });
       let start: number | undefined;
       const replace = RTCRtpSender.prototype.replaceTrack;
       RTCRtpSender.prototype.replaceTrack = async function (track) {
@@ -31,10 +39,10 @@ export async function supplyVideo(page: Page, first: boolean, pending?: "camera"
       const draw = () => {
         if (camera.readyState === "ended") return;
         const elapsed = start ? performance.now() - start : 0;
-        context.fillStyle = elapsed < 400 ? (first ? "yellow" : "cyan") : (first ? "red" : "blue");
+        context.fillStyle = elapsed < 400 ? (first ? "yellow" : "cyan") : (rear ? "lime" : first ? "red" : "blue");
         context.fillRect(0, 0, canvas.width, canvas.height);
         if (elapsed >= 400) {
-          context.fillStyle = first ? "#b40000" : "#0000b4";
+          context.fillStyle = rear ? "#00a000" : first ? "#b40000" : "#0000b4";
           context.fillRect(elapsed / 2 % 640, 0, 100, 720);
         }
         requestAnimationFrame(draw);
@@ -45,7 +53,7 @@ export async function supplyVideo(page: Page, first: boolean, pending?: "camera"
   }, { first, pending });
 }
 
-export async function expectMotion(page: Page, color: "red" | "blue", self = false) {
+export async function expectMotion(page: Page, color: "red" | "blue" | "green", self = false) {
   const view = page.locator(self ? "[data-call-stage] button video" : "[data-call-stage] > video");
   await expect(view).toBeVisible({ timeout: 10_000 });
   const positions = new Set<number>();
@@ -56,10 +64,10 @@ export async function expectMotion(page: Page, color: "red" | "blue", self = fal
       const ctx = canvas.getContext("2d")!;
       ctx.drawImage(video, 0, 0, 64, 1);
       const line = ctx.getImageData(0, 0, 64, 1).data;
-      const channel = color === "red" ? 0 : 2;
+      const channel = color === "red" ? 0 : color === "green" ? 1 : 2;
       for (let i = 0; i < line.length; i += 4) {
         if (line[i + channel]! > 150 && line[i + channel]! < 210 &&
-          line[i + 1]! < 45 && line[i + 2 - channel]! < 45) return i / 4;
+          line[i + (channel + 1) % 3]! < 45 && line[i + (channel + 2) % 3]! < 45) return i / 4;
       }
       return -1;
     }, color);

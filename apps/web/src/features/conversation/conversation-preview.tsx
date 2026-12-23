@@ -1,6 +1,6 @@
 import type { ConversationScope, MatchPartner, Mode } from "@ollu/contracts";
 import {
-  Flag, LogOut, MessageSquareMore, Mic, MicOff, Phone, SkipForward, Video, Volume2, VolumeX,
+  Flag, LogOut, SwitchCamera, MessageSquareMore, Mic, MicOff, Phone, SkipForward, Video, VideoOff, Volume2, VolumeX,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -136,14 +136,19 @@ function CallControls({ call, mode, open, unread, toggleChat, next, leave }: Doc
   const muted = call?.microphoneState === "muted";
   const mic = t(unavailable ? "retryMicrophone" : muted ? "unmuteMic" : "mic");
   const MicIcon = unavailable || muted ? MicOff : Mic;
+  const missingCamera = call?.cameraState === "unavailable";
+  const cameraOff = call?.cameraState === "off";
+  const camera = t(missingCamera ? "retryCamera" : cameraOff ? "enableCamera" : "camera");
+  const CameraIcon = missingCamera || cameraOff ? VideoOff : Video;
+  const switchCamera = t(call?.alternativeCamera === "environment" ? "switchRear" : "switchFront");
   const SoundIcon = call?.soundMuted ? VolumeX : Volume2;
   const sound = t(call?.soundMuted ? "unmuteSpeaker" : "speaker");
-  const iconButton = "size-11 bg-card shadow-none disabled:opacity-80 @[550px]:size-12";
+  const iconButton = "size-11 bg-card shadow-none disabled:opacity-80 @[600px]:size-12";
 
   return (
-    <div data-enter className="flex items-center justify-center gap-2 @max-[450px]:flex-col @[550px]:gap-3 [&_button]:rounded-lg">
+    <div data-enter className="flex items-center justify-center gap-2 @max-[530px]:flex-col @[600px]:gap-3 [&_button]:rounded-lg">
       {mode !== "text" && (
-        <div className="flex gap-2 @[450px]:mr-2 @[450px]:border-r @[450px]:pr-4 @[550px]:gap-3">
+        <div className="flex gap-2 @[530px]:mr-2 @[530px]:border-r @[530px]:pr-4 @[600px]:gap-3">
           <Button size="icon" variant="outline"
             className={cn(iconButton, (unavailable || muted) && "text-destructive", unavailable && "flex-col gap-0")}
             disabled={!call?.toggleMicrophone} onClick={call?.toggleMicrophone} aria-label={mic} title={mic}>
@@ -151,8 +156,17 @@ function CallControls({ call, mode, open, unread, toggleChat, next, leave }: Doc
             {unavailable && <span className="text-[11px] leading-3">{t("retryMicShort")}</span>}
           </Button>
           {mode === "video" && (
-            <Button size="icon" variant="outline" className={iconButton} disabled aria-label={t("camera")}>
-              <Video aria-hidden className="size-[19px]" />
+            <Button size="icon" variant="outline"
+              className={cn(iconButton, (missingCamera || cameraOff) && "text-destructive", missingCamera && "flex-col gap-0")}
+              disabled={!call?.toggleCamera} onClick={call?.toggleCamera} aria-label={camera} title={camera}>
+              <CameraIcon aria-hidden className="size-[19px]" />
+              {missingCamera && <span className="text-[11px] leading-3">{t("retryMicShort")}</span>}
+            </Button>
+          )}
+          {call?.alternativeCamera && (
+            <Button size="icon" variant="outline" className={iconButton}
+              onClick={call.switchCamera} aria-label={switchCamera} title={switchCamera}>
+              <SwitchCamera aria-hidden className="size-[19px]" />
             </Button>
           )}
           <Button size="icon" variant="outline" className={cn(iconButton, call?.soundMuted && "text-destructive")}
@@ -171,13 +185,13 @@ function CallControls({ call, mode, open, unread, toggleChat, next, leave }: Doc
           </Button>
         </div>
       )}
-      <div className="flex gap-2 @[550px]:gap-3">
+      <div className="flex gap-2 @[600px]:gap-3">
         <Button variant="ghost" aria-label={search("leave")} disabled={!leave} onClick={leave}
-          className="h-11 bg-destructive/10 text-destructive hover:bg-destructive/20 hover:text-destructive @[550px]:h-12 @[550px]:has-[>svg]:px-5">
+          className="h-11 bg-destructive/10 text-destructive hover:bg-destructive/20 hover:text-destructive @[600px]:h-12 @[600px]:has-[>svg]:px-5">
           <EndIcon aria-hidden className={cn("size-[19px]", mode !== "text" && "rotate-[135deg] fill-current")} />
           {search("leave")}
         </Button>
-        <Button disabled={!next} onClick={next} className="h-11 min-w-28 gap-2 font-semibold @[550px]:h-12 @[550px]:min-w-32 @[550px]:gap-3">
+        <Button disabled={!next} onClick={next} className="h-11 min-w-28 gap-2 font-semibold @[600px]:h-12 @[600px]:min-w-32 @[600px]:gap-3">
           {search("next")} <SkipForward aria-hidden className="size-[19px]" />
         </Button>
       </div>
@@ -265,6 +279,9 @@ export function ConversationPreview({
               {call.remoteMicrophoneState === "muted" && <span>{t("remoteMicMuted")}</span>}
               {call.microphoneState === "unavailable" && <span>{t("micUnavailable")}</span>}
               {call.remoteMicrophoneState === "unavailable" && <span>{t("remoteMicUnavailable")}</span>}
+              {call.cameraState === "unavailable" && <span>{t("cameraUnavailable")}</span>}
+              {call.cameraState === "pending" && <span>{t("cameraPending")}</span>}
+              {call.cameraState === "off" && <span>{t("cameraOff")}</span>}
             </div>
           )}
           <CallControls call={call} unread={chat.unread} mode={mode} open={open} toggleChat={() => setChatChoice(!open)} next={next} leave={leave} />

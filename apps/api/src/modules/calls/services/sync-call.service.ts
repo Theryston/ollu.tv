@@ -21,7 +21,7 @@ export class SyncCallService {
   async execute(actor: MatchActor, { participant, ...scope }: CallSync): Promise<CallReply> {
     const access = await this.authorize.execute(actor, scope);
     if (access?.mode !== "voice" && access?.mode !== "video") return stale;
-    if (participant?.camera && access.mode !== "video") return { ok: false, reason: "invalid" };
+    if ((participant?.camera || participant?.cameraState) && access.mode !== "video") return { ok: false, reason: "invalid" };
     const namespace = this.config.presenceNamespace;
     let call = participant ? await this.calls.current(participant.attemptId, scope.conversationId)
       : await this.calls.claim({ namespace, actor, scope, peerTab: access.peerTab });
@@ -49,6 +49,7 @@ export class SyncCallService {
       released: publish ? progress.released ?? [] : [],
       elapsedMs: call.elapsedMs,
       remoteMicrophoneState: (first ? call.runtime.second : call.runtime.first)?.microphoneState,
+      remoteCameraState: (first ? call.runtime.second : call.runtime.first)?.cameraState,
     };
   }
 }

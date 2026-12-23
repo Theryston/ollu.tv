@@ -109,7 +109,7 @@ test("Video carries available devices independently and releases late permission
       enter(peer, baseURL!, "pt-br", "RO", "HU", "video"),
     ]);
     await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
-    await expect(peer.getByText("Câmera desligada", { exact: true })).toBeVisible();
+    await expect(peer.getByText("Aguardando a câmera da outra pessoa", { exact: true })).toBeVisible();
     await expectMotion(page, "blue");
     await expect.poll(() => hears(peer, 440)).toBe(true);
     expect(await hears(page, 880)).toBe(false);
@@ -143,7 +143,7 @@ test("a late camera joins a recorded Video call and loses access when recording 
     ]);
     await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
     await expectMotion(page, "blue");
-    await expect(peer.getByText("Câmera desligada", { exact: true })).toBeVisible();
+    await expect(peer.getByText("Aguardando a câmera da outra pessoa", { exact: true })).toBeVisible();
     await page.evaluate(() => window.allowCamera!());
     await expectMotion(peer, "red");
     const devices = await Promise.all([page, peer].map(guest =>

@@ -1,4 +1,7 @@
+import type { CameraState } from "@ollu/contracts";
 import { Track, type LocalParticipant, type LocalTrackPublication } from "livekit-client";
+
+type Facing = "user" | "environment";
 
 export class Camera {
   private input?: MediaStreamTrack;
@@ -7,6 +10,11 @@ export class Camera {
   private publication?: LocalTrackPublication;
   private replacing = false;
   private stopped = false;
+  private pending = false;
+  private disabled = false;
+  private generation = 0;
+  private facing: Facing = "user";
+  private multiple = false;
 
   constructor(private readonly preview: (track?: MediaStreamTrack) => void) {}
 
@@ -18,64 +26,131 @@ export class Camera {
     return !this.input || !!this.sid;
   }
 
-  async request() {
+  get state(): CameraState {
+    if (this.disabled) return "off";
+    if (this.pending) return "pending";
+    if (!this.input) return "unavailable";
+    return this.publication?.track?.mediaStreamTrack === this.input ? "live" : "pending";
+  }
+
+  get alternative(): Facing | undefined {
+    if (!this.input || !this.multiple) return;
+    return this.facing === "user" ? "environment" : "user";
+  }
+
+  toggle() {
+    if (this.stopped) return;
+    this.disabled = this.state === "live" || this.state === "pending";
+    if (this.disabled) this.releaseInput();
+    else void this.request();
+  }
+
+  switchCamera() {
+    const facing = this.alternative;
+    if (this.stopped || !facing) return;
+    // Mobile browsers may require the current capture to end before switching.
+    this.releaseInput();
+    void this.request(facing);
+  }
+
+  async request(switchTo?: Facing) {
+    if (this.stopped || this.disabled || this.pending || this.input) return;
+    const generation = ++this.generation;
+    this.pending = true;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false, video: { facingMode: { ideal: "user" }, height: { ideal: 720 } },
+        audio: false,
+        video: { facingMode: switchTo ? { exact: switchTo } : { ideal: this.facing }, height: { ideal: 720 } },
       });
-      if (this.stopped) {
+      if (generation !== this.generation) {
         stream.getTracks().forEach(track => track.stop());
         return;
       }
-      this.input = stream.getVideoTracks()[0];
-      this.input?.addEventListener("ended", () => this.stop(), { once: true });
-      this.preview(this.input);
+      const [input] = stream.getVideoTracks();
+      if (!input) return;
+      this.input = input;
+      input.addEventListener("ended", () => {
+        if (this.input === input) this.releaseInput();
+      }, { once: true });
+      this.preview(input);
+      const side = input.getSettings().facingMode;
+      if (side === "user" || side === "environment") {
+        this.facing = side;
+        void this.checkDevices(input);
+      }
     } catch {
       // A denied or missing camera leaves the microphone and incoming media available.
+    } finally {
+      if (generation === this.generation) this.pending = false;
+    }
+  }
+
+  private async checkDevices(input: MediaStreamTrack) {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      if (this.input === input) this.multiple = devices.filter(device => device.kind === "videoinput").length > 1;
+    } catch {
+      // Keep the current capture if the browser hides other devices.
     }
   }
 
   async publish(participant: LocalParticipant, released: string[]) {
-    const input = this.input;
-    if (this.stopped || !input || !participant.permissions?.canPublish) return;
-    if (!this.publication && !this.black) {
-      // Publish black frames until the recorder has decoded this exact camera SID.
+    if (this.stopped || this.replacing || !participant.permissions?.canPublish) return;
+    if (!this.publication && !this.black && this.input) {
+      // Keep this sender and SID through switches. Only synthetic black frames may
+      // reach it during setup, while the camera is off or after a device is lost.
       const canvas = document.createElement("canvas");
-      const { width, height } = input.getSettings();
+      const { width, height } = this.input.getSettings();
       canvas.width = width || 640;
       canvas.height = height || 720;
       const context = canvas.getContext("2d");
       const [black] = canvas.captureStream(30).getVideoTracks();
       if (!context || !black) {
         black?.stop();
-        return this.stop();
+        return this.releaseInput();
       }
       this.black = black;
-      const paint = () => context.fillRect(0, 0, canvas.width, canvas.height);
+      const paint = () => {
+        if (!this.input || this.publication?.track?.mediaStreamTrack !== this.input) {
+          context.fillRect(0, 0, canvas.width, canvas.height);
+        }
+      };
       paint();
       this.timer = window.setInterval(paint, 1000 / 30);
-      this.publication = await participant.publishTrack(black, { source: Track.Source.Camera, simulcast: false });
-      if (this.stopped) this.publication.track?.stop();
+      const publication = await participant.publishTrack(black, { source: Track.Source.Camera, simulcast: false });
+      if (this.stopped) return publication.track?.stop();
+      this.publication = publication;
+      return;
     }
-    if (!this.publication?.track || !released.includes(this.publication.trackSid) || this.stopped || this.replacing) return;
+
+    const { track, trackSid } = this.publication ?? {};
+    const next = this.input ?? this.black;
+    if (!next || !track || !trackSid || !released.includes(trackSid) || track.mediaStreamTrack === next) return;
     this.replacing = true;
-    await this.publication.track.replaceTrack(input, { userProvidedTrack: true });
-    if (this.stopped) input.stop();
-    this.releasePlaceholder();
+    try {
+      await track.replaceTrack(next, { userProvidedTrack: true });
+      if (this.stopped || (next !== this.input && next !== this.black)) return next.stop();
+      if (track.isMuted) await track.unmute();
+    } finally {
+      this.replacing = false;
+    }
   }
 
-  private releasePlaceholder() {
-    window.clearInterval(this.timer);
-    this.black?.stop();
-    this.black = undefined;
+  private releaseInput() {
+    this.generation++;
+    this.pending = false;
+    this.multiple = false;
+    this.input?.stop();
+    this.input = undefined;
+    this.preview();
   }
 
   stop() {
     this.stopped = true;
-    this.input?.stop();
-    this.input = undefined;
+    this.releaseInput();
     this.publication = undefined;
-    this.releasePlaceholder();
-    this.preview();
+    window.clearInterval(this.timer);
+    this.black?.stop();
+    this.black = undefined;
   }
 }
