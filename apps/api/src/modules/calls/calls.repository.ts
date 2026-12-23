@@ -1,13 +1,14 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, lt, notExists, or, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { conversations } from "../conversations/conversations.schema.js";
 import type { Database } from "../database/database.module.js";
 import { visibleRecords } from "../database/record-visibility.js";
 import { retryMs, type Binding, type Progress, type Pulse } from "./call-runtime.js";
-import { callRecordings as records } from "./calls.schema.js";
+import { callRecordings as records, videoRecordings as videos } from "./calls.schema.js";
 
+export type VideoRecording = typeof videos.$inferSelect;
 export type Recording = typeof records.$inferSelect;
 
 @Injectable()
@@ -37,6 +38,9 @@ export class CallsRepository {
       if (retryAttemptId && current?.id !== retryAttemptId) return current;
       const expired = current?.retryUntil && current.retryUntil.getTime() <= Date.now();
       if (expired && !retryAttemptId) return current;
+      if (active.mode === "video") {
+        await tx.insert(videos).values({ namespace, conversationId }).onConflictDoNothing();
+      }
       const [saved] = await tx.insert(records).values({
         conversationId,
         elapsedMs: current?.elapsedMs ?? 0,
@@ -96,6 +100,41 @@ export class CallsRepository {
       .where(and(eq(records.id, id), visibleRecords(records), inArray(records.status, ["preparing", "active", "finalizing"])))
       .returning();
     return saved;
+  }
+
+  video(conversationId: string) {
+    return this.db.query.videoRecordings.findFirst({
+      where: and(eq(videos.conversationId, conversationId), visibleRecords(videos)),
+    });
+  }
+
+  leaseVideo(namespace: string) {
+    return this.db.transaction(async tx => {
+      const unsettled = tx.select({ id: records.id }).from(records)
+        .where(and(visibleRecords(records), eq(records.conversationId, videos.conversationId),
+          inArray(records.status, ["preparing", "active", "finalizing"])));
+      const [next] = await tx.select({ id: videos.id }).from(videos)
+        .innerJoin(conversations, and(eq(conversations.id, videos.conversationId), visibleRecords(conversations)))
+        .where(and(visibleRecords(videos), eq(videos.namespace, namespace), isNotNull(conversations.endedAt),
+          inArray(videos.status, ["collecting", "finalizing"]), notExists(unsettled),
+          or(isNull(videos.leaseUntil), lt(videos.leaseUntil, new Date()))))
+        .orderBy(videos.id).limit(1).for("update", { of: videos, skipLocked: true });
+      if (!next) return;
+      const [leased] = await tx.update(videos).set({
+        status: "finalizing", leaseUntil: new Date(Date.now() + 600_000), attempts: sql`${videos.attempts} + 1`,
+      }).where(eq(videos.id, next.id)).returning();
+      return leased;
+    });
+  }
+
+  async settleVideo(video: VideoRecording, result?: {
+    status: "complete" | "incomplete" | "failed"; objectKey: string | null;
+  }) {
+    const [settled] = await this.db.update(videos).set({
+      ...result, leaseUntil: result ? null : new Date(Date.now() + Math.min(300_000, 1_000 * 2 ** video.attempts)),
+    }).where(and(eq(videos.id, video.id), visibleRecords(videos), eq(videos.status, "finalizing"),
+      eq(videos.leaseUntil, video.leaseUntil!), eq(videos.attempts, video.attempts))).returning();
+    return settled;
   }
 
   async delete(id: string) {

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, check, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, check, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { conversations } from "../conversations/conversations.schema.js";
 import { recordColumns } from "../database/record-columns.js";
 import type { CallRuntime } from "./call-runtime.js";
@@ -22,4 +22,18 @@ export const callRecordings = pgTable("call_recordings", {
 }, (table) => [
   check("recording_status", sql`${table.status} in ('preparing', 'active', 'finalizing', 'complete', 'incomplete', 'failed')`),
   uniqueIndex("current_call").on(table.conversationId).where(sql`${table.retiredAt} is null`),
+]);
+
+// The Conversation is the stable logical room. Only its transport and
+// individual Egress attempts rotate when control or connectivity changes.
+export const videoRecordings = pgTable("video_recordings", {
+  ...recordColumns(),
+  conversationId: uuid("conversation_id").notNull().unique().references(() => conversations.id),
+  namespace: text("namespace").notNull(),
+  status: text("status", { enum: ["collecting", "finalizing", "complete", "incomplete", "failed"] }).notNull().default("collecting"),
+  objectKey: text("object_key").unique(),
+  leaseUntil: timestamp("lease_until", { withTimezone: true }),
+  attempts: integer("attempts").notNull().default(0),
+}, table => [
+  check("video_recording_status", sql`${table.status} in ('collecting', 'finalizing', 'complete', 'incomplete', 'failed')`),
 ]);

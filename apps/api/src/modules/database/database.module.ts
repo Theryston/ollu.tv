@@ -2,12 +2,12 @@ import { Module } from "@nestjs/common";
 import { DrizzleModule } from "@nestjs/drizzle";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { AppConfig, ConfigModule } from "../../config/config.module.js";
-import { callRecordings } from "../calls/calls.schema.js";
+import { callRecordings, videoRecordings } from "../calls/calls.schema.js";
 import { messages, pendingAttachments } from "../chat/chat.schema.js";
 import { conversations } from "../conversations/conversations.schema.js";
 import { users } from "../users/users.schema.js";
 
-const schema = { users, conversations, messages, pendingAttachments, callRecordings };
+const schema = { users, conversations, messages, pendingAttachments, callRecordings, videoRecordings };
 
 export type Database = NodePgDatabase<typeof schema>;
 
