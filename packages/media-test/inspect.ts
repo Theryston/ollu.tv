@@ -20,6 +20,13 @@ function toneTimes(audio: Buffer, frequency: number) {
   return times;
 }
 
+export function toneDurations(path: string, frequencies: number[]) {
+  const audio = execFileSync("ffmpeg", [
+    "-v", "error", "-i", path, "-vn", "-ar", "8000", "-ac", "1", "-f", "s16le", "pipe:1",
+  ]);
+  return frequencies.map(hz => toneTimes(audio, hz).length * 20);
+}
+
 export function inspect(path: string, video: boolean) {
   const streams = execFileSync("ffprobe", [
     "-v", "error", "-show_entries", "stream=codec_name,width,height", "-of", "csv=p=0", path,

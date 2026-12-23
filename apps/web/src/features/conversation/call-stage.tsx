@@ -1,24 +1,45 @@
 import { AudioLines, MapPin, VideoOff } from "lucide-react";
 import Image from "next/image";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { CallView } from "./call-session";
 import { cn } from "@/lib/utils";
 import { SelfView } from "./self-view";
 
-// Interleaved orbits give the voice placeholder its shape without sampling audio.
-function VoiceOrb() {
+function VoiceOrb({ audio }: { audio?: MediaStreamTrack }) {
+  const t = useTranslations("conversation");
+  const [level, setLevel] = useState(0);
+  useEffect(() => {
+    if (!audio || !window.AudioContext) return;
+    const context = new AudioContext();
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 1024;
+    context.createMediaStreamSource(new MediaStream([audio])).connect(analyser);
+    const samples = new Float32Array(analyser.fftSize);
+    const timer = window.setInterval(() => {
+      analyser.getFloatTimeDomainData(samples);
+      const power = samples.reduce((total, sample) => total + sample * sample, 0) / samples.length;
+      setLevel(Math.min(1, Math.sqrt(power) * 8));
+    }, 90);
+    return () => {
+      clearInterval(timer);
+      void context.close();
+    };
+  }, [audio]);
+
+  const speaking = !!audio && level > 0.08;
   return (
-    <div aria-hidden className="absolute top-[46%] left-1/2 grid aspect-square w-[min(420px,65cqmin)] -translate-1/2 place-items-center rounded-full bg-radial from-emerald-950 via-lime-300/15 to-transparent to-65% text-[#c8f983]">
-      <svg className="absolute size-full drop-shadow-[0_0_10px_#c8f98350] motion-safe:animate-[spin_28s_linear_infinite]"
+    <div role={audio ? "img" : undefined} aria-hidden={!audio} aria-label={audio ? t(speaking ? "speaking" : "silent") : undefined} className="absolute top-[46%] left-1/2 grid aspect-square w-[min(420px,65cqmin)] -translate-1/2 place-items-center rounded-full bg-radial from-emerald-950 via-lime-300/15 to-transparent to-65% text-[#c8f983]">
+      <svg className="absolute size-full drop-shadow-[0_0_10px_#c8f98350] motion-safe:transition-[scale,opacity] motion-reduce:scale-none!"
+        style={{ scale: speaking ? 1 + level * .13 : 1, opacity: speaking || !audio ? 1 : .55 }}
         viewBox="0 0 320 320" fill="none" stroke="currentColor">
         {Array.from({ length: 45 }, (_, i) => (
           <ellipse key={i} cx="160" cy="160" rx={109 + i * .45} ry={65 + i * .75}
             transform={`rotate(${i * 4} 160 160)`} strokeOpacity={.22 + i * .011} />
         ))}
       </svg>
-      <AudioLines size="22%" strokeWidth={1.5} className="motion-safe:animate-pulse" />
+      <AudioLines size="22%" strokeWidth={1.5} className={speaking ? "text-white" : undefined} />
     </div>
   );
 }
@@ -87,7 +108,7 @@ export function CallStage({ mode, place, samples, call }: StageProps) {
               ? <LiveVideo track={call.localVideo} self />
               : <VideoOff aria-label={t("videoOff")} size={24} />}
         />
-      ) : <VoiceOrb />}
+      ) : <VoiceOrb audio={call?.remoteAudio} />}
       <div data-enter className="absolute top-(--gap) left-(--gap) flex items-center gap-1.5 rounded-md bg-black/60 px-2 py-1.5 text-xs font-medium tabular-nums backdrop-blur-md peer-data-[side=left]:right-(--gap) peer-data-[side=left]:left-auto lg:gap-2 lg:px-3 lg:text-sm">
         <AudioLines aria-hidden size={17} className="text-[#c8f983]" />
         <span role="timer">{samples ? "02:18" : duration}</span>
