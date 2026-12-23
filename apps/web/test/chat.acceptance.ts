@@ -13,6 +13,46 @@ async function meet(page: Page, peer: Page, baseURL: string, mode: Mode) {
   }
 }
 
+test("failed history refresh keeps the cached chat and draft until a successful retry", async ({
+  page, browser, baseURL,
+}) => {
+  test.setTimeout(50_000);
+  const peer = await browser.newPage({ reducedMotion: "reduce", colorScheme: "dark" });
+  let unavailable = false;
+  await page.routeWebSocket(url => url.pathname === "/socket.io/", socket => {
+    const server = socket.connectToServer();
+    socket.onMessage(packet => {
+      if (unavailable && typeof packet === "string" && packet.includes('"chat:history"')) {
+        const ack = /^42(\d+)/.exec(packet)![1];
+        return socket.send(`43${ack}[{"ok":false,"reason":"unavailable"}]`);
+      }
+      server.send(packet);
+    });
+  });
+  try {
+    await meet(page, peer, baseURL!, "text");
+    const send = peer.getByRole("button", { name: "Enviar", exact: true });
+    await peer.getByRole("textbox").fill("First message");
+    await send.click();
+    await expect(page.getByRole("listitem")).toContainText("First message");
+    await page.getByRole("textbox").fill("My unfinished draft");
+    unavailable = true;
+    await peer.getByRole("textbox").fill("Another message");
+    await send.click();
+    await expect(page.getByText("Loading messages…")).toBeVisible();
+    const retry = page.getByRole("button", { name: "Retry loading messages" });
+    await expect(retry).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("listitem")).toContainText("First message");
+    unavailable = false;
+    await retry.press("Enter");
+    await expect(page.getByRole("listitem")).toContainText(["First message", "Another message"]);
+    await expect(page.getByRole("textbox")).toHaveValue("My unfinished draft");
+    await expect(retry).toHaveCount(0);
+  } finally {
+    await peer.close();
+  }
+});
+
 test("two Guests exchange ordered messages in Text without using devices", async ({ page, browser, baseURL }, info) => {
   const peer = await browser.newPage({
     viewport: page.viewportSize(), colorScheme: "dark", reducedMotion: "reduce",

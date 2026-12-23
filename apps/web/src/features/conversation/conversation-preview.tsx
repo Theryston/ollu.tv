@@ -258,7 +258,7 @@ export function ConversationPreview({
             : "grid-rows-[minmax(0,1fr)_minmax(0,0fr)_auto] min-[560px]:grid-cols-[minmax(0,1fr)_0px] gap-x-0",
         ],
       )}>
-        {text ? <ChatPanel editable={!!scope} markRead={markRead} send={chat.send} open={chat.open} messages={messages} place={place} /> : (
+        {text ? <ChatPanel editable={!!scope} loading={chat.loading} retryHistory={chat.retryHistory} markRead={markRead} send={chat.send} open={chat.open} messages={messages} place={place} /> : (
           <>
             <CallStage call={call} mode={mode} place={place} samples={samples} />
             <div inert={!open} aria-hidden={!open} className={cn(
@@ -266,7 +266,7 @@ export function ConversationPreview({
               "motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:ease-out",
               !open && "translate-y-4 opacity-0 min-[560px]:translate-x-5 min-[560px]:translate-y-0",
             )}>
-              <ChatPanel editable={!!scope} markRead={markRead} send={chat.send} open={open ? chat.open : undefined} messages={messages} />
+              <ChatPanel editable={!!scope} loading={chat.loading} retryHistory={chat.retryHistory} markRead={markRead} send={chat.send} open={open ? chat.open : undefined} messages={messages} />
             </div>
           </>
         )}

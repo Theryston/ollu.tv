@@ -181,6 +181,8 @@ export function useChat(socket?: ConversationSocket, scope?: ConversationScope, 
   const unsent = outbox.filter((item) =>
     !history.data.some((message) => message.from === "self" && message.clientId === item.id));
   return {
+    loading: enabled && history.isFetching && (!history.data.length || history.failureCount > 0),
+    retryHistory: enabled && scope && history.isError && !history.isFetching ? () => void refetch() : undefined,
     messages: [...history.data, ...unsent],
     unread: history.data.filter(({ from, receipt }) => from === "partner" && receipt !== "read").length,
     markRead: enabled && scope ? markRead : undefined,

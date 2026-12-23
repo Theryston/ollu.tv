@@ -18,6 +18,8 @@ export type Message = ChatMessage | Unsent | {
 
 type ChatProps = {
   messages: readonly Message[];
+  loading?: boolean;
+  retryHistory?: () => void;
   place?: string;
   send?: SendChat;
   open?: OpenMedia;
@@ -130,7 +132,7 @@ function ConversationStart() {
   );
 }
 
-export function ChatPanel({ editable, messages, place, send, open, markRead }: ChatProps & { editable: boolean }) {
+export function ChatPanel({ editable, messages, place, send, open, markRead, loading, retryHistory }: ChatProps & { editable: boolean }) {
   const t = useTranslations("conversation");
   const empty = messages.length === 0;
 
@@ -143,13 +145,20 @@ export function ChatPanel({ editable, messages, place, send, open, markRead }: C
       </header>
       <div className="flex flex-col-reverse overflow-y-auto overscroll-contain px-3 outline-offset-[-3px] outline-ring [container-type:size] focus-visible:outline-2 lg:px-5" tabIndex={empty ? undefined : 0}>
         <div className={cn("flex min-h-full shrink-0 flex-col", empty ? "py-1" : "py-3 lg:py-5 [@media(max-height:400px)]:py-1")}>
-          {(empty || place) && <ConversationStart />}
+          {(empty || place) && !loading && !retryHistory && <ConversationStart />}
           {!empty && (
             <div className="mt-auto">
               <p className="mb-5 flex items-center gap-3 text-center text-xs font-medium text-muted-foreground before:h-px before:flex-1 before:bg-divider after:h-px after:flex-1 after:bg-divider">
                 {t("today")}
               </p>
               <MessageList markRead={markRead} messages={messages} send={send} open={open} />
+            </div>
+          )}
+          {loading && <p role="status" className="my-auto py-2 text-center text-sm text-muted-foreground">{t("loadingHistory")}</p>}
+          {retryHistory && (
+            <div role="alert" className="my-auto grid justify-items-center pt-1 text-center text-sm">
+              {t("historyFailed")}
+              <Button variant="link" className="min-h-11" onClick={retryHistory}>{t("retryHistory")}</Button>
             </div>
           )}
         </div>
