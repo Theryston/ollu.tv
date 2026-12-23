@@ -98,16 +98,24 @@
     "reporterOverlap": "As denúncias podem vir da mesma pessoa",
     "review": "Revise esses sinais. Pessoas diferentes podem usar o mesmo navegador.",
     "empty": "Ainda não há denúncias.",
-    "pending": "Aguarde…"
+    "pending": "Aguarde…",
+    "appeals": "Apelos"
   },
   "common": {
     "rateLimited": "Muitas tentativas. Tente novamente em {seconds, plural, one {# segundo} other {# segundos}}.",
     "retryNow": "Você já pode tentar novamente.",
     "close": "Fechar",
     "language": "Idioma da interface",
-    "languages": { "en": "English", "pt-br": "Português" },
+    "languages": {
+      "en": "English",
+      "pt-br": "Português"
+    },
     "theme": "Tema",
-    "themes": { "system": "Sistema", "light": "Claro", "dark": "Escuro" }
+    "themes": {
+      "system": "Sistema",
+      "light": "Claro",
+      "dark": "Escuro"
+    }
   },
   "reports": {
     "unavailable": "Localização indisponível",
@@ -304,7 +312,11 @@
     "room": "País da outra pessoa",
     "noVisitors": "0 online",
     "mode": "Modo de conversa",
-    "modes": { "text": "Texto", "voice": "Voz", "video": "Vídeo" },
+    "modes": {
+      "text": "Texto",
+      "voice": "Voz",
+      "video": "Vídeo"
+    },
     "start": "Começar a conversar",
     "globe": {
       "tracking": "Voltar à busca",
@@ -321,7 +333,11 @@
       "instructions": "Selecione um país em destaque com pessoas online ou use o menu de países. Arraste para girar. Faça uma pinça ou use a roda do mouse para ajustar o zoom. No teclado, use as setas para girar, mais e menos para ajustar o zoom e Home para voltar ao país selecionado.",
       "zoomIn": "Aproximar",
       "zoomOut": "Afastar",
-      "reset": { "BR": "Centralizar no Brasil", "US": "Centralizar nos Estados Unidos", "country": "Centralizar o mapa em {country}" },
+      "reset": {
+        "BR": "Centralizar no Brasil",
+        "US": "Centralizar nos Estados Unidos",
+        "country": "Centralizar o mapa em {country}"
+      },
       "west": "O",
       "east": "L",
       "loading": "Carregando globo…",
@@ -341,7 +357,7 @@
     "checkingAccess": "Verificando o acesso…",
     "banned": "Você foi banido",
     "temporaryBan": "Você poderá voltar a conversar em todas as salas e modos após o horário abaixo, no seu fuso local.",
-    "indefiniteBan": "O banimento vale por tempo indeterminado em todas as salas e modos. Para pedir uma revisão, envie um e-mail para",
+    "indefiniteBan": "O banimento vale por tempo indeterminado em todas as salas e modos.",
     "accessFailed": "Não foi possível verificar seu acesso. Volte e tente de novo.",
     "confirming": "Salvando…",
     "confirmationFailed": "Não foi possível salvar sua confirmação de idade. Tente de novo.",
@@ -378,8 +394,53 @@
       "keep": "Continuar esperando",
       "otherTab": "Sua busca está aberta em outra aba.",
       "controlledElsewhere": "Outra aba está no controle.",
-      "transfer": "Assumir controle"
+      "transfer": "Assumir controle",
+      "localUnknown": "O localhost não informa seu país. Defina Minha localização no simulador e comece de novo.",
+      "simulate": "Definir localização de teste"
     },
     "back": "Voltar à página inicial"
+  },
+  "appeals": {
+    "start": "Solicitar apelo",
+    "send": "Enviar apelo",
+    "note": "Por que devemos rever o banimento? (opcional)",
+    "sent": "Apelo recebido. A equipe de administração poderá revisar seu banimento.",
+    "stale": "Seu acesso mudou. Feche esta janela e tente começar de novo.",
+    "failed": "Não foi possível enviar o apelo. Tente novamente.",
+    "caption": "Banimentos ativos com pedido de revisão, do mais antigo ao mais recente. Abra o perfil para ver as conversas e gerenciar o banimento.",
+    "empty": "Nenhum apelo aguardando revisão.",
+    "view": "Ver visitante"
+  },
+  "filters": {
+    "title": "Filtros avançados",
+    "hint": "Atividade e localização devem corresponder à mesma conversa. A duração exclui espera e pausas.",
+    "activity": "Conversas",
+    "location": "Localização do visitante na conversa",
+    "access": "Moderação e entrada",
+    "any": "Qualquer",
+    "mode": "Tipo de conversa",
+    "mode_calls": "Qualquer chamada",
+    "mode_voice": "Chamada de voz",
+    "mode_video": "Chamada de vídeo",
+    "mode_text": "Chat de texto",
+    "minutes": "Chamada acima de (min)",
+    "noLimit": "Sem mínimo",
+    "longer": "Mais de {count} min",
+    "media": "Envios do visitante",
+    "media_any": "Qualquer mídia",
+    "media_once": "Mídia de visualização única",
+    "media_photo": "Fotos",
+    "media_video": "Arquivos de vídeo",
+    "country": "País",
+    "city": "Cidade",
+    "reports": "Denúncias",
+    "reports_sent": "Fez denúncia",
+    "reports_received": "Foi denunciado",
+    "age": "Confirmação de 18+",
+    "age_confirmed": "Confirmou 18+",
+    "age_unconfirmed": "Sem confirmação",
+    "reset": "Limpar",
+    "apply": "Aplicar filtros",
+    "remove": "Remover {label}"
   }
 }

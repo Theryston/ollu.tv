@@ -98,16 +98,24 @@
     "reporterOverlap": "Reporters may be the same person",
     "review": "Review these signals. Different people can share a browser.",
     "empty": "No reports yet.",
-    "pending": "Please wait…"
+    "pending": "Please wait…",
+    "appeals": "Appeals"
   },
   "common": {
     "rateLimited": "Too many requests. Try again in {seconds, plural, one {# second} other {# seconds}}.",
     "retryNow": "You can try again now.",
     "close": "Close",
     "language": "Interface language",
-    "languages": { "en": "English", "pt-br": "Português" },
+    "languages": {
+      "en": "English",
+      "pt-br": "Português"
+    },
     "theme": "Theme",
-    "themes": { "system": "System", "light": "Light", "dark": "Dark" }
+    "themes": {
+      "system": "System",
+      "light": "Light",
+      "dark": "Dark"
+    }
   },
   "reports": {
     "unavailable": "Location unavailable",
@@ -304,7 +312,11 @@
     "room": "Other person’s country",
     "noVisitors": "0 online",
     "mode": "Conversation mode",
-    "modes": { "text": "Text", "voice": "Voice", "video": "Video" },
+    "modes": {
+      "text": "Text",
+      "voice": "Voice",
+      "video": "Video"
+    },
     "start": "Start chatting",
     "globe": {
       "tracking": "Return to search",
@@ -321,7 +333,11 @@
       "instructions": "Select a highlighted country with visitors online or use the country menu. Drag to rotate. Pinch or use the mouse wheel to zoom. On a keyboard, use the arrow keys to rotate, plus and minus to zoom, and Home to return to the selected country.",
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out",
-      "reset": { "BR": "Center on Brazil", "US": "Center on the United States", "country": "Center on {country}" },
+      "reset": {
+        "BR": "Center on Brazil",
+        "US": "Center on the United States",
+        "country": "Center on {country}"
+      },
       "west": "W",
       "east": "E",
       "loading": "Loading globe…",
@@ -341,7 +357,7 @@
     "checkingAccess": "Checking access…",
     "banned": "You are banned",
     "temporaryBan": "You can chat again in any room or mode after the following time in your time zone.",
-    "indefiniteBan": "You are banned indefinitely from all rooms and modes. To request a review, email",
+    "indefiniteBan": "You are banned indefinitely from all rooms and modes.",
     "accessFailed": "We couldn’t check your access. Go back and try again.",
     "confirming": "Saving…",
     "confirmationFailed": "We couldn’t save your age confirmation. Please try again.",
@@ -378,8 +394,53 @@
       "keep": "Keep waiting",
       "otherTab": "Your search is open in another tab.",
       "controlledElsewhere": "Another tab has control.",
-      "transfer": "Take control"
+      "transfer": "Take control",
+      "localUnknown": "We couldn’t estimate your country on localhost. Set My location in the simulator, then start again.",
+      "simulate": "Set test location"
     },
     "back": "Back to homepage"
+  },
+  "appeals": {
+    "start": "Appeal ban",
+    "send": "Send appeal",
+    "note": "Why should we review this ban? (optional)",
+    "sent": "Appeal received. An administrator can now review your ban.",
+    "stale": "Your access changed. Close this dialog and try starting again.",
+    "failed": "We couldn’t send the appeal. Please try again.",
+    "caption": "Active bans awaiting review, oldest request first. Open a visitor to review conversations and manage the ban.",
+    "empty": "No appeals awaiting review.",
+    "view": "Review visitor"
+  },
+  "filters": {
+    "title": "Advanced filters",
+    "hint": "Activity and location must match the same conversation. Call time excludes setup and pauses.",
+    "activity": "Conversations",
+    "location": "Visitor location during the conversation",
+    "access": "Moderation and entry",
+    "any": "Any",
+    "mode": "Conversation type",
+    "mode_calls": "Any call",
+    "mode_voice": "Voice call",
+    "mode_video": "Video call",
+    "mode_text": "Text chat",
+    "minutes": "Call longer than (minutes)",
+    "noLimit": "No minimum",
+    "longer": "Over {count} min",
+    "media": "Sent by the visitor",
+    "media_any": "Any media",
+    "media_once": "View-once media",
+    "media_photo": "Photos",
+    "media_video": "Video files",
+    "country": "Country",
+    "city": "City",
+    "reports": "Reports",
+    "reports_sent": "Reported someone",
+    "reports_received": "Was reported",
+    "age": "18+ confirmation",
+    "age_confirmed": "Confirmed 18+",
+    "age_unconfirmed": "Unconfirmed",
+    "reset": "Reset",
+    "apply": "Apply filters",
+    "remove": "Remove {label}"
   }
 }

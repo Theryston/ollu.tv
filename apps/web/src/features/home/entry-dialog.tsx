@@ -1,9 +1,11 @@
 "use client";
 
+import { Skeleton } from "@/components/ui/skeleton";
+import { BanNotice } from "./ban-notice";
 import { confirmedGuestSessionSchema, type AgeConfirmation, type GuestBan, type PresenceGroup } from "@ollu/contracts";
 import { useMutation } from "@tanstack/react-query";
 import { ArrowUpRight } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -60,35 +62,9 @@ function AgeForm({ onConfirmed, onBanned }: { onConfirmed: () => void; onBanned:
       </label>
       {save.isError && <p role="alert" className="text-sm text-destructive">{t("confirmationFailed")}</p>}
       <Button type="submit" className="min-h-11" disabled={!confirmed || save.isPending}>
-        {save.isPending ? t("confirming") : t("continue")}
+        {save.isPending ? <Skeleton label={t("confirming")} className="h-4 w-20 bg-current/20" /> : t("continue")}
       </Button>
     </form>
-  );
-}
-
-function BanNotice({ until }: GuestBan) {
-  const locale = useLocale();
-  const t = useTranslations("home");
-  const email = "devtheryston@gmail.com";
-  return (
-    <DialogHeader>
-      <DialogTitle>{t("banned")}</DialogTitle>
-      <DialogDescription className="text-[15px] leading-relaxed">
-        {until === null ? (
-          <>
-            {t("indefiniteBan")}
-            <a className="mt-2 block w-fit break-all font-medium text-primary underline" href={`mailto:${email}`}>{email}</a>
-          </>
-        ) : (
-          <>
-            {t("temporaryBan")}
-            <time className="mt-2 block font-semibold text-foreground" dateTime={new Date(until).toISOString()}>
-              {new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "long" }).format(until)}
-            </time>
-          </>
-        )}
-      </DialogDescription>
-    </DialogHeader>
   );
 }
 
@@ -129,7 +105,7 @@ export function EntryDialog({ summary, group, onStart, verifying }: EntryProps) 
       <DialogTrigger asChild>
         <Button data-start disabled={session.isPending || verifying}
           className="min-h-[46px] w-full justify-between text-[15px] font-[650] has-[>svg]:px-[18px]">
-          {session.isPending || verifying ? t("checkingAccess") : t("start")}
+          {session.isPending || verifying ? <Skeleton label={t("checkingAccess")} className="h-4 w-32 bg-current/20" /> : t("start")}
           <ArrowUpRight aria-hidden className="size-[18px]" />
         </Button>
       </DialogTrigger>

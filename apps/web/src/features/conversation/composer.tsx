@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/ui/skeleton";
 import { chatTextLimit, chatTextSchema, videoDurationLimit } from "@ollu/contracts";
 import { Paperclip, SendHorizontal, Smile, X } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -85,7 +86,7 @@ export function Composer({ editable, send }: { editable: boolean; send?: SendCha
           event.currentTarget.value = "";
         }} />
       {issue && <p role="alert" className="mb-1 text-sm text-destructive">{t(issue)}</p>}
-      {preparing && <p role="status" className="mb-1 text-sm text-muted-foreground">{t("preparingAttachment")}</p>}
+      {preparing && <Skeleton label={t("preparingAttachment")} className="mb-1 h-16 w-24" />}
       {attachment && (
         <div className="mb-2 flex min-h-0 min-w-0 flex-wrap items-center gap-x-2 overflow-y-auto overscroll-contain rounded-lg border bg-muted p-1.5">
           {prepared.noPreview ? <p role="status" className="flex-1 text-sm">{t("convertVideo")}</p> :

@@ -1,5 +1,7 @@
+import { messages } from "../src/modules/chat/chat.schema.js";
+import type { AdminVisitorQuery } from "@ollu/contracts";
 import { AttachmentStorage } from "../src/modules/chat/attachment-storage.js";
-import { videoRecordings } from "../src/modules/calls/calls.schema.js";
+import { callRecordings, videoRecordings } from "../src/modules/calls/calls.schema.js";
 import { ReviewsRepository } from "../src/modules/reviews/reviews.repository.js";
 import { accounts } from "../src/modules/admin/admin.schema.js";
 import { conversations } from "../src/modules/conversations/conversations.schema.js";
@@ -135,4 +137,32 @@ test("an Administrator can replay only the recording belonging to the selected C
     await db.update(videoRecordings).set({ deletedAt: new Date() }).where(eq(videoRecordings.objectKey, objectKey));
     await storage.discard(objectKey);
   }
+});
+
+test("advanced filters use the visitor's own location, sent attachments and actual elapsed call time", async context => {
+  const app = await startApiInstance(context);
+  const db = app.get<Database>(getDrizzleToken());
+  await assert.rejects(db.transaction(async tx => {
+    const repo = new ReviewsRepository(tx);
+    const [a, b] = await tx.insert(users).values([{ isGuest: true }, { isGuest: true }]).returning();
+    assert.ok(a && b);
+    const [call] = await tx.insert(conversations).values({
+      firstGuestId: a.id, secondGuestId: b.id, startedAt: new Date(), mode: "video",
+      firstLocation: { city: "Porto", country: "PT" }, secondLocation: { city: "Recife", country: "BR" },
+    }).returning();
+    assert.ok(call);
+    await tx.insert(callRecordings).values({ conversationId: call.id, objectKey: randomUUID(), elapsedMs: 120001 });
+    await tx.insert(messages).values({ senderId: b.id, clientId: randomUUID(), sequence: 1, conversationId: call.id,
+      attachmentType: "image/jpeg", viewOnce: true, text: "" });
+    const find = async (search: string, query: Partial<AdminVisitorQuery>) =>
+      (await repo.list({ page: 1, status: "all", search, ...query })).total;
+    assert.equal(await find(b.id, { mode: "calls", city: "recife", country: "BR", minutes: "2", media: "once" }), 1);
+    assert.equal(await find(a.id, { media: "any" }), 0);
+    assert.equal(await find(a.id, { city: "Recife" }), 0);
+    assert.equal(await find(b.id, { mode: "voice" }), 0);
+    assert.equal(await find(b.id, { mode: "video", minutes: "3" }), 0);
+    assert.equal(await find(b.id, { media: "video" }), 0);
+    assert.equal(await find(b.id, { media: "photo" }), 1);
+    throw new Error("rollback");
+  }), /rollback/);
 });

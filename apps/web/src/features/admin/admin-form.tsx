@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingRows, Skeleton } from "@/components/ui/skeleton";
 import { adminSessionSchema } from "@ollu/contracts";
 import { adminRequest, clearAdminQueue, renewSession } from "./queries";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -63,7 +64,7 @@ export function AdminForm({ signedIn, returnTo = directory }: { signedIn: boolea
         </p>
       )}
       <Button className="h-11 max-[361px]:px-3" type="submit" disabled={isPending} variant={signedIn ? "outline" : "default"}>
-        {t(isPending ? "pending" : signedIn ? "logout" : "login")}
+        {isPending ? <Skeleton label={t("pending")} className="h-4 w-14 bg-current/20" /> : t(signedIn ? "logout" : "login")}
       </Button>
     </form>
   );
@@ -96,7 +97,7 @@ export function RefreshSession() {
           <p role="alert" className="text-destructive">{t("failure")}</p>
           <Button type="button" onClick={() => mutate()}>{t("retry")}</Button>
         </>
-      ) : <p role="status">{t("pending")}</p>}
+      ) : <LoadingRows count={2} label={t("pending")} />}
     </main>
   );
 }

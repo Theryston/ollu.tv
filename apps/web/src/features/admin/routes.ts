@@ -14,7 +14,7 @@ export function conversationUrl(id: string) {
 export function returnDestination(value: unknown) {
   if (typeof value !== "string") return directory;
   const [path, query] = value.split("?");
-  if (path === directory || path === "/admin/reports") {
+  if (path === directory || path === "/admin/reports" || path === "/admin/appeals") {
     const filters = Object.fromEntries(new URLSearchParams(query));
     return adminVisitorQuerySchema.safeParse(filters).success ? value : path;
   }

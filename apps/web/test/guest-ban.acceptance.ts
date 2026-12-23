@@ -1,11 +1,14 @@
-import { expect, test } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { test } from "./admin-helpers";
+import { expect } from "@playwright/test";
 import { revokeBrowserGuest } from "../../api/test/revoke-browser-guest";
 import { visit } from "./match-helpers";
 
 for (const locale of ["en", "pt-br"] as const) {
   test(`a banned Guest sees the restriction before Search and can retry after a lift in ${locale}`, async ({
-    page, context, baseURL,
+    page, context, baseURL, admin,
   }, info) => {
+    test.setTimeout(75000);
     const en = locale === "en";
     await page.emulateMedia({ colorScheme: en ? "light" : "dark", reducedMotion: "reduce" });
     await visit(page, baseURL!, "IS", "IS", locale);
@@ -33,14 +36,29 @@ for (const locale of ["en", "pt-br"] as const) {
         await expect(dialog.locator("time")).toHaveAttribute("datetime", until.toISOString());
       } else {
         await expect(dialog).toContainText("por tempo indeterminado");
-        const email = dialog.getByRole("link");
-        await expect(email).toHaveAttribute("href", "mailto:devtheryston@gmail.com");
-        expect(await email.evaluate(node => {
-          const text = document.createRange();
-          text.selectNodeContents(node);
-          return text.getClientRects().length;
-        })).toBe(1);
       }
+      await expect(dialog.getByRole("link")).toHaveCount(0);
+      await dialog.getByRole("button", { name: en ? "Appeal ban" : "Solicitar apelo" }).click();
+      const note = randomUUID();
+      await dialog.getByRole("textbox").fill(note);
+      await dialog.getByRole("button", { name: en ? "Send appeal" : "Enviar apelo" }).click();
+      await expect(dialog.getByRole("status")).toContainText(en ? "Appeal received" : "Apelo recebido");
+      await page.keyboard.press("Escape");
+      await start.press("Enter");
+      await expect(dialog.getByRole("status")).toContainText(en ? "Appeal received" : "Apelo recebido");
+      const reviewer = await context.newPage();
+      await reviewer.goto("/" + locale + "/admin/appeals");
+      await reviewer.locator("input[type=email]").fill(admin.email);
+      await reviewer.locator("input[type=password]").fill(admin.password);
+      await reviewer.locator("input[type=password]").press("Enter");
+      const appeal = reviewer.getByRole("link").filter({ hasText: note });
+      await expect(appeal).toBeVisible();
+      await expect(appeal).toHaveCount(1);
+      const output = process.env.OLLU_EVIDENCE_DIR;
+      if (output) await reviewer.screenshot({ path: output + "/appeals-" + locale + "-" + info.project.name + ".png" });
+      await appeal.click();
+      await expect(reviewer.locator('a[href$="/bans"]')).toBeVisible();
+      await reviewer.close();
       expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
       const shots = process.env.OLLU_EVIDENCE_DIR;
       if (shots) await page.screenshot({ path: `${shots}/guest-ban-${locale}-${info.project.name}.png` });

@@ -54,3 +54,21 @@ test("a new country in another tab stops the search and an unknown country offer
   await expect(start).toBeVisible();
   await expect(alert).toHaveCount(0);
 });
+
+test("the local unknown-origin shortcut opens the simulator and lets the Guest search", async ({page, context, baseURL}) => {
+  await context.addCookies([{ name: "ollu.origin", value: "unknown", url: baseURL! }]);
+  await page.goto("/en");
+  await expect(page.getByRole("button", { name: "Simulate presence" })).toBeVisible();
+  const start = page.getByRole("button", { name: "Start chatting" });
+  await start.click();
+  await page.getByRole("checkbox", { name: /18/ }).check();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Set test location" }).click();
+  await page.getByRole("combobox", { name: "My location" }).click();
+  await page.getByRole("option", { name: "Salvador · BR" }).click();
+  await expect(page.getByRole("combobox", { name: "My location" })).toContainText("Salvador");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Set test location" })).toHaveCount(0);
+  await start.click();
+  await expect(page.getByRole("heading", { name: "Searching" })).toBeVisible();
+});

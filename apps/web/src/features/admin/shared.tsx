@@ -1,3 +1,4 @@
+import { AdminLoading } from "./loading";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
@@ -10,9 +11,10 @@ export function Timestamp({ value }: { value: number }) {
   </time>;
 }
 
-export function Heading({ title, query }: {
+export function Heading({ title, query, directory, detail }: {
+  directory?: boolean; detail?: boolean;
   title: string;
-  query: { isFetching: boolean; error: Error | null; refetch: () => Promise<unknown> };
+  query: { isPending: boolean; isFetching: boolean; error: Error | null; refetch: () => Promise<unknown> };
 }) {
   const t = useTranslations("admin");
   return (
@@ -21,9 +23,10 @@ export function Heading({ title, query }: {
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
         <Button variant="outline" className="h-11 bg-card" disabled={query.isFetching} onClick={() => void query.refetch()}>
           <RefreshCw aria-hidden className={query.isFetching ? "motion-safe:animate-spin" : ""} />
-          {t(query.isFetching ? "pending" : "refresh")}
+          {t("refresh")}
         </Button>
       </div>
+      {query.isPending && !directory && <AdminLoading detail={detail} />}
       {query.error && <p role="alert" className="text-destructive">{t("failure")}</p>}
     </>
   );

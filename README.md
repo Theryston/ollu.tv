@@ -65,7 +65,7 @@ Use a trusted development network. HTTP traffic is unencrypted. With [local esti
 
 ## Report a Conversation
 
-For an existing installation, run `nub run db:migrate` from the repository root before starting the updated API. Migrations 0017–0019 add Administrator access, location snapshots and Reports. Migrations 0020 and 0021 add the review log and Ban history. Older Conversations have no location snapshot.
+For an existing installation, run `nub run db:migrate` from the repository root before starting the updated API. Migrations 0017–0019 add Administrator access, location snapshots and Reports. Migrations 0020 and 0021 add the review log and Ban history. Migration 0022 stores Appeals. Older Conversations have no location snapshot.
 
 Use two browser profiles with [local Origins](#simulate-presence-locally) and start a Text Match. Demo previews and simulated visitors have no reportable Conversation. Choose **Report** in one profile, select the Conversation and a reason, optionally enter a synthetic comment and choose **Submit report**. Dismiss **Report received** to see the homepage. The partner sees an ordinary departure. The pair cannot match again for 24 hours, even in another Mode or Country Room.
 
@@ -88,12 +88,12 @@ Open [the local dashboard](http://127.0.0.1:3000/admin) and sign in. The web ser
 
 The dashboard opens **Visitors** at `/admin/visitors`. Signed-out visitors go to `/admin/login`. Sign in to return to the requested page. Use **Refresh** for current data. Keep screenshots, comments and media private.
 
-1. Search by all or part of a Guest ID or filter by Ban status. Each profile at `/admin/visitors/[id]` lists Conversations and Reports sent and received.
+1. Search by all or part of a Guest ID or filter by Ban status. Use **Advanced filters** to narrow by conversation mode, call time, media sent (including view-once), city, country, Reports or age confirmation. Location, media and duration must match the same Conversation. City matches the saved visitor location exactly, ignoring case. Call time must exceed the selected minutes, excluding setup and pauses. Remove individual filters above the list or clear them together. Each profile at `/admin/visitors/[id]` lists Conversations and Reports sent and received.
 2. Alternatively, open **Reports** at `/admin/reports`. Each Report at `/admin/reports/[id]` links to the reporter, reported Guest and Conversation. Review the reason, comment, submission time and any shared signals before acting.
 3. Open `/admin/conversations/[id]` to review messages and available recordings. Each history request and each separate attachment or recording request creates an access log entry. Reviewing labeled View-once Media leaves the recipient's opening intact.
 4. From the affected profile choose **Manage bans** at `/admin/visitors/[id]/bans`. Select a future date and time in the displayed time zone or **Forever**, enter a reason and choose **Ban visitor**. A timed Ban expires automatically. To restore access now, choose **Remove ban** for an Early Unban or **Reverse ban** to correct a mistake. Enter a reason for either decision. If another Administrator has acted, refresh and review the latest decision first.
 
-To verify with synthetic Guests, choose **Start chatting** in the affected browser. A dialog shows the local expiry or the review email for an indefinite Ban. After removal or expiry, try again with the same Guest Identity. Automatic escalation remains [planned](docs/roadmap.md#5-moderation-and-review).
+To verify with synthetic Guests, choose **Start chatting** in the affected browser. The dialog shows the local expiry or an indefinite Ban. Choose **Appeal ban**, optionally enter a note and choose **Send appeal**. Open **Appeals** at `/admin/appeals` as an Administrator and select the visitor to review their history and manage the Ban. After removal or expiry, try again with the same Guest Identity. Automatic escalation remains [planned](docs/roadmap.md#5-moderation-and-review).
 
 From `apps/api`, reset an active Account’s password to revoke all its sessions immediately. The Administrator must sign in again with the new password.
 
@@ -176,7 +176,7 @@ The web simulator requires a development build and direct loopback access to bot
 
 ### Estimate origins locally
 
-A loopback connection alone has no geographic estimate. For a direct local development session, opt in to [GeoJS](https://www.geojs.io/docs/v1/endpoints/geo/).
+A loopback connection alone has no geographic estimate. If **Start chatting** cannot estimate your country in local development, choose **Set test location**, select a sample city under **My location**, close the simulator and try again. This override lasts for the connection. Changing the target country alone leaves your Origin unchanged. For a direct local development session, opt in to [GeoJS](https://www.geojs.io/docs/v1/endpoints/geo/).
 
 ```sh
 NODE_ENV=development LOCAL_GEOJS=true nub run dev

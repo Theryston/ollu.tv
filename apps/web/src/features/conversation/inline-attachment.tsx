@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/ui/skeleton";
 import type { ChatAttachment } from "@ollu/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { ImageIcon, VideoIcon } from "lucide-react";
@@ -38,7 +39,7 @@ function InlineFile({ id, attachment, open, onExpandedChange }: Required<InlineP
     </div>
   );
   if (file.isFetching || !file.data) return (
-    <p role="status" className="grid min-h-24 place-items-center text-sm">{t(video ? "loadingVideo" : "loadingPhoto")}</p>
+    <Skeleton className="aspect-video min-h-24 w-full" label={t(video ? "loadingVideo" : "loadingPhoto")} />
   );
   if (video) return <AttachmentVideo file={file.data} onExpandedChange={onExpandedChange}
     onError={() => setInvalid(true)} className="max-h-[clamp(6rem,58cqh,22rem)]" />;

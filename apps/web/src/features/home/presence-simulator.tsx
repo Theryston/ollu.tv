@@ -44,7 +44,8 @@ function CountryOptions() {
     .map(({ code, name }) => <SelectItem key={code} value={code}>{name}</SelectItem>), [locale]);
 }
 
-export default function PresenceSimulator({ socket, group, ready, viewer }: {
+export default function PresenceSimulator({ socket, group, ready, viewer, open, onOpenChange }: {
+  open: boolean; onOpenChange: (open: boolean) => void;
   socket: Socket; group: PresenceGroup; ready: boolean; viewer?: VisitorOrigin;
 }) {
   const t = useTranslations("simulation");
@@ -87,7 +88,7 @@ export default function PresenceSimulator({ socket, group, ready, viewer }: {
   });
 
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <div className="mt-2 flex justify-end">
         <DialogTrigger asChild>
           <Button variant="ghost" size="sm" className="min-h-11 text-xs text-muted-foreground">

@@ -51,7 +51,7 @@ export function Conversation({ id }: { id: string }) {
   const locale = useLocale();
   return (
     <>
-      <Heading query={query} title={t("conversation")} />
+      <Heading detail query={query} title={t("conversation")} />
       {data && query.isSuccess && (
         <>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/ui/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { Paperclip, Play } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -28,12 +29,13 @@ export function Media({ conversation, id, kind, label, audio = false }: {
   const [failed, fail] = useState(false);
   const query = useQuery({ ...media(conversation, kind, id), enabled: false });
   const Icon = kind === "attachments" ? Paperclip : Play;
+  if (query.isFetching) return <Skeleton label={t("pending")} className={audio ? "h-14 w-full rounded-full" : "aspect-video w-full"} />;
   if (!query.data || failed) return (
     <div>
       {(query.error || failed) && <p role="alert" className="text-sm text-destructive">{t("mediaFailure")}</p>}
       <Button variant="outline" className="h-11" disabled={query.isFetching} onClick={() => {
         void query.refetch().then((response) => fail(response.isError));
-      }}><Icon aria-hidden />{query.isFetching ? t("pending") : label}</Button>
+      }}><Icon aria-hidden />{label}</Button>
     </div>
   );
   const file = query.data;

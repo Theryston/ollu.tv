@@ -86,7 +86,7 @@ An authorized Administrator must be able to review messages, recordings and labe
 
 An Administrator can act on the first Report or directly from a visitor profile. A manual Ban applies across all Country Rooms and Modes until a chosen date and time or indefinitely. Each decision records the Guest Identity, Administrator, timestamp, reason and applicable expiry. An Early Unban restores access and retains the Ban for escalation. A Ban Reversal corrects a mistake and excludes the Ban from escalation.
 
-When a banned Guest chooses **Start chatting**, a dialog shows the expiry in their local time or directs them to request review of an indefinite Ban at `devtheryston@gmail.com`. Access resumes on the next check after expiry or removal.
+When a banned Guest chooses **Start chatting**, a dialog shows the expiry in their local time or states that the Ban is indefinite. In either case they can submit one Appeal with an optional note of up to 600 characters. Administrators see requests for active Bans oldest first and can open each visitor profile to review Conversation History and manage the Ban. Expiry, Early Unban or Ban Reversal removes the request from the queue. Access resumes on the next check after expiry or removal.
 
 The planned [automatic Ban policy](adr/0003-progressive-bans-with-review.md) requires three new valid Reports from distinct people against the same participant within 30 days for each automatic Ban. The first lasts 24 hours, the second seven days and the third indefinitely.
 

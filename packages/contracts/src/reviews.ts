@@ -1,3 +1,4 @@
+import { countryRoomSchema } from "./country-room.ts";
 import { z } from "zod";
 import { modeSchema } from "./presence.ts";
 import { reportLocationSchema, reportQueueSchema } from "./reports.ts";
@@ -5,11 +6,21 @@ import { photoTypes, videoTypes } from "./chat.ts";
 
 const timestamp = z.int().positive();
 const count = z.int().nonnegative();
+export const visitorActivitySchema = z.strictObject({
+  mode: z.enum(["calls", "voice", "video", "text"]).optional(),
+  minutes: z.string().regex(/^\d{1,6}$/).optional(),
+  city: z.string().trim().min(1).max(100).refine(s => !s.includes("\0")).optional(),
+  country: countryRoomSchema.optional(),
+  media: z.enum(["any", "once", "photo", "video"]).optional(),
+  reports: z.enum(["sent", "received"]).optional(),
+  age: z.enum(["confirmed", "unconfirmed"]).optional(),
+});
 export const adminVisitorQuerySchema = z.strictObject({
+  ...visitorActivitySchema.shape,
   page: z.string().regex(/^[1-9]\d{0,6}$/).transform(Number).default(1),
   search: z.string().trim().max(36).regex(/^[a-f\d-]*$/i).default(""),
   status: z.enum(["all", "active", "banned"]).default("all"),
-});
+}).refine(value => value.mode !== "text" || !value.minutes);
 export type AdminVisitorQuery = z.infer<typeof adminVisitorQuerySchema>;
 export const adminIdSchema = z.strictObject({ id: z.uuidv7() });
 export const adminMediaSchema = adminIdSchema.extend({ mediaId: z.uuidv7() });

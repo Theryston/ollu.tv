@@ -1,3 +1,4 @@
+import { visitorActivity } from "./visitor-activity.js";
 import { messages } from "../chat/chat.schema.js";
 import { callRecordings, videoRecordings } from "../calls/calls.schema.js";
 import { banEvents, reviews } from "./reviews.schema.js";
@@ -159,8 +160,9 @@ export class ReviewsRepository {
     }).from(users);
   }
 
-  async list({ page, search, status }: AdminVisitorQuery): Promise<AdminVisitors> {
-    const filter = and(search ? sql`${users.id}::text like ${"%" + search.toLowerCase() + "%"}` : undefined,
+  async list(query: AdminVisitorQuery): Promise<AdminVisitors> {
+    const { page, search, status } = query;
+    const filter = and(visitorActivity(this.db, query), search ? sql`${users.id}::text like ${"%" + search.toLowerCase() + "%"}` : undefined,
       status === "all" ? undefined : status === "banned" ? banned : not(banned));
     const [counts] = await this.db.select({
       visitors: count(),

@@ -20,7 +20,7 @@ export function Profile({ id }: { id: string }) {
   const guest = query.data;
   return (
     <>
-      <Heading title={t("visitor")} query={query} />
+      <Heading detail title={t("visitor")} query={query} />
       {guest && query.isSuccess && (
         <>
           <section className="rounded-xl border bg-card p-4 sm:p-6">

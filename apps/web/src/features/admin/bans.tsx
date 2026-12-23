@@ -1,5 +1,6 @@
 "use client";
 
+import { Skeleton } from "@/components/ui/skeleton";
 import { adminBansSchema, type AdminBans, type BanDecision } from "@ollu/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Ban, CalendarClock, CheckCircle, InfinityIcon, Undo2 } from "lucide-react";
@@ -80,7 +81,7 @@ function Decision({ state }: { state: AdminBans }) {
       </p>}
       <Button type="submit" className="h-11 sm:justify-self-start" variant={banned ? "default" : "destructive"}
         disabled={!reason.trim() || mutation.isPending || status === 409}>
-        <Icon aria-hidden />{t(mutation.isPending ? "saving" : action)}
+        <Icon aria-hidden />{mutation.isPending ? <Skeleton label={t("saving")} className="h-4 w-20 bg-current/20" /> : t(action)}
       </Button>
     </form>
   );
@@ -114,7 +115,7 @@ export function BansPage({ id }: { id: string }) {
       <Button asChild variant="ghost" className="-ml-3 h-11">
         <Link prefetch={false} href={`/admin/visitors/${id}`}><ArrowLeft aria-hidden />{admin("visitor")}</Link>
       </Button>
-      <Heading title={t("title")} query={query} />
+      <Heading detail title={t("title")} query={query} />
       {state && <>
         <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4 sm:px-6">
           <span className="font-mono text-sm wrap-anywhere">{id}</span>

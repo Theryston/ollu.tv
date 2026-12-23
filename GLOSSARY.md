@@ -80,6 +80,10 @@ A notice a participant submits to moderation about the other person's conduct in
 
 A restriction on access to all **Country Rooms** and **Modes**, for a fixed period or indefinitely.
 
+**Appeal**
+
+A **Guest** request for an **Administrator** to review an active **Ban**. Submitting an Appeal leaves the Ban in effect.
+
 **Ban Reversal**
 
 An administrative correction of a **Ban** issued in error, which removes that ban from the escalation count.

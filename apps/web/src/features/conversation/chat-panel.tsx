@@ -1,3 +1,4 @@
+import { LoadingRows } from "@/components/ui/skeleton";
 import type { ChatMessage } from "@ollu/contracts";
 import { Check, CheckCheck, MessageSquareMore } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -161,7 +162,7 @@ export function ChatPanel({ editable, messages, place, send, open, visible = tru
               <MessageList markRead={markRead} messages={messages} send={send} open={open} visible={visible} />
             </div>
           )}
-          {loading && <p role="status" className="my-auto py-2 text-center text-sm text-muted-foreground">{t("loadingHistory")}</p>}
+          {loading && <LoadingRows label={t("loadingHistory")} />}
           {retryHistory && (
             <div role="alert" className="my-auto grid justify-items-center pt-1 text-center text-sm">
               {t("historyFailed")}

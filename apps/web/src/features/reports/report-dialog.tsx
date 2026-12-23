@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingRows, Skeleton } from "@/components/ui/skeleton";
 import {
   reportReasonSchema,
   type ReportConversation, type ReportReason,
@@ -69,7 +70,7 @@ function ReportForm() {
   );
   if (!choices.length) {
     if (list.isError) return <Button variant="outline" onClick={() => void list.refetch()}>{t("retry")}</Button>;
-    return <p role="status">{list.isPending ? t("loading") : t("empty")}</p>;
+    return list.isPending ? <LoadingRows label={t("loading")} /> : <p role="status">{t("empty")}</p>;
   }
 
   return (
@@ -106,7 +107,7 @@ function ReportForm() {
       </label>
       {save.isError && <p className="text-destructive" role="alert">{expired ? t("expired") : t("failed")}</p>}
       <Button type="submit" className="min-h-11" disabled={!selected || !reason || save.isPending || expired}>
-        {save.isPending ? t("saving") : t("submit")}
+        {save.isPending ? <Skeleton label={t("saving")} className="h-4 w-24 bg-current/20" /> : t("submit")}
       </Button>
     </form>
   );

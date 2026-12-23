@@ -21,7 +21,7 @@ test("visitor results stay scoped to filters, reject malformed data and clear on
 
 test("signing in returns only to recognized local administrative destinations", () => {
   const id = "01912345-6789-7000-8000-000000000001";
-  for (const path of ["/admin/reports?page=2", "/admin/visitors?search=019a&status=banned", "/admin/visitors/" + id + "?page=4", "/admin/visitors/" + id + "/bans", "/admin/conversations/" + id]) {
+  for (const path of ["/admin/appeals", "/admin/visitors?city=Salvador&media=once&minutes=4", "/admin/reports?page=2", "/admin/visitors?search=019a&status=banned", "/admin/visitors/" + id + "?page=4", "/admin/visitors/" + id + "/bans", "/admin/conversations/" + id]) {
     assert.equal(returnDestination(path), path);
   }
   for (const path of ["https://example.org", "//example.org", "/admin/login", "/admin/visitors/not-a-guest", "/admin/reports/" + id + "/bans"]) {

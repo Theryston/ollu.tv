@@ -1,0 +1,60 @@
+import { getDrizzleToken } from "@nestjs/drizzle";
+import { appealQueueSchema, guestBanSchema } from "@ollu/contracts";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+import { AppealsRepository } from "../src/modules/appeals/appeals.repository.js";
+import { appeals } from "../src/modules/appeals/appeals.schema.js";
+import type { Database } from "../src/modules/database/database.module.js";
+import { tokenHash } from "../src/modules/guests/services/resolve-guest.service.js";
+import { users } from "../src/modules/users/users.schema.js";
+import { createAdmin, signIn } from "./admin-client.js";
+import { startApiInstance } from "./presence-client.js";
+
+test("only the banned Guest can appeal once and lifting the Ban removes the pending case", async context => {
+  const app = await startApiInstance(context);
+  const url = await app.getUrl();
+  const admin = await signIn(url, createAdmin());
+  const token = randomUUID();
+  const cookie = "ollu.guest=" + token;
+  const db = app.get<Database>(getDrizzleToken());
+  const [guest] = await db.insert(users).values({ isGuest: true, guestTokenHash: tokenHash(token) }).returning();
+  assert.ok(guest);
+  const post = (path: string, auth: string, body: unknown) => fetch(url + path, {
+    method: "POST", headers: { cookie: auth, "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  const path = "/admin/visitors/" + guest.id + "/bans";
+  const submit = (input: unknown) => post("/guest/appeals", cookie, input);
+  assert.equal((await submit({ until: null, note: "" })).status, 409);
+  assert.equal((await post(path, admin, { action: "ban", reason: "test", until: null, previous: null })).status, 200);
+  const status = async () => guestBanSchema.parse(await (await post("/guest/session", cookie, {})).json());
+  const { banId } = await status();
+  assert.ok(banId);
+  const input = { until: null, note: "Please review", banId };
+  assert.equal((await submit({ ...input, guestId: guest.id })).status, 400);
+  assert.equal((await submit({ ...input, banId: randomUUID() })).status, 400);
+  assert.equal((await submit({ ...input, note: "x".repeat(601) })).status, 400);
+  const responses = await Promise.all([submit(input), submit(input)]);
+  assert.deepEqual(responses.map(r => r.status), [200, 200]);
+  assert.equal((await status()).appealed, true);
+  const queue = (auth: string) => fetch(url + "/admin/appeals", { headers: { cookie: auth } });
+  assert.equal((await queue(cookie)).status, 401);
+  const requests = async () => appealQueueSchema.parse(await (await queue(admin)).json()).filter(x => x.guestId === guest.id);
+  assert.deepEqual((await requests()).map(x => x.note), ["Please review"]);
+  assert.equal((await post(path, admin, { action: "reverse", reason: "test", until: null, previous: banId })).status, 200);
+  assert.deepEqual(await requests(), []);
+  assert.equal((await submit(input)).status, 409);
+  await assert.rejects(db.transaction(async tx => {
+    const repository = new AppealsRepository(tx);
+    const [row] = await tx.insert(appeals).values({ guestId: guest.id, restriction: "fixture", note: "" }).returning();
+    assert.ok(row);
+    await repository.delete(row.id);
+    assert.equal(await repository.findById(row.id), undefined);
+    assert.equal(await repository.delete(row.id), undefined);
+    assert.ok(await repository.findById(row.id, "deleted"));
+    assert.ok(await repository.restore(row.id));
+    assert.equal(await repository.restore(row.id), undefined);
+    assert.ok(await repository.findById(row.id));
+    throw new Error("rollback");
+  }), /rollback/);
+});

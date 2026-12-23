@@ -15,7 +15,7 @@ export function ReportDetail({ id }: { id: string }) {
   const report = query.isSuccess && query.data.find((row) => row.id === id);
   return (
     <>
-      <Heading title={t("report")} query={query} />
+      <Heading detail title={t("report")} query={query} />
       {query.isSuccess && !report && <p role="status">{t("missing")}</p>}
       {report && (
         <article className="space-y-5 rounded-xl border bg-card p-4 sm:p-6">

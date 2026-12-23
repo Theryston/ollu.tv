@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/ui/skeleton";
 import type { ChatAttachment } from "@ollu/contracts";
 import { useMutation } from "@tanstack/react-query";
 import { EyeOff, ImageIcon, VideoIcon } from "lucide-react";
@@ -126,7 +127,7 @@ function ViewOnceAttachment({ id, attachment, sent, open }: ViewerProps) {
               {!attachment.opened && <Button onClick={() => changeViewer(true)}>{t("retryAttachment")}</Button>}
             </div>
           )}
-          {visible && !error && loading && <p role="status">{t(video ? "loadingVideo" : "loadingPhoto")}</p>}
+          {visible && !error && loading && <Skeleton className="aspect-video w-full max-w-lg bg-white/20" label={t(video ? "loadingVideo" : "loadingPhoto")} />}
           {visible && !error && media.data && (
             <div hidden={confirming} className={cn("select-none [-webkit-touch-callout:none] [-webkit-user-select:none]", loading && "invisible")}
               onContextMenu={event => event.preventDefault()} onCopy={event => event.preventDefault()}

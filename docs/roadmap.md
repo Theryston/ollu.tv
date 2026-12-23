@@ -76,7 +76,9 @@ In the first public release, everyone joins Conversations as a [Guest](adr/0004-
 
 - [x] Enforce an [active Ban](../apps/api/test/match-access.test.ts) across Country Rooms and Modes, including ongoing matchmaking.
 - [x] Link manual decisions to the Guest Identity and record the Administrator, timestamp, reason and expiry.
-- [x] Support a chosen expiry or an indefinite Ban, a Ban Reversal and an Early Unban. Show the expiry or review contact when a banned Guest chooses **Start chatting**.
+- [x] Support a chosen expiry or an indefinite Ban, a Ban Reversal and an Early Unban. Show the expiry or indefinite duration when a banned Guest chooses **Start chatting**.
+- [x] Accept [Appeals](../apps/api/test/appeals.test.ts) and link each pending request to the visitor profile.
+- [x] Filter visitors by Conversation activity, location, Reports and age confirmation.
 - [x] Let Administrators review and act on the first Report in the dashboard.
 - [x] Show Conversation History, including labeled view-once media, and log each administrative review.
 - [x] Let Administrators play recordings alongside messages from the same Conversation.

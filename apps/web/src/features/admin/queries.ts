@@ -1,4 +1,4 @@
-import { adminSessionSchema, reportQueueSchema } from "@ollu/contracts";
+import { appealQueueSchema, adminSessionSchema, reportQueueSchema } from "@ollu/contracts";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { ZodType } from "zod";
 import { ApiError, baseUrl, requestJson } from "../../lib/api.ts";
@@ -83,3 +83,12 @@ export const queue = queryOptions({
 export function clearAdminQueue(client: QueryClient) {
   client.removeQueries({ queryKey: ["admin"] });
 }
+
+export const appeals = queryOptions({
+  queryKey: ["admin", "appeals"],
+  queryFn: ({ signal }) => adminRequest("/admin/appeals", appealQueueSchema, { signal }),
+  gcTime: 0,
+  retry: false,
+  refetchOnWindowFocus: false,
+  refetchOnReconnect: false,
+});

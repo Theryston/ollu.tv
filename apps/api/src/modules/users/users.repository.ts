@@ -1,3 +1,5 @@
+import { activeBan, banId, restriction, until } from "../appeals/active-ban.js";
+import { appeals } from "../appeals/appeals.schema.js";
 import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
 import { and, eq, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
@@ -35,12 +37,10 @@ export class UsersRepository {
 
   async activeGuestBan(guestTokenHash: string) {
     const [ban] = await this.db.select({
-      until: sql<Date | null>`case when isfinite(${users.bannedUntil}) then ${users.bannedUntil} end`
-        .mapWith(users.bannedUntil),
-    }).from(users).where(and(
-      visibleRecords(users), eq(users.isGuest, true), eq(users.guestTokenHash, guestTokenHash),
-      sql`${users.bannedUntil} > statement_timestamp()`,
-    ));
+      until, banId,
+      appealed: sql<boolean>`exists(select 1 from ${appeals} where ${appeals.guestId} = ${users}.id
+        and ${visibleRecords(appeals)} and ${appeals.restriction} = ${restriction})`,
+    }).from(users).where(and(activeBan, eq(users.guestTokenHash, guestTokenHash)));
     return ban;
   }
 

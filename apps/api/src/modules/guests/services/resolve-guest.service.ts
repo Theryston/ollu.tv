@@ -29,7 +29,10 @@ export class ResolveGuestService {
     const guest = await this.users.accessibleGuest(hash);
     if (!guest && disclosure === "session") {
       const ban = await this.users.activeGuestBan(hash);
-      if (ban) throw new ForbiddenException({ reason: "banned", until: ban.until?.getTime() ?? null } satisfies GuestBan);
+      if (ban) throw new ForbiddenException({
+        reason: "banned", until: ban.until?.getTime() ?? null,
+        ...(ban.banId && { banId: ban.banId }), ...(ban.appealed && { appealed: true }),
+      } satisfies GuestBan);
     }
     if (!guest) throw new ForbiddenException();
     return guest;

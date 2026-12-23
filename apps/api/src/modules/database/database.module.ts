@@ -1,3 +1,4 @@
+import { appeals } from "../appeals/appeals.schema.js";
 import { banEvents, reviews } from "../reviews/reviews.schema.js";
 import { accounts, adminSessions } from "../admin/admin.schema.js";
 import { Module } from "@nestjs/common";
@@ -10,7 +11,7 @@ import { conversations } from "../conversations/conversations.schema.js";
 import { reports } from "../reports/reports.schema.js";
 import { users } from "../users/users.schema.js";
 
-const schema = { banEvents, reviews, reports, accounts, adminSessions, users, conversations, messages, pendingAttachments, callRecordings, videoRecordings };
+const schema = { appeals, banEvents, reviews, reports, accounts, adminSessions, users, conversations, messages, pendingAttachments, callRecordings, videoRecordings };
 
 export type Database = NodePgDatabase<typeof schema>;
 

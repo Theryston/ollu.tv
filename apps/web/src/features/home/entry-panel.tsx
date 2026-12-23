@@ -28,6 +28,7 @@ function isMode(value: unknown): value is Mode {
 }
 
 export function EntryPanel() {
+  const [simulationOpen, setSimulationOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [resumeGroup, setResumeGroup] = useState<PresenceGroup>();
   const [reportControls, setReportControls] = useState<HTMLDivElement | null>(null);
@@ -75,6 +76,7 @@ export function EntryPanel() {
     });
   }
 
+  const originReady = simulator && presence.status === "live" && presence.view && presence.view.origin.precision !== "unknown";
   const retryMessage = useRetryMessage(search.failure && typeof search.failure === "object"
     ? search.failure.retryAt : presence.retryAt);
   const actionError = search.failure ? retryMessage ?? t("search.actionFailed") : undefined;
@@ -123,14 +125,17 @@ export function EntryPanel() {
             }} />
             <EntryDialog group={group} onStart={enter} verifying={verifying} summary={summary} />
             {!searchGroup && presence.status === "live" && <RecentReportButton onClick={() => setReportOpen(true)} />}
-            {!searchGroup && (retryMessage || search.failure || checkFailed) && (
+            {!searchGroup && (retryMessage || (search.failure && !(search.failure === "unknown-origin" && originReady)) || checkFailed) && (
               <div className="grid gap-2 text-sm">
                 <p role="alert" className="text-destructive">
-                  {retryMessage ?? (search.failure === "unknown-origin" ? t("search.unknown")
+                  {retryMessage ?? (search.failure === "unknown-origin" ? simulator ? t("search.localUnknown") : t("search.unknown")
                     : search.failure === "origin-changed" ? t("search.moved")
                     : search.failure === "selection-changed" ? t("search.changed", { summary })
                     : t("search.failed"))}
                 </p>
+                {search.failure === "unknown-origin" && simulator && (
+                  <Button className="min-h-11" onClick={() => setSimulationOpen(true)}>{t("search.simulate")}</Button>
+                )}
                 {search.failure === "unknown-origin" && (
                   <Button variant="outline" className="min-h-11" onClick={() => search.retry(group)}>
                     {t("search.retry")}
@@ -175,7 +180,7 @@ export function EntryPanel() {
         </Dialog>
       )}
       {PresenceSimulator && simulator && (
-        <PresenceSimulator socket={simulator} group={group} ready={presence.status === "live"}
+        <PresenceSimulator open={simulationOpen} onOpenChange={setSimulationOpen} socket={simulator} group={group} ready={presence.status === "live"}
           viewer={presence.view?.origin} />
       )}
     </section>

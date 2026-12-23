@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/ui/skeleton";
 import { useTranslations } from "next-intl";
 import type { Presence } from "./use-presence";
 
@@ -15,7 +16,7 @@ export function PresenceStatus({ status, view, paired }: Presence & { paired: bo
       {status === "live" && view && t(paired ? "roomActivity" : "online", { count: view.online })}
       {status === "stale" && view && t("stale", { count: view.online })}
       {status === "stale" && !view && t("reconnecting")}
-      {status === "loading" && t("loading")}
+      {status === "loading" && <Skeleton className="h-4 w-32" label={t("loading")} />}
       {status === "unavailable" && t("unavailable")}
     </p>
   );
