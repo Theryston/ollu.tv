@@ -15,6 +15,27 @@ export async function supplyVideo(page: Page, first: boolean, pending?: "camera"
   await page.addInitScript(({ first, pending }) => {
     navigator.mediaDevices.enumerateDevices = async () => (first ? ["user", "environment"] : ["user"])
       .map(deviceId => ({ kind: "videoinput", deviceId, groupId: deviceId, label: deviceId, toJSON: () => ({}) }));
+    // Start each marker on the first camera frame drawn into an outgoing
+    // stream. Rendering the local preview or sampling a test pixel must not
+    // advance the clock while the recorder is still receiving black frames.
+    const starts = new WeakMap<MediaStreamTrack, number>();
+    const outputs = new WeakSet<HTMLCanvasElement>();
+    const capture = HTMLCanvasElement.prototype.captureStream;
+    HTMLCanvasElement.prototype.captureStream = function (rate) {
+      outputs.add(this);
+      return capture.call(this, rate);
+    };
+    CanvasRenderingContext2D.prototype.drawImage = new Proxy(CanvasRenderingContext2D.prototype.drawImage, {
+      apply(draw, context: CanvasRenderingContext2D, args: [CanvasImageSource, ...number[]]) {
+        const result = Reflect.apply(draw, context, args);
+        const [source] = args;
+        if (outputs.has(context.canvas) && source instanceof HTMLVideoElement && source.srcObject instanceof MediaStream) {
+          const [input] = source.srcObject.getVideoTracks();
+          if (input && !starts.has(input)) starts.set(input, performance.now());
+        }
+        return result;
+      },
+    });
     window.supplyCamera = async constraints => {
       if (window.noCamera) throw new DOMException("No camera", "NotFoundError");
       const facing = typeof constraints === "object" && constraints.facingMode;
@@ -30,15 +51,10 @@ export async function supplyVideo(page: Page, first: boolean, pending?: "camera"
       const camera = window.syntheticCamera = stream.getVideoTracks()[0]!;
       const settings = camera.getSettings.bind(camera);
       camera.getSettings = () => ({ ...settings(), facingMode: rear ? "environment" : "user" });
-      let start: number | undefined;
-      const replace = RTCRtpSender.prototype.replaceTrack;
-      RTCRtpSender.prototype.replaceTrack = async function (track) {
-        await replace.call(this, track);
-        if (track === camera) start = performance.now();
-      };
       const draw = () => {
         if (camera.readyState === "ended") return;
-        const elapsed = start ? performance.now() - start : 0;
+        const start = starts.get(camera);
+        const elapsed = start === undefined ? 0 : performance.now() - start;
         context.fillStyle = elapsed < 400 ? (first ? "yellow" : "cyan") : (rear ? "lime" : first ? "red" : "blue");
         context.fillRect(0, 0, canvas.width, canvas.height);
         // Keep motion through the first 400 ms too. A frozen opening frame

@@ -60,6 +60,14 @@ The [download helper](../apps/api/test/recorded-call.ts) selects recent recordin
 
 Voice requires Opus. Video requires H.264 at 1280 × 720 with AAC. The first colored frames in the two halves must be yellow and cyan. At least eight frames of each marker and 45 paired red and blue frames must survive. The [Video journey](../apps/web/test/video.acceptance.ts) also samples a 64 × 36 grid twice per second across the composite for unexpected overlays while both moving bars are present.
 
+### Camera startup and interruption
+
+An initial mobile recording contained seven frames of one opening marker. Waiting for 12 advancing placeholder frames at the recorder improved startup, but one resumed recording still contained seven. A synthetic WebRTC probe measured 29–30 frames per second on the black track and a 117 ms jump in received RTP timestamps at a track replacement.
+
+The [camera publisher](../apps/web/src/features/conversation/camera.ts) now keeps the same outgoing canvas, clock and track SID. During setup the canvas sends black frames. The local preview uses the camera directly. Once the API releases that exact SID, the publisher draws from the input at its native aspect ratio. The [synthetic camera](../apps/web/test/video-helpers.ts) starts its 400 ms marker on the first draw into an outgoing stream. Local previews and pixel sampling do not trigger it.
+
+Turning the camera off, losing the device or stopping a session clears the image and releases the input. A new recording attempt needs its own confirmation. Copying camera frames adds client work at up to 30 fps. Physical phone battery use, inactive-tab timer throttling and OS suspension remain unmeasured.
+
 ### Local observations
 
 The following examples use two Guests per row. Each pair of values is in Guest order. Opening, sustained and gap values refer to decoded audio in milliseconds. Picture counts are yellow and cyan marker frames followed by the number of frames containing both moving bars.

@@ -4,10 +4,12 @@ import { isDisabled, preferredCamera, setDisabled, setPreferredCamera, type Faci
 
 export class Camera {
   private input?: MediaStreamTrack;
-  private black?: MediaStreamTrack;
+  private output?: MediaStreamTrack;
+  private context?: CanvasRenderingContext2D;
+  private player?: HTMLVideoElement;
+  private live = false;
   private timer?: number;
   private publication?: LocalTrackPublication;
-  private replacing = false;
   private stopped = false;
   private pending = false;
   private disabled = isDisabled("camera");
@@ -29,7 +31,7 @@ export class Camera {
     if (this.disabled) return "off";
     if (this.pending) return "pending";
     if (!this.input) return "unavailable";
-    return this.publication?.track?.mediaStreamTrack === this.input ? "live" : "pending";
+    return this.live ? "live" : "pending";
   }
 
   get alternative(): Facing | undefined {
@@ -96,45 +98,67 @@ export class Camera {
   }
 
   async publish(participant: LocalParticipant, released: string[]) {
-    if (this.stopped || this.replacing || !participant.permissions?.canPublish) return;
-    if (!this.publication && !this.black && this.input) {
-      // Keep this sender and SID through switches. Only synthetic black frames may
-      // reach it during setup, while the camera is off or after a device is lost.
+    if (this.stopped || !participant.permissions?.canPublish) return;
+    if (!this.output && this.input) {
+      // Changing the sender's source can skip the first camera frames while
+      // the encoder restarts. Keep one capture clock and SID for the call.
       const canvas = document.createElement("canvas");
       const { width, height } = this.input.getSettings();
       canvas.width = width || 640;
       canvas.height = height || 720;
-      const context = canvas.getContext("2d");
-      const [black] = canvas.captureStream(30).getVideoTracks();
-      if (!context || !black) {
-        black?.stop();
+      const context = canvas.getContext("2d", { alpha: false });
+      const [output] = canvas.captureStream(30).getVideoTracks();
+      if (!context || !output) {
+        output?.stop();
         return this.releaseInput();
       }
-      this.black = black;
-      const paint = () => {
-        if (!this.input || this.publication?.track?.mediaStreamTrack !== this.input) {
-          context.fillRect(0, 0, canvas.width, canvas.height);
-        }
-      };
-      paint();
-      this.timer = window.setInterval(paint, 1000 / 30);
-      const publication = await participant.publishTrack(black, { source: Track.Source.Camera, simulcast: false });
+      this.context = context;
+      this.output = output;
+      this.paint();
+      this.timer = window.setInterval(this.paint, 1000 / 30);
+      const publication = await participant.publishTrack(output, { source: Track.Source.Camera, simulcast: false });
       if (this.stopped) return publication.track?.stop();
       this.publication = publication;
       return;
     }
 
-    const { track, trackSid } = this.publication ?? {};
-    const next = this.input ?? this.black;
-    if (!next || !track || !trackSid || !released.includes(trackSid) || track.mediaStreamTrack === next) return;
-    this.replacing = true;
+    if (!this.sid || !released.includes(this.sid) || !this.input) return this.blank();
+    if (this.player) return;
+    const player = this.player = document.createElement("video");
+    player.muted = true;
+    player.playsInline = true;
+    player.srcObject = new MediaStream([this.input]);
     try {
-      await track.replaceTrack(next, { userProvidedTrack: true });
-      if (this.stopped || (next !== this.input && next !== this.black)) return next.stop();
-      if (track.isMuted) await track.unmute();
-    } finally {
-      this.replacing = false;
+      await player.play();
+    } catch {
+      if (player === this.player) this.releaseInput();
     }
+  }
+
+  private paint = () => {
+    const { context, player, input } = this;
+    if (!context) return;
+    const { canvas } = context;
+    if (!input || input.readyState !== "live" || input.muted || !player ||
+      player.paused || player.readyState < player.HAVE_CURRENT_DATA || !player.videoWidth || !player.videoHeight) {
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      this.live = false;
+      return;
+    }
+    // Follow orientation and facing changes without stretching the image.
+    if (canvas.width !== player.videoWidth) canvas.width = player.videoWidth;
+    if (canvas.height !== player.videoHeight) canvas.height = player.videoHeight;
+    context.drawImage(player, 0, 0);
+    this.live = true;
+  };
+
+  private blank() {
+    if (this.player) {
+      this.player.pause();
+      this.player.srcObject = null;
+      this.player = undefined;
+    }
+    this.paint();
   }
 
   private releaseInput() {
@@ -143,6 +167,7 @@ export class Camera {
     this.multiple = false;
     this.input?.stop();
     this.input = undefined;
+    this.blank();
     this.preview();
   }
 
@@ -151,7 +176,8 @@ export class Camera {
     this.releaseInput();
     this.publication = undefined;
     window.clearInterval(this.timer);
-    this.black?.stop();
-    this.black = undefined;
+    this.output?.stop();
+    this.output = undefined;
+    this.context = undefined;
   }
 }

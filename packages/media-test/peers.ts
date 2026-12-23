@@ -8,6 +8,7 @@ declare global {
   interface Window {
     LivekitClient: typeof import("livekit-client");
     room: Room;
+    outbound?: HTMLCanvasElement;
   }
 }
 
@@ -109,12 +110,13 @@ export async function warmUp(page: Page, video: boolean) {
     const microphone = await local.publishTrack(silent, { source: Source.Microphone, dtx: false });
     const tracks = [microphone.trackSid];
     if (video) {
-      const canvas = document.createElement("canvas");
+      const canvas = window.outbound = document.createElement("canvas");
       canvas.width = 640;
       canvas.height = 720;
       const [black] = canvas.captureStream(30).getVideoTracks();
       if (!black) throw new Error("No placeholder camera");
       const draw = () => {
+        if (!window.outbound) return;
         canvas.getContext("2d")!.fillRect(0, 0, canvas.width, canvas.height);
         if (black.readyState === "live") requestAnimationFrame(draw);
       };
@@ -149,20 +151,12 @@ export async function publish(page: Page, video: boolean) {
     tone.start();
     if (!video) return;
 
-    const canvas = document.createElement("canvas");
-    canvas.width = 640;
-    canvas.height = 720;
+    // Keep the same sender and capture clock from black through the marker.
+    const canvas = window.outbound;
+    if (!canvas) throw new Error("No synthetic camera");
+    window.outbound = undefined;
     const ctx = canvas.getContext("2d")!;
-    // Prime the new source with its opening frame before the sender swaps tracks.
     const opening = isA ? "yellow" : "cyan";
-    ctx.fillStyle = opening;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    const [track] = canvas.captureStream(30).getVideoTracks();
-    const camera = local.getTrackPublication(Source.Camera)?.track;
-    if (!track || !camera) throw new Error("No synthetic camera");
-    const black = camera.mediaStreamTrack;
-    await camera.replaceTrack(track);
-    black.stop();
     const start = performance.now();
     const draw = () => {
       const elapsed = performance.now() - start;
