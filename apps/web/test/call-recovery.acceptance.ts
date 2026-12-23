@@ -3,7 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import { downloadRecording, recordingFor } from "../../api/test/recorded-call";
 import { toneDurations } from "../../../packages/media-test/inspect";
 import { elapsed, hears, supplyMicrophone, token } from "./call-helpers";
-import { expectMotion, supplyVideo } from "./video-helpers";
+import { expectMotion, expectVideoRecording, supplyVideo } from "./video-helpers";
 import { enter } from "./match-helpers";
 
 async function endDuringRecovery(page: Page, peer: Page, exit: "next" | "leave" | "expiry") {
@@ -149,6 +149,7 @@ for (const mode of ["voice", "video"] as const) {
       expect(resumed!.egress_id).not.toBe(initial!.egress_id);
       expect(Number(resumed!.elapsed_ms)).toBeGreaterThan(Number(initial!.elapsed_ms));
       expect(Math.abs(Number(resumed!.elapsed_ms) - stoppedAt * 1_000)).toBeLessThan(2_000);
+      const paths: string[] = [];
       for (const segment of [initial!, resumed!]) {
         const path = info.outputPath(segment.id + (video ? ".mp4" : ".ogg"));
         await downloadRecording(segment.object_key, path);
@@ -157,7 +158,9 @@ for (const mode of ["voice", "video"] as const) {
         const signals = toneDurations(path, [1200, 1600, 440, 880]);
         expect(Math.min(...signals.slice(0, 2))).toBeGreaterThanOrEqual(360);
         expect(Math.min(...signals.slice(2))).toBeGreaterThanOrEqual(1_500);
+        paths.push(path);
       }
+      if (video) await expectVideoRecording([initial!, resumed!], paths, info.outputPath("conversation.mp4"));
     } finally {
       await peer.close();
     }

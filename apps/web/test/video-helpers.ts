@@ -1,3 +1,6 @@
+import { execFileSync } from "node:child_process";
+import { downloadRecording, finalVideo } from "../../api/test/recorded-call";
+import { toneDurations } from "../../../packages/media-test/inspect";
 import { expect, type Page } from "@playwright/test";
 import { supplyMicrophone } from "./call-helpers";
 
@@ -91,4 +94,35 @@ export async function expectMotion(page: Page, color: "red" | "blue" | "green", 
     if (x >= 0) positions.add(x);
     return positions.size;
   }, { timeout: 7_000 }).toBeGreaterThanOrEqual(2);
+}
+
+export async function expectVideoRecording(
+  parts: { conversation_id: string; object_key: string; status: string }[], paths: string[], output: string,
+) {
+  const first = parts[0]!;
+  const read = () => finalVideo(first.conversation_id);
+  const expected = parts.every(part => part.status === "complete") ? "complete" : "incomplete";
+  await expect.poll(async () => (await read()).status, { timeout: 30_000 }).toBe(expected);
+  const { object_key: key } = await read();
+  expect(key).toBeTruthy();
+  if (parts.length === 1) {
+    expect(key).toBe(first.object_key);
+    return;
+  }
+  expect(parts.map(part => part.object_key)).not.toContain(key);
+  await downloadRecording(key!, output);
+  const probe = (path: string, fields: string) => execFileSync("ffprobe", [
+    "-v", "error", "-select_streams", "v", "-show_entries", fields, "-of", "csv=p=0", path,
+  ]).toString().trim();
+  expect(probe(output, "stream=codec_name,width,height")).toBe("h264,1280,720");
+  const seconds = (path: string) => Number(probe(path, "format=duration"));
+  const duration = paths.reduce((sum, path) => sum + seconds(path), 0);
+  expect(Math.abs(seconds(output) - duration)).toBeLessThan(0.2);
+  const tones = (path: string) => toneDurations(path, [440, 880]);
+  const portions = paths.map(tones);
+  for (const [index, heard] of tones(output).entries()) {
+    const total = portions.reduce((sum, tone) => sum + tone[index]!, 0);
+    expect(total).toBeGreaterThan(0);
+    expect(heard).toBeGreaterThanOrEqual(total - 100 * paths.length);
+  }
 }

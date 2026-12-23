@@ -87,6 +87,21 @@ export async function recordingFor(first: string, second: string) {
   }
 }
 
+export async function finalVideo(conversationId: string) {
+  const client = localDatabase();
+  await client.connect();
+  try {
+    const result = await client.query<{ object_key: string | null; status: string }>(
+      "SELECT object_key, status FROM video_recordings WHERE conversation_id = $1 AND deleted_at IS NULL",
+      [conversationId],
+    );
+    assert.equal(result.rowCount, 1);
+    return result.rows[0]!;
+  } finally {
+    await client.end();
+  }
+}
+
 export async function downloadRecording(key: string, path: string) {
   assert.match(key, /^recordings\/[a-f\d-]+\/[a-f\d-]+\.(ogg|mp4)$/);
   const endpoint = "http://127.0.0.1:19000";

@@ -3,7 +3,7 @@ import { expect, type Request } from "@playwright/test";
 import { downloadRecording, recordingFor } from "../../api/test/recorded-call";
 import { toneDurations } from "../../../packages/media-test/inspect";
 import { elapsed, hears, token } from "./call-helpers";
-import { expectMotion, supplyVideo } from "./video-helpers";
+import { expectMotion, expectVideoRecording, supplyVideo } from "./video-helpers";
 import { enter } from "./match-helpers";
 
 test("taking control restores history and a late acknowledgment cannot send or fetch from the old tab", async ({
@@ -266,6 +266,7 @@ for (const mode of ["voice", "video"] as const) {
       expect(new Set(parts.map(row => row.conversation_id)).size).toBe(1);
       expect(new Set(parts.map(row => row.room_sid)).size).toBe(3);
       expect(new Set(parts.map(row => row.egress_id)).size).toBe(3);
+      const paths: string[] = [];
       for (const [index, part] of parts.entries()) {
         if (index > 0) {
           const previous = parts[index - 1]!;
@@ -278,7 +279,9 @@ for (const mode of ["voice", "video"] as const) {
         expect(incoming).toBeGreaterThan(0);
         if (!video && index === 1) expect(outgoing).toBe(0);
         else expect(outgoing).toBeGreaterThan(0);
+        paths.push(path);
       }
+      if (video) await expectVideoRecording(parts, paths, info.outputPath("conversation.mp4"));
     } finally {
       resume.resolve();
       releaseUpload.resolve();

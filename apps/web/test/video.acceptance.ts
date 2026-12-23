@@ -5,7 +5,7 @@ import { downloadRecording, recordingFor, stopRecording } from "../../api/test/r
 import { inspect } from "../../../packages/media-test/inspect";
 import { elapsed, hears, token } from "./call-helpers";
 import { enter, holdAcknowledgments } from "./match-helpers";
-import { expectMotion, supplyVideo } from "./video-helpers";
+import { expectMotion, expectVideoRecording, supplyVideo } from "./video-helpers";
 
 function expectCleanComposite(path: string) {
   // During the moving bars every pixel in each 640×720 feed is red or blue.
@@ -98,6 +98,7 @@ test("Video shows both live cameras and records the opening picture and sound of
     await downloadRecording(file!.object_key, path);
     inspect(path, true);
     expectCleanComposite(path);
+    await expectVideoRecording([file!], [path], path);
   } finally {
     await peer.close();
   }
@@ -205,12 +206,17 @@ test("Video retires a late camera on recorder failure and restores the same call
     expect(resumed!.room_sid).not.toBe(prior!.room_sid);
     expect(prior!.retired_at!.getTime()).toBeLessThanOrEqual(resumed!.created_at.getTime());
     expect(Number(resumed!.elapsed_ms)).toBeGreaterThan(Number(prior!.elapsed_ms));
+    const paths: string[] = [];
     for (const segment of [prior!, resumed!]) {
       const path = info.outputPath(segment.status + ".mp4");
       await downloadRecording(segment.object_key, path);
       inspect(path, true);
       expectCleanComposite(path);
+      paths.push(path);
     }
+    const output = info.outputPath("conversation.mp4");
+    await expectVideoRecording([prior!, resumed!], paths, output);
+    expectCleanComposite(output);
   } finally {
     await peer.close();
   }

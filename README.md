@@ -191,9 +191,9 @@ Use the two independent browser profiles above and choose the same Mode. The con
 
 A single check means saved in PostgreSQL, two mean delivered and two highlighted checks mean read. **Retry send** reuses the original identifier in the same Conversation. **Next** and **Leave** discard the local draft. To exercise two Guests against the local test services, run `nub run test:browser chat.acceptance.ts`.
 
-Choose **Attach a photo or video** to preview one file and optionally add a caption. Each selection starts with regular sharing. Either participant can reopen a regular file while controlling that Conversation. **View once** allows one recipient opening and prevents the sender from reopening the file. [View-once Media](docs/product-overview.md#chat) stays in private Conversation History. If the server confirms display but both acknowledgments are lost, the opening stays spent.
+Choose **Attach a photo or video** to preview one file and optionally add a caption. Each selection starts with regular sharing. Either participant can reopen a regular file while controlling that Conversation. **View once** allows one recipient opening and prevents the sender from reopening the file. [View-once Media](docs/product-overview.md#chat) stays in private Conversation History. A canceled or failed load before display releases the opening. The browser confirms a displayed frame on that same exclusive opening. Lost responses can be retried without downloading the file again.
 
-The API decodes JPEG, PNG or WebP photos up to 10 MB (10,485,760 bytes) and H.264 MP4 or VP8/VP9 WebM videos up to 100 MB (104,857,600 bytes) and two minutes. Limits are inclusive. Allow memory for each upload and one private temporary file per incoming video while the API checks the decoded timeline. Playback uses the browser's native codecs.
+The API decodes JPEG, PNG or WebP photos up to 10 MB (10,485,760 bytes) and H.264 MP4 or VP8/VP9 WebM videos up to 100 MB (104,857,600 bytes) and two minutes. Limits are inclusive. Allow memory for each upload and one private temporary file per incoming video while the API checks the decoded timeline. Playback uses the browser's native codecs. Pending object keys are registered before upload. The message transaction claims the key, and a background worker retries cleanup of abandoned uploads.
 
 ### Recorded calls
 
@@ -201,7 +201,7 @@ Use the [two-Guest acceptance checks](docs/conversation-acceptance.md) for Voice
 
 **Recording paused** indicates that transmission and the timer have stopped. Chat stays available during recorder recovery. After 30 seconds either Guest can choose **Try call again**. A Match interruption shows **Reconnecting** for up to 15 seconds and suspends sends. The draft remains editable. [Recovery and control transfer](docs/product-overview.md#calls-and-recovery) preserve the Conversation and accumulated call time.
 
-Voice saves Ogg/Opus audio. Video saves a side-by-side 1280 × 720 H.264/AAC MP4 without chat. Each recording attempt has a separate private object key, so a resumed call can have several files under the same Conversation. PostgreSQL tracks the status of each attempt, including incomplete and failed recordings.
+Voice saves Ogg/Opus audio. Video saves a side-by-side 1280 × 720 H.264/AAC MP4 without chat. Each transport room has its own private recording portion. When the Conversation ends and all portions settle, the API links one final Video file in `video_recordings`. It reuses a single portion or assembles several with FFmpeg. Allow private temporary disk space for the original portions and final MP4. PostgreSQL retains the original attempts and their status. Late provider and storage results remain pending with backoff.
 
 ## Building a feature
 
