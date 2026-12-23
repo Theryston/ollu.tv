@@ -135,6 +135,7 @@ test("a Guest can remove, retry and replay a video without sharing it with the n
   test.setTimeout(60_000);
   const peer = await browser.newPage({ reducedMotion: "reduce", colorScheme: "dark", viewport: page.viewportSize() });
   const interrupted = Promise.withResolvers<void>();
+  await page.emulateMedia({ reducedMotion: "reduce" });
   try {
     await page.route("**/chat/attachments", async (route) => {
       await interrupted.promise;
