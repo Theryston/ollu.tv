@@ -1,4 +1,4 @@
-import type { ChatAttachment } from "@ollu/contracts";
+import type { ChatAttachment, ChatReceipt } from "@ollu/contracts";
 import { integer, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
 import { conversations } from "../conversations/conversations.schema.js";
 import { recordColumns } from "../database/record-columns.js";
@@ -10,6 +10,7 @@ export const messages = pgTable("messages", {
   senderId: uuid("sender_id").notNull().references(() => users.id),
   clientId: uuid("client_id").notNull(),
   sequence: integer("sequence").notNull(),
+  receipt: text("receipt").$type<ChatReceipt>().notNull().default("saved"),
   text: text("text").notNull(),
   attachmentKey: text("attachment_key"),
   attachmentType: text("attachment_type").$type<ChatAttachment["type"]>(),

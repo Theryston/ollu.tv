@@ -71,6 +71,13 @@
       "when": 1798030167119,
       "tag": "0009_message-attachments",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798030730346,
+      "tag": "0010_message-receipts",
+      "breakpoints": true
     }
   ]
 }

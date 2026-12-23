@@ -19,11 +19,11 @@ export class ChatNotifications implements OnModuleDestroy {
     for (const client of [this.publisher, this.subscriber]) client.on("error", () => {});
   }
 
-  listen(notify: (tab: string, conversationId: string) => void) {
+  listen(notify: (tab: string, conversationId: string, after?: number) => void) {
     this.subscriber.on("message", (_channel, raw) => {
       try {
-        const { tab, conversationId } = change.parse(JSON.parse(raw));
-        notify(tab, conversationId);
+        const { tab, conversationId, after } = change.parse(JSON.parse(raw));
+        notify(tab, conversationId, after);
       } catch {
         // Ignore invalid notifications. Message content stays in PostgreSQL.
       }
@@ -34,8 +34,8 @@ export class ChatNotifications implements OnModuleDestroy {
     if (this.subscriber.status === "ready") void this.subscriber.subscribe(this.channel).catch(() => {});
   }
 
-  changed(tab: string, conversationId: string) {
-    return this.publisher.publish(this.channel, JSON.stringify({ tab, conversationId }));
+  changed(tab: string, conversationId: string, after?: number) {
+    return this.publisher.publish(this.channel, JSON.stringify({ tab, conversationId, after }));
   }
 
   onModuleDestroy() {

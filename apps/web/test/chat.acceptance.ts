@@ -227,3 +227,103 @@ test("a delayed send and an unsent draft cannot cross Next into a fresh Conversa
     await Promise.all([original.close(), next.close()]);
   }
 });
+
+test("the sender sees saved, delivered and read while the closed chat shows only a count", async ({
+  page, browser, baseURL, isMobile,
+}, info) => {
+  const peer = await browser.newPage({ colorScheme: "dark", reducedMotion: "reduce", viewport: { width: 1280, height: 820 } });
+  const release = Promise.withResolvers<void>();
+  await page.routeWebSocket((url) => url.pathname === "/socket.io/", (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage(async (packet) => {
+      if (typeof packet === "string" && packet.includes('"chat:changed"')) await release.promise;
+      socket.send(packet);
+    });
+  });
+  try {
+    await meet(page, peer, baseURL!, "voice");
+    const toggle = page.getByRole("button", { name: /^(Show|Hide) chat/ });
+    if (!isMobile) await toggle.press("Enter");
+    await expect(toggle).toHaveAccessibleName("Show chat");
+    const send = async (text: string) => {
+      await peer.getByRole("textbox").fill(text);
+      await peer.getByRole("button", { name: "Enviar", exact: true }).click();
+    };
+    await send("Bom dia!");
+    await expect(peer.getByRole("img", { name: "Mensagem salva" })).toBeVisible();
+    release.resolve();
+    await expect(peer.getByRole("img", { name: "Mensagem entregue" })).toBeVisible();
+    await expect(toggle).toHaveAccessibleName("Show chat, 1 unread message");
+    await send("Tudo bem?");
+    await expect(toggle).toHaveAccessibleName("Show chat, 2 unread messages");
+    await expect(toggle).toHaveText("2");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByText("Tudo bem?")).not.toBeInViewport();
+    await expect(peer.getByRole("img", { name: "Mensagem entregue" })).toHaveCount(2);
+    const shots = process.env.OLLU_EVIDENCE_DIR;
+    await expect(toggle).toBeInViewport({ ratio: 0.99 });
+    if (shots) await page.screenshot({ animations: "disabled", path: `${shots}/unread-${info.project.name}.png` });
+    if (isMobile) await toggle.tap();
+    else await toggle.press("Enter");
+    await expect(page.getByRole("listitem")).toContainText(["Bom dia!", "Tudo bem?"]);
+    await expect(peer.getByRole("img", { name: "Mensagem lida" })).toHaveCount(2);
+    if (shots) await peer.screenshot({ path: `${shots}/read-${info.project.name}.png` });
+    await toggle.click();
+    await expect(toggle).toHaveAccessibleName("Show chat");
+    await send("Olá!");
+    await expect(toggle).toHaveAccessibleName("Show chat, 1 unread message");
+    await toggle.click();
+    await expect(peer.getByRole("img", { name: "Mensagem lida" })).toHaveCount(3);
+  } finally {
+    release.resolve();
+    await peer.close();
+  }
+});
+
+test("a message hidden behind the exit dialog stays unread until it is dismissed", async ({
+  page, browser, baseURL,
+}) => {
+  const peer = await browser.newPage({ reducedMotion: "reduce" });
+  try {
+    await meet(page, peer, baseURL!, "text");
+    await page.getByRole("region", { name: "Conversation", exact: true }).getByRole("button", { name: "ollu.tv" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await peer.getByRole("textbox").fill("Still here?");
+    await peer.getByRole("button", { name: "Enviar", exact: true }).click();
+    await expect(peer.getByRole("img", { name: "Mensagem entregue" })).toBeVisible();
+    await page.getByRole("button", { name: "Stay", exact: true }).click();
+    await expect(page.getByRole("listitem")).toContainText("Still here?");
+    await expect(peer.getByRole("img", { name: "Mensagem lida" })).toBeVisible();
+  } finally {
+    await peer.close();
+  }
+});
+
+test("a read receipt lost during interruption is sent again after recovering control", async ({
+  page, browser, baseURL,
+}) => {
+  const peer = await browser.newPage({ reducedMotion: "reduce" });
+  let interrupted = false;
+  await page.routeWebSocket((url) => url.pathname === "/socket.io/", (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((packet) => {
+      if (!interrupted && typeof packet === "string" && packet.includes('"chat:receipt"') &&
+        packet.includes('"receipt":"read"')) {
+        interrupted = true;
+        void server.close();
+        void socket.close();
+      } else server.send(packet);
+    });
+  });
+  try {
+    await meet(page, peer, baseURL!, "text");
+    await peer.getByRole("textbox").fill("Read after recovery");
+    await peer.getByRole("button", { name: "Enviar", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Reconnecting" })).toBeVisible();
+    await expect(page.getByRole("textbox")).toBeEnabled({ timeout: 10_000 });
+    await expect(page.getByRole("listitem")).toContainText("Read after recovery");
+    await expect(peer.getByRole("img", { name: "Mensagem lida" })).toBeVisible();
+  } finally {
+    await peer.close();
+  }
+});

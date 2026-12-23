@@ -6,6 +6,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/r
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { Socket } from "socket.io-client";
 
+import { useReceipts } from "./use-receipts";
 import { fetchAttachment, InvalidAttachment, uploadAttachment, type OpenPhoto } from "./attachments";
 
 export type ConversationSocket = RefObject<Socket | null>;
@@ -20,11 +21,22 @@ export type Unsent = {
   invalid?: boolean;
 };
 
+// Several receipt notifications may arrive before a history refresh completes.
+function historyCursor() {
+  let earliest = 0;
+  return {
+    start: () => earliest,
+    include: (after: number) => { earliest = Math.min(earliest, after); },
+    clear: () => { earliest = Infinity; },
+  };
+}
+
 export function useChat(socket?: ConversationSocket, scope?: ConversationScope, enabled = true) {
   const { conversationId, pairId } = scope ?? {};
   const [outbox, setOutbox] = useState<Unsent[]>([]);
   const cache = useQueryClient();
   const queryKey = useMemo(() => ["conversation", conversationId, "chat"] as const, [conversationId]);
+  const [refreshFrom] = useState(historyCursor);
   const history = useQuery(queryOptions({
     queryKey,
     enabled: enabled && !!scope && !!socket,
@@ -37,7 +49,8 @@ export function useChat(socket?: ConversationSocket, scope?: ConversationScope, 
       const client = socket?.current;
       if (!enabled || !client?.connected || !conversationId || !pairId) throw new Error("No active Conversation");
       const tab = client.id;
-      const messages = [...(cache.getQueryData<ChatMessage[]>(queryKey) ?? [])];
+      const cursor = refreshFrom.start();
+      const messages = (cache.getQueryData<ChatMessage[]>(queryKey) ?? []).filter(({ sequence }) => sequence <= cursor);
       while (true) {
         const after = messages.at(-1)?.sequence ?? 0;
         const request: ChatHistory = { conversationId, pairId, after };
@@ -50,7 +63,16 @@ export function useChat(socket?: ConversationSocket, scope?: ConversationScope, 
           }
           messages.push(message);
         }
-        if (!reply.more || !reply.messages.length) return messages;
+        if (!reply.more || !reply.messages.length) {
+          refreshFrom.clear();
+          // A local receipt may have settled during this read.
+          const current = cache.getQueryData<ChatMessage[]>(queryKey);
+          return messages.map((message, index) => {
+            const known = current?.[index];
+            if (known?.id !== message.id || known.receipt === "saved" || message.receipt === "read") return message;
+            return { ...message, receipt: known.receipt };
+          });
+        }
       }
     },
   }));
@@ -64,15 +86,22 @@ export function useChat(socket?: ConversationSocket, scope?: ConversationScope, 
     authority.current = controller.signal;
     function changed(event: unknown) {
       const update = chatChangedSchema.safeParse(event);
-      if (update.success && update.data.conversationId === conversationId) void refetch();
+      if (!update.success || update.data.conversationId !== conversationId) return;
+      if (update.data.after !== undefined) {
+        refreshFrom.include(update.data.after);
+      }
+      void refetch();
     }
     client.on("chat:changed", changed);
     return () => {
       controller.abort();
+      refreshFrom.include(0);
       client.off("chat:changed", changed);
       void cache.cancelQueries({ queryKey, exact: true });
     };
-  }, [cache, conversationId, enabled, pairId, queryKey, refetch, socket]);
+  }, [cache, conversationId, enabled, pairId, queryKey, refetch, refreshFrom, socket]);
+
+  const markRead = useReceipts(history.data, queryKey, authority, socket, enabled ? scope : undefined);
 
   const { mutate } = useMutation({
     networkMode: "always",
@@ -132,6 +161,8 @@ export function useChat(socket?: ConversationSocket, scope?: ConversationScope, 
     !history.data.some((message) => message.from === "self" && message.clientId === item.id));
   return {
     messages: [...history.data, ...unsent],
+    unread: history.data.filter(({ from, receipt }) => from === "partner" && receipt !== "read").length,
+    markRead: enabled && scope ? markRead : undefined,
     send: enabled && scope ? send : undefined,
     open: enabled && scope ? open : undefined,
   };
