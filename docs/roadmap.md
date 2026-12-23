@@ -1,8 +1,8 @@
 # Ollu.tv development roadmap
 
-Checked items are complete in the local build. Guests can [find a partner](product-overview.md#matchmaking) in Text, Voice and Video. The current flow opens a private Conversation for each real Match.
+Checked items are complete in the local build. Guests can [find a partner](product-overview.md#matchmaking), chat in all three Modes and join recorded Voice and Video calls. The [Conversation checks](conversation-acceptance.md) document synthetic media results, device coverage and outstanding limits.
 
-**Next milestone.** Deliver [chat and recorded calls locally](https://github.com/Theryston/ollu.tv/issues/30). Start with shared chat in all three Modes and validate self-hosted recording with synthetic media in parallel. Keep Report disabled until moderation is ready.
+The [local Conversation milestone](https://github.com/Theryston/ollu.tv/issues/30) puts recorded calls before moderation. **Report** remains disabled in all three Modes. Public deployment and tests with real participants are outside this milestone.
 
 ## 1. Foundation and interface
 
@@ -41,6 +41,7 @@ Checked items are complete in the local build. Guests can [find a partner](produ
 
 - [x] Open a private Conversation after a real Match and keep its ID across reconnects and tab transfers.
 - [x] Exchange messages in real time in all three Modes.
+- [x] Preserve the editable draft during Match recovery and restore missed messages in order.
 - [x] Show saved, delivered and read receipts and a silent unread count when chat is closed.
 - [x] Save messages and attachments in [Conversation History](adr/0002-conversation-history-for-moderation.md).
 - [x] Support regular photos and videos.
@@ -49,12 +50,13 @@ Checked items are complete in the local build. Guests can [find a partner](produ
 
 ## 4. Voice, video, and recording
 
-- [x] Choose self-hosted LiveKit and Egress for [local recording tests](local-recording.md).
-- [ ] Connect Voice Matches to audio calls and record both participants' complete audio.
-- [ ] Connect Video Matches to video calls and record both participants' complete audio and video.
-- [ ] Reuse identity, text chat and reporting during calls in both Modes.
-- [ ] Compress video in HD and upload recordings to the configured S3 storage.
-- [ ] Let Administrators play recordings alongside messages from the same Conversation.
+- [x] Connect matched Guests through self-hosted LiveKit and Egress with chat available during setup.
+- [x] Support receive-only participation, independent microphone and playback controls, camera switching and a movable self view.
+- [x] Wait for recorder readiness before transmitting device audio or video.
+- [x] Record both Guests' transmitted audio in Voice and a side-by-side 720p picture with audio in Video. Store files in private S3-compatible storage.
+- [x] Pause media and call time during [recording interruptions](product-overview.md#calls-and-recovery). Retry automatically for 30 seconds, then offer manual retry.
+- [x] Resume calls after Match recovery or tab transfer with the same history, elapsed time and media choices.
+- [ ] Exercise calls over [trusted HTTPS on a physical phone](local-recording.md#connections-and-phones) using synthetic media.
 
 ## 5. Moderation and review
 
@@ -63,6 +65,7 @@ Checked items are complete in the local build. Guests can [find a partner](produ
 - [ ] Allow participants to report their last Conversation for ten minutes after it ends.
 - [ ] Let Administrators review and act on the first Report in the dashboard.
 - [ ] Show Conversation History, including labeled view-once media, and log each administrative review.
+- [ ] Let Administrators play recordings alongside messages from the same Conversation.
 - [ ] Apply [progressive global Bans](adr/0003-progressive-bans-with-review.md) after three new valid Reports from distinct people within 30 days.
 - [ ] Remove a reversed Ban from the escalation count and keep an early unban in the count.
 

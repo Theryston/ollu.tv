@@ -1,5 +1,7 @@
 # Check the local recording path
 
+For the full in-app flow, including trusted HTTPS on emulated phones, see [Conversation acceptance](conversation-acceptance.md).
+
 The [media proof](../packages/media-test/test.ts) starts two independent Chromium contexts in a fresh LiveKit room. It uses Web Audio and canvas sources, without access to a microphone or camera. It runs outside Guest matchmaking, the web app and the development previews. Use synthetic data only. The [requirements before testing with real participants](product-overview.md#before-testing-with-real-participants) still apply.
 
 ## Run the checks
@@ -59,7 +61,7 @@ For a separate Amazon S3 instance, map server-side environment variables to the 
 | --- | --- |
 | `S3_BUCKET`, `S3_REGION` | Private bucket name and actual AWS region |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Restricted server credentials for the required object prefixes |
-| `S3_ENDPOINT`, `S3_EGRESS_ENDPOINT` | Omit both overrides to use AWS regional endpoints |
+| `S3_ENDPOINT`, `S3_EGRESS_ENDPOINT` | Set both explicitly to the bucket’s regional HTTPS endpoint, for example `https://s3.us-east-1.amazonaws.com` for `us-east-1`. Omitting either keeps its [local MinIO default](../apps/api/src/config/config.module.ts). |
 | `S3_FORCE_PATH_STYLE` | `false` |
 
 Keep [S3 Block Public Access](https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html) enabled. Keep LiveKit signing credentials, S3 credentials and recorder checks on trusted servers. Send browsers only the signaling address and a participant token. Never use public build variables for secrets or reuse the local keys outside this fixture. No AWS resources are provisioned by these checks.

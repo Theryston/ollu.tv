@@ -1,6 +1,6 @@
 # Ollu.tv
 
-Ollu.tv connects people for conversations in [Country Rooms](docs/adr/0001-matchmaking-by-country-room.md). See the [product overview](docs/product-overview.md) and [roadmap](docs/roadmap.md) for the planned experience.
+Ollu.tv connects people for conversations in [Country Rooms](docs/adr/0001-matchmaking-by-country-room.md). The local build supports chat in Text, Voice and Video, with recorded calls in Voice and Video. **Report** is disabled in all three Modes. See the [product overview](docs/product-overview.md) and [roadmap](docs/roadmap.md) for release plans.
 
 ## Local development
 
@@ -12,6 +12,8 @@ npm install --global @nubjs/nub@0.10.0
 mise use --global nub@0.10.0
 ```
 
+Use synthetic Guests, devices and files only. A confirmed Voice or Video Match can start capturing permitted inputs automatically. The [Conversation checks](docs/conversation-acceptance.md) supply test media to two independent browser contexts. Review the [requirements before testing with real participants](docs/product-overview.md#before-testing-with-real-participants).
+
 For a fresh checkout, run these commands from the repository root. Keep any existing local environment files.
 
 ```sh
@@ -20,15 +22,15 @@ nub install --frozen-lockfile
 cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.example apps/web/.env.local
 nub run db:up
-nub run storage:up
+nub run media:up
 nub run dev
 ```
 
-Open [Ollu.tv](http://127.0.0.1:3000/). The root redirects to [English](http://127.0.0.1:3000/en) or [Brazilian Portuguese](http://127.0.0.1:3000/pt-br) using the locale cookie and browser preferences. The home page remembers the selected Country Room and Mode independently of Interface Language. [Matchmaking](#matchmaking) opens a private Conversation after a real Match in Text, Voice and Video. All three Modes support live chat with regular photos and videos. Run `nub run storage:up` to start just the private MinIO service and initialize its bucket. This also prepares the API and browser attachment tests without LiveKit or Egress. The full [media stack](docs/local-recording.md) includes the same storage.
+Open [Ollu.tv](http://127.0.0.1:3000/). The root redirects to [English](http://127.0.0.1:3000/en) or [Brazilian Portuguese](http://127.0.0.1:3000/pt-br) using the locale cookie and browser preferences. The home page remembers the selected Country Room and Mode independently of Interface Language.
 
-Choose **Attach a photo or video** in chat, check the preview, optionally add text and send. The API decodes JPEG, PNG or WebP photos up to 10 MB (10,485,760 bytes) and H.264 MP4 or VP8/VP9 WebM videos up to 100 MB (104,857,600 bytes) and two minutes. Both video limits are inclusive. Allow room for one private temporary file per incoming video while the API checks its full decoded timeline. Playback uses the browser's native codecs. Either participant can reopen a regular attachment while controlling that Conversation. Only the API connects to object storage, using the server-side `S3_*` settings in the [API example](apps/api/.env.example). Local files remain in the Compose media volume under `attachments/` for Conversation History. Use synthetic test files only.
+The [media stack](docs/local-recording.md) starts LiveKit, Egress, the recording template, a separate Redis and a private MinIO bucket. For Text and attachment work alone, `nub run storage:up` starts just MinIO and initializes the bucket. Keep the disposable `S3_*` and `LIVEKIT_*` settings in the [API environment](apps/api/.env.example). The API reaches MinIO on loopback and Egress reaches the same bucket at `http://storage:9000`. Keep signing and storage credentials out of the web app.
 
-For later sessions, `nub run db:up` starts PostgreSQL and Redis and applies pending migrations to the configured `DATABASE_URL`. Use the local URLs from [the API example](apps/api/.env.example) for development. Run `nub run dev` to start Next.js and NestJS with automatic reload.
+For later sessions, `nub run db:up` starts PostgreSQL and Redis and applies pending migrations to the configured `DATABASE_URL`. Use the local URLs from the API example for development. Run `nub run media:up`, then `nub run dev` to start Next.js and NestJS with automatic reload.
 
 | Service | Local address |
 | --- | --- |
@@ -36,12 +38,18 @@ For later sessions, `nub run db:up` starts PostgreSQL and Redis and applies pend
 | API | `http://127.0.0.1:3001` |
 | PostgreSQL | `127.0.0.1:54329` |
 | Redis | `127.0.0.1:63799` |
+| LiveKit signaling | `ws://127.0.0.1:17880` |
+| LiveKit media | `127.0.0.1:17882` UDP or `127.0.0.1:17881` TCP |
+| Recorder readiness | `http://127.0.0.1:17883` |
+| MinIO | `http://127.0.0.1:19000` |
 
 The local Compose network uses `10.245.112.0/28` to avoid relying on Docker's automatic subnet pool. If that subnet overlaps a network on your machine, set `OLLU_DOCKER_SUBNET` to an unused private CIDR in your shell or the repository root `.env` before starting Compose.
 
 The [API configuration](apps/api/src/config/config.module.ts) validates the database and Redis URLs, listener address, proxy settings, and allowed web origin at startup. The web app reads `NEXT_PUBLIC_API_URL` at build time. Set `WEB_ORIGIN` to the exact origin used in the browser. With the default development setup, [localhost](http://localhost:3000/) and [127.0.0.1](http://127.0.0.1:3000/) both work on the configured scheme and port. The web app uses the page's loopback hostname for HTTP and Socket.IO. Stay on one hostname across tabs because each hostname has its own Guest cookie. Production accepts only the configured origin.
 
 ### Open the development build on another device
+
+Use the HTTP launcher below for the interface. For a synthetic call on a phone, follow the [phone setup](docs/local-recording.md#connections-and-phones). The phone needs trusted HTTPS for the web app and API, secure WebSockets for signaling and a reachable WebRTC media path. Keep storage, databases and recorder checks private.
 
 On Linux with `iproute2` and `socat`, set `LOCAL_LAN_IP` in `apps/api/.env` to the computer's private IPv4 address. Keep the default loopback hosts and ports. Run `nub run dev:lan` from the repository root in place of `nub run dev`. Open the printed URL on a device on the same network. Allow TCP ports 3000 and 3001 only from that network.
 
@@ -136,11 +144,11 @@ For an isolated two-process run with up to 5,000 concurrent Socket.IO connection
 
 ## Matchmaking
 
-Continue the [two-window example](#guest-presence) with both Guests targeting Brazil in Video. Each Guest needs a known Origin. Use [simulation](#simulate-presence-locally) or [enable local estimates](#estimate-origins-locally), then use **Try again** if needed.
+Continue the [two-window example](#guest-presence) with both Guests targeting Brazil. Switch both to Text for a device-free check. Each Guest needs a known Origin. Use [simulation](#simulate-presence-locally) or [enable local estimates](#estimate-origins-locally), then use **Try again** if needed.
 
 1. In Salvador, choose **Start chatting** and confirm 18+ if prompted. The globe expands to **Searching**. The Guest in New York is online, but Salvador is still looking in Brazil.
-2. In Salvador's expanded globe, click or tap the highlighted United States. The timer restarts at zero and Video stays selected. The route now leads to New York. The Guest there still needs to join the queue.
-3. In New York, choose **Start chatting** and confirm 18+ if prompted. Both windows should reach **Match found**. Choose **Next** in one window. Both Guests start searching again with their previous choices. If nobody else is available, both see **Waiting for someone new**.
+2. In Salvador's expanded globe, click or tap the highlighted United States. The timer restarts at zero and Text stays selected. The route now leads to New York. The Guest there still needs to join the queue.
+3. In New York, choose **Start chatting** and confirm 18+ if prompted. Both windows should reach **Match found**. [Exchange messages](#exchange-messages-after-a-match), then choose **Next** in one window. Both Guests start searching again with their previous choices. If nobody else is available, both see **Waiting for someone new**.
 
 The [age confirmation migration](apps/api/drizzle/0005_guest-age-confirmation.sql) leaves existing Guests unconfirmed. The first successful `POST /guest/confirm-age` with `{"ageConfirmed":true}` saves the declaration in PostgreSQL. Each press of **Start chatting** checks `ageConfirmed` through `POST /guest/session`. Confirmation carries across visits, tabs and Modes for that Guest Identity. **Safety** keeps the history and recording disclosure available.
 
@@ -165,7 +173,7 @@ See the [desktop and mobile globe checks](docs/matchmaking-globe.md) and [two-in
 
 ### Conversations
 
-Apply [migration 0006](apps/api/drizzle/0006_conversations.sql) with `nub run db:migrate` before starting the API. Both controllers must acknowledge a real Reservation. PostgreSQL records one Conversation with both Guest Identities, Mode and server start time. The two `match:view` snapshots share a `conversationId` during the Match and its recovery window. Each Guest has a different `pairId` for commands. Taking control in another tab rotates that Guest’s `pairId` while preserving the Conversation. The [access check](apps/api/src/modules/matchmaking/services/authorize-conversation.service.ts) requires the current controller and both Guests to be eligible.
+Apply all [migrations](apps/api/drizzle) with `nub run db:up` before starting the API. After both controllers acknowledge a real Reservation, PostgreSQL records one Conversation with both Guest Identities, Mode and server start time. The two `match:view` snapshots share a `conversationId` during the Match and its recovery window. Each Guest has a different `pairId` for commands. Taking control in another tab rotates that Guest’s `pairId` while preserving the Conversation. The [access check](apps/api/src/modules/matchmaking/services/authorize-conversation.service.ts) requires the current controller and both Guests to be eligible.
 
 The logo asks for confirmation before leaving. **Leave**, **Next**, the end of the 15-second recovery window and loss of access each close the Conversation once. A later Match receives a fresh ID. Redis keeps pending updates until PostgreSQL accepts them, so another API worker can finish an interrupted write. Local Redis is ephemeral. Stopping it loses pending updates and Match recovery state.
 
@@ -175,13 +183,25 @@ With the web development server running, open [Video](http://127.0.0.1:3000/en/p
 
 In Video and Voice, the bottom chat button opens and closes the panel. It starts closed on phones. In Video, drag the self view and release it to snap to the closest corner. Tap it to cycle through the corners or use the arrow keys.
 
-Development previews and simulated visitors use read-only sample messages and camera stills. Only real Matches can exchange private messages.
+Development previews and simulated visitors use read-only sample messages and camera stills. They request no devices, upload no files and create no Conversation History.
 
 ### Exchange messages after a Match
 
 Use the two independent browser profiles above and choose the same Mode. The controlling tab in each profile can send text and emojis as soon as the Conversation opens. In Voice or Video, use the chat button to open the panel on a phone. On desktop, **Enter** sends and **Shift+Enter** adds a line break. On a phone, **Return** adds a line break and the send button submits. A draft over 2,000 characters remains editable.
 
-The [message migration](apps/api/drizzle/0007_messages.sql) stores messages in PostgreSQL. A check marks a saved message. **Retry send** reuses the original identifier in the same Conversation. **Next** and **Leave** discard the local draft. To exercise two Guests against the local test services, run `nub run test:browser chat.acceptance.ts`.
+A single check means saved in PostgreSQL, two mean delivered and two highlighted checks mean read. **Retry send** reuses the original identifier in the same Conversation. **Next** and **Leave** discard the local draft. To exercise two Guests against the local test services, run `nub run test:browser chat.acceptance.ts`.
+
+Choose **Attach a photo or video** to preview one file and optionally add a caption. Each selection starts with regular sharing. Either participant can reopen a regular file while controlling that Conversation. **View once** allows one recipient opening and prevents the sender from reopening the file. [View-once Media](docs/product-overview.md#chat) stays in private Conversation History. If the server confirms display but both acknowledgments are lost, the opening stays spent.
+
+The API decodes JPEG, PNG or WebP photos up to 10 MB (10,485,760 bytes) and H.264 MP4 or VP8/VP9 WebM videos up to 100 MB (104,857,600 bytes) and two minutes. Limits are inclusive. Allow memory for each upload and one private temporary file per incoming video while the API checks the decoded timeline. Playback uses the browser's native codecs.
+
+### Recorded calls
+
+Use the [two-Guest acceptance checks](docs/conversation-acceptance.md) for Voice and Video. Both browsers join LiveKit with receive-only access. During **Preparing recording**, the app can request permission and show a local preview. It uses silence or black frames until Egress confirms playback of the corresponding tracks. **Recording** indicates an active call. Muting sound affects local playback only.
+
+**Recording paused** indicates that transmission and the timer have stopped. Chat stays available during recorder recovery. After 30 seconds either Guest can choose **Try call again**. A Match interruption shows **Reconnecting** for up to 15 seconds and suspends sends. The draft remains editable. [Recovery and control transfer](docs/product-overview.md#calls-and-recovery) preserve the Conversation and accumulated call time.
+
+Voice saves Ogg/Opus audio. Video saves a side-by-side 1280 × 720 H.264/AAC MP4 without chat. Each recording attempt has a separate private object key, so a resumed call can have several files under the same Conversation. PostgreSQL tracks the status of each attempt, including incomplete and failed recordings.
 
 ## Building a feature
 
@@ -229,11 +249,11 @@ On Socket.IO connections the same trusted ingress can provide [Cloudflare locati
 
 For an isolated [synthetic Call Recording check](docs/local-recording.md), run `nub run media:up` and `nub run test:media`. The two browsers exercise LiveKit, Egress and private S3-compatible storage independently of matchmaking.
 
-Run `nub run check` with Redis running and the local PostgreSQL instance migrated. It checks migration metadata, runs ESLint, checks TypeScript, runs the API and web tests, and builds both apps. Run `nub run test` for just the Node suites.
+Run `nub run db:up` and `nub run media:up` before verification. The API attachment tests require the private bucket. `nub run check` checks migration metadata, runs ESLint, checks TypeScript, runs the Node tests and builds both apps. Run `nub run test` for just the Node suites.
 
 The [API suite](apps/api/package.json) runs up to four test files at once to limit the number of NestJS connection pools sharing the test database. Each scenario keeps its concurrent Guests, workers and deadlines. The database lifecycle test rolls back its transaction. The Socket.IO tests use isolated Redis namespaces and create synthetic Guests in the configured database. Run `nub run --filter @ollu/api test:presence` for the presence subset.
 
-For browser tests, stop any local Next.js dev server for this checkout. Install Chromium once, then run Playwright.
+For the full browser suite, stop any local Next.js dev server for this checkout and unset `PLAYWRIGHT_BASE_URL`. Run one suite at a time against the media stack. Install Chromium once, then run Playwright.
 
 ```sh
 nub run --filter @ollu/web install:browser
@@ -253,4 +273,4 @@ curl -i http://127.0.0.1:3001/health/ready
 
 The default suggestion is `{"countryRoom":"BR"}`. Readiness returns HTTP 200 with `{"status":"ready"}` when the database responds and HTTP 503 with `{"status":"unavailable"}` otherwise.
 
-Run `docker compose down` to stop PostgreSQL and Redis and remove the project's containers and network. The local database volume persists. Redis presence data is temporary.
+Run `docker compose down` to stop PostgreSQL and Redis. Run `docker compose -f compose.media.yaml down` to stop the media services. Redis presence data is temporary. The database and media volumes persist, including private files under `attachments/` and `recordings/`.

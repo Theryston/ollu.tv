@@ -1,6 +1,6 @@
 # Ollu.tv product overview
 
-This overview describes the first public release. The [current local flow](#matchmaking) opens a Conversation in all three Modes. The [roadmap](roadmap.md) tracks what remains before release.
+This overview describes the first public release. The [local build](../README.md#local-development) supports chat and recorded calls with synthetic Guests and media. **Report** remains disabled in all three Modes. The [roadmap](roadmap.md) tracks what remains before release.
 
 ## User experience
 
@@ -10,7 +10,7 @@ Starting a conversation with a stranger should take only a few choices. A person
 - **Voice** provides an audio call with the same chat alongside it.
 - **Video** provides an audio and video call with the same chat alongside it.
 
-The first public release is for people aged 18 and over. The interface will be available in Brazilian Portuguese and English, independently of the selected room. All modes require age confirmation before entry. Guests can join without an email address or invitation and can chat, skip, and report. An optional account lets participants recover their identity on another device. Administrative access requires an authorized account.
+The first public release is for people aged 18 and over. Guests can join without an email address or invitation and choose Brazilian Portuguese or English independently of the Country Room. All Modes require age confirmation before entry. Plans for release include reporting, optional Accounts for identity recovery on another device and administrative access restricted to authorized Accounts.
 
 The country menu and globe support all 249 ISO 3166-1 countries and territories. Visitors can choose a country with at least one person online there, including themselves. Clicking or tapping an active country updates the menu and focuses the globe. [Availability and compatibility](adr/0001-matchmaking-by-country-room.md#country-availability) are separate. A country can be available even when nobody there has chosen the visitor's country and mode.
 
@@ -27,29 +27,37 @@ During **Searching** and **Waiting for someone new**, the controlling tab can ch
 
 Both ways of starting a new Search reset the timer and queue position. Exploring the globe or selecting the current country preserves both. Once **Connecting** begins, the target stays fixed for that Reservation and any resulting Match.
 
-After both tabs respond, **Match found** opens the Conversation screen in the selected Mode. Each Guest sees the other person's estimated country and, when available, city. **Next** starts a new Search with the same choices. **Leave** returns home. In either case the other Guest automatically searches again in their current Country Room and Mode. Search and Reservation require no camera or microphone access and create no Conversation History.
+After both controlling tabs respond, **Match found** opens one private Conversation linked to both Guest Identities in the selected Mode. Each Guest sees the other person's estimated country and, when available, city. Search, Reservation, development previews and simulated visitors request no devices and create no Conversation History.
 
-A real confirmed Match starts one private Conversation linked to both Guest Identities. Taking control in another tab or recovering the Match within 15 seconds preserves the Conversation. Only the current controlling tab can participate. Leaving through the logo requires confirmation. Leaving, choosing **Next**, losing access or failing to recover in time ends the Conversation. Development previews and simulated visitors create no Conversation History and request no devices.
+**Next** starts a fresh Search with the same choices. **Leave** returns home directly. The logo asks for confirmation first. When a Guest leaves, loses access or fails to recover the Match in time, the Conversation ends and capture and playback stop. Drafts, uploads and retries stay isolated from later Matches. The remaining eligible Guest automatically searches again in the same Country Room and Mode. They can cancel the Search or retry if it fails.
 
 ### Chat
 
 Text keeps the chat open. Voice and Video start with chat closed on phones and open on wider screens. Guests can send up to 2,000 characters, including emojis and line breaks, even while a call is starting. Each message receives its place in Conversation History and a server timestamp before the sender sees a check. A retry uses the original message identifier and stays in that Conversation.
 
-Guests can preview and send one photo or video with each message. Photos can be up to 10 MB. Videos can be up to 100 MB and two minutes long. Either participant can reopen a regular attachment during the same active Conversation. Changing partners ends access to previous attachments.
-
 One check means the server saved the message. Two checks mean the recipient's controlling tab received it. The checks become highlighted when the message is visible in the open chat with that tab in the foreground. Reading a message leaves its attachment unopened. With the chat closed, only the unread count appears on the chat button. New messages do not play a sound or open the panel.
 
-### Recording recovery
+Guests can preview and send one photo or video with each message. Photos can be up to 10 MB. Videos can be up to 100 MB and two minutes long. Each selection defaults to regular sharing. Either participant can reopen a regular attachment during the same active Conversation.
 
-Voice and Video withhold transmission and pause the call timer until the recorder is ready. Both Guests see when recording is preparing, active or paused. If recording fails, they can still chat while the Match stays connected. Ollu.tv retries for 30 seconds, then either Guest can choose **Try call again** in the same Conversation. The call resumes with the accumulated time and device choices. Conversation History keeps each recorded portion and identifies incomplete or failed recordings. The 15-second Match recovery window runs independently.
+The sender can select **View once** in the preview, which explains that an authorized Administrator may review the file later. The sender cannot reopen it after sending. The recipient gets one opening across tabs and devices. If the image or first video frame fails to load, the recipient can retry. Closing the viewer after display ends access. The file stays labeled as view-once in Conversation History.
+
+### Calls and recovery
+
+Text never requests devices. After a Voice or Video Match, the controlling tab joins automatically with sound and microphone enabled by default. Video prefers the front camera. If permission is pending or denied, or hardware is missing, Guests can still receive media, use any permitted input and retry an unavailable device. Both Guests see device status.
+
+The microphone controls outgoing audio. Muting sound silences local playback and leaves the recording unchanged. The Voice animation responds to the partner's audio. Video Guests can turn the camera off independently, switch between available front and rear cameras and move the self view to another corner by dragging, tapping or using arrow keys. Explicit device and sound choices carry over between Matches until the Guest returns home.
+
+During **Preparing recording**, the browser can show a local preview. Transmission of device audio and video waits for both Guests to connect and for the recorder to confirm the tracks. The timer counts connected time during **Recording**. A recorder failure pauses transmission and the timer. Both Guests see **Recording paused** and can keep chatting. After 30 seconds of automatic retries, either Guest can choose **Try call again** with the same partner.
+
+During **Reconnecting**, the Match has its own 15-second recovery window. Media, sending and attachment access pause. The history stays visible and the draft remains editable. Recovery restores missed messages without sending the draft or extending the recorder deadline. Reclaiming a Search has a separate 30-second window.
+
+Taking control in another tab preserves the same Conversation, history and accumulated call time. The former tab loses access and stops capture and playback. A resumed call requires fresh recording approval. Conversation History keeps the recorded portions under the original Conversation and distinguishes complete, incomplete and failed attempts.
 
 ## Moderation
 
-Each report appears in the dashboard with the conversation history, including messages. Reporting an active conversation ends the match. Participants can report their last conversation for up to ten minutes after it ends. The administrator can open any conversation in an account or guest's history and review its messages and any recording. The system automatically logs who accessed each conversation and when. The official instance starts with one administrator, who intends to consult conversation history only in serious cases.
+The local build enforces active Bans. Reporting and administrative review are planned for release. Each Report will appear in the dashboard with its Conversation History. Reporting an active Conversation will end the Match. The last Conversation will remain reportable for ten minutes after it ends.
 
-Each new photo or video defaults to regular sharing. The sender can select **View once** in the preview, which explains that an authorized Administrator may review the file later. The sender cannot reopen it after sending. The recipient can display it once across tabs and devices. A failure before the first image or video frame loads allows a retry. Once displayed, closing the viewer ends access.
-
-The file stays labeled as view-once in Conversation History. Future administrative review requires authorization and a separate audit record for each access. The product preference is to explain this rule in the terms of use.
+An authorized Administrator must be able to review messages, recordings and labeled View-once Media in any Guest's or Account's Conversation History. Each review must log the Administrator, Conversation and timestamp. The product preference is to disclose this access in the terms of use. The official instance starts with one administrator, who intends to consult conversation history only in serious cases.
 
 Three valid reports from distinct people against the same participant within 30 days trigger an automatic ban. It counts toward escalation as soon as it is issued. An administrator can act on the first report. Bans apply across all rooms and modes and last 24 hours for the first ban, seven days for the second, and indefinitely for the third. Each new automatic ban requires three new reports. The administrator can reverse a ban issued in error or lift it early. A reversal removes the ban from the escalation count, and an early unban keeps it in the count. The indefinite ban screen directs the participant to request a review by email. The contact on the official instance is `devtheryston@gmail.com`.
 
@@ -59,9 +67,9 @@ The backend issues a guest identifier to track the session, conversation history
 
 ## Distribution and data
 
-The [monorepo](../README.md#local-development) contains the Next.js web app, NestJS API and shared contracts. The open-source release must support self-hosting with independent moderation and data. All conversations have a history. Voice calls retain the complete audio, and video calls retain the complete audio and video. Recordings are stored in S3, configured through environment variables. Video recordings are compressed in HD. The product preference is to retain history without automatic expiration and disclose recording in the terms of use. The policy for real user data still requires validation.
+The [monorepo](../README.md#local-development) contains the Next.js web app, NestJS API and shared contracts. The open-source release must support self-hosting with independent moderation and data. The [history decision](adr/0002-conversation-history-for-moderation.md) requires complete recordings of both participants' transmitted audio in Voice and both audio and video in Video. The product preference is to retain history without automatic expiration and disclose recording in the terms of use. The policy for real user data still requires validation.
 
-The [local recording check](local-recording.md) uses self-hosted LiveKit and Egress with synthetic audio and video. It verifies the opening signals, private S3-compatible uploads and resource use during two simultaneous calls. Speech quality and sustained capacity still need validation. The web application and backend remain responsible for identity, queues, chat, reports, and bans. [LiveKit Egress](https://docs.livekit.io/transport/self-hosting/egress/) · [Recording destinations](https://docs.livekit.io/transport/media/ingress-egress/egress/outputs/)
+Locally, PostgreSQL stores Conversation History and private references to files in S3-compatible storage. Self-hosted LiveKit and Egress record Voice as audio and Video as a compressed 720p picture with both participants side by side and chat outside the frame. The [Conversation checks](conversation-acceptance.md) exercise real matchmaking with synthetic media. A separate [recording check](local-recording.md) measures two simultaneous calls outside matchmaking. Speech quality and sustained capacity still need validation. [LiveKit Egress](https://docs.livekit.io/transport/self-hosting/egress/) · [Recording destinations](https://docs.livekit.io/transport/media/ingress-egress/egress/outputs/)
 
 ## Before testing with real participants
 
