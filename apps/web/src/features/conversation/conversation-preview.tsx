@@ -31,6 +31,7 @@ type PreviewProps = PreviewActions & {
   partner: MatchPartner;
   globeReady: boolean;
   scope?: ConversationScope;
+  reconnecting?: boolean;
 };
 
 const modes = { text: MessageSquareMore, voice: Mic, video: Video };
@@ -173,7 +174,9 @@ function watchLayout(onChange: () => void) {
   return () => query.removeEventListener("change", onChange);
 }
 
-export function ConversationPreview({ mode, partner, globeReady, demo, failed, next, leave, socket, scope }: PreviewProps) {
+export function ConversationPreview({
+  mode, partner, globeReady, demo, failed, next, leave, socket, scope, reconnecting = false,
+}: PreviewProps) {
   const t = useTranslations("conversation");
   const search = useTranslations("home.search");
   const locale = useLocale();
@@ -187,7 +190,7 @@ export function ConversationPreview({ mode, partner, globeReady, demo, failed, n
 
   const place = [partner.city, countryName(partner.country, locale)].filter(Boolean).join(", ");
   const samples = demo || !!partner.simulated;
-  const chat = useChat(socket, scope);
+  const chat = useChat(socket, scope, !reconnecting);
   const messages: Message[] = samples ? [
     { id: "1", from: "partner", text: t("example.hello"), time: "19:42" },
     { id: "2", from: "self", text: t("example.reply"), time: "19:42" },
@@ -205,8 +208,11 @@ export function ConversationPreview({ mode, partner, globeReady, demo, failed, n
         waiting && "motion-safe:[clip-path:inset(50%)]",
         text && "[background:var(--sky)]",
       )}>
-      <h3 ref={heading} tabIndex={-1} className="sr-only">{search("matched")}</h3>
       <PreviewHeader mode={mode} demo={demo} partner={partner} leave={leave} />
+      <h3 ref={heading} tabIndex={-1} aria-live="polite"
+        className={reconnecting ? "mb-2 text-center text-sm font-semibold text-primary" : "sr-only"}>
+        {search(reconnecting ? "reconnecting" : "matched")}
+      </h3>
       <div className={cn(
         "grid min-h-0 flex-1 grid-cols-1",
         text ? "w-full max-w-[860px] grid-rows-[minmax(0,1fr)_auto] self-center" : [

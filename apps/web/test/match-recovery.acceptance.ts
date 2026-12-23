@@ -40,8 +40,24 @@ test("a network interruption recovers the same search and match but never undoes
     await expect(found).toBeVisible({ timeout: 12_000 });
     await expect(city).toBeVisible();
 
+    const draft = page.getByRole("textbox");
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    const reply = peer.getByRole("button", { name: "Enviar", exact: true });
+    await draft.fill("Before the interruption");
+    await send.click();
+    await expect(peer.getByRole("listitem")).toContainText("Before the interruption");
+    await draft.fill("Still writing");
+    await peer.getByRole("textbox").fill("Também estou aqui");
     await context.setOffline(true);
     await expect(peer.getByRole("heading", { name: "Reconectando" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Reconnecting" })).toBeVisible();
+    for (const guest of [page, peer]) {
+      await expect(guest.getByRole("listitem")).toContainText("Before the interruption");
+    }
+    await expect(draft).toHaveValue("Still writing");
+    await expect(peer.getByRole("textbox")).toHaveValue("Também estou aqui");
+    await expect(send).toBeDisabled();
+    await expect(reply).toBeDisabled();
     await expect(peer.getByText("O chat e as chamadas ainda não estão disponíveis nesta versão.")).toHaveCount(0);
     await expect(city).toBeVisible();
     await expect(peer.getByRole("button", { name: "Próximo", exact: true })).toBeInViewport();
@@ -51,6 +67,15 @@ test("a network interruption recovers the same search and match but never undoes
     await context.setOffline(false);
     await expect(found).toBeVisible({ timeout: 12_000 });
     await expect(peer.getByRole("heading", { name: "Encontramos alguém" })).toBeVisible();
+    await expect(draft).toHaveValue("Still writing");
+    await expect(draft).toBeEditable();
+    await expect(peer.getByRole("textbox")).toHaveValue("Também estou aqui");
+    await expect(send).toBeEnabled();
+    await reply.click();
+    for (const guest of [page, peer]) {
+      await expect(guest.getByRole("listitem")).toContainText(["Before the interruption", "Também estou aqui"]);
+      await expect(guest.getByRole("listitem")).toHaveCount(2);
+    }
     await expect(page.getByRole("button", { name: "Next", exact: true })).toBeInViewport();
 
     await peer.context().setOffline(true);
@@ -63,6 +88,75 @@ test("a network interruption recovers the same search and match but never undoes
     await expect(page.getByRole("heading", { name: "Waiting for someone new" })).toBeVisible();
     await page.keyboard.press("Escape");
   } finally {
+    await peer.close();
+  }
+});
+
+test("a delayed resume retains the draft and reconciles a lost acknowledgment and missed replies in order", async ({
+  page, browser, baseURL,
+}) => {
+  test.setTimeout(45_000);
+  const peer = await browser.newPage({ reducedMotion: "reduce" });
+  const resume = Promise.withResolvers<void>();
+  const snapshot = Promise.withResolvers<void>();
+  let disconnect: (() => void) | undefined;
+  let interrupted = false;
+  let failHistory = true;
+  await page.routeWebSocket((url) => url.pathname === "/socket.io/", (socket) => {
+    const server = socket.connectToServer();
+    disconnect = () => {
+      interrupted = true;
+      void server.close();
+      void socket.close();
+    };
+    socket.onMessage(async (frame) => {
+      if (typeof frame === "string" && frame.includes('"action":"resume"')) await resume.promise;
+      if (interrupted && failHistory && typeof frame === "string" && frame.includes('"chat:history"')) {
+        failHistory = false;
+        const id = /^42(\d+)/.exec(frame)![1];
+        return socket.send(`43${id}[{"ok":false,"reason":"unavailable"}]`);
+      }
+      server.send(frame);
+    });
+    server.onMessage((frame) => {
+      if (interrupted && typeof frame === "string" && frame.includes('"status":"reconnecting"')) snapshot.resolve();
+      if (!interrupted && typeof frame === "string" &&
+        (frame.includes('"chat:changed"') || frame.includes('"text":"Saved once"'))) return;
+      socket.send(frame);
+    });
+  });
+  try {
+    await Promise.all([
+      enter(page, baseURL!, "en", "US", "BR", "text"),
+      enter(peer, baseURL!, "pt-br", "BR", "US", "text"),
+    ]);
+    const draft = page.getByRole("textbox");
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    await draft.fill("Saved once");
+    await send.click();
+    await draft.fill("Keep editing");
+    await expect(peer.getByRole("listitem")).toContainText("Saved once");
+    for (const message of ["Um", "Dois"]) {
+      await peer.getByRole("textbox").fill(message);
+      await peer.getByRole("button", { name: "Enviar", exact: true }).click();
+      await expect(peer.getByRole("listitem").last().locator("time")).toBeVisible();
+    }
+    await expect(page.getByText("Sending…")).toBeVisible();
+    disconnect!();
+    await expect(peer.getByRole("heading", { name: "Reconectando" })).toBeVisible();
+    // Presence is back, but the Match has not yet confirmed control of the new socket.
+    await snapshot.promise;
+    await expect(page.getByRole("heading", { name: "Reconnecting" })).toBeVisible();
+    await expect(draft).toHaveValue("Keep editing");
+    await expect(send).toBeDisabled();
+    resume.resolve();
+    await expect(send).toBeEnabled({ timeout: 10_000 });
+    await expect(draft).toHaveValue("Keep editing");
+    await expect(page.getByRole("listitem")).toContainText(["Saved once", "Um", "Dois"]);
+    await expect(page.getByRole("listitem")).toHaveCount(3);
+    await expect(page.getByText(/Sending…|Send failed/)).toHaveCount(0);
+  } finally {
+    resume.resolve();
     await peer.close();
   }
 });

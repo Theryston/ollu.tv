@@ -96,6 +96,7 @@ test("an observer, former controller and stale Conversation cannot send or read 
   assert.deepEqual(await socket.timeout(3_000).emitWithAck("chat:history", { ...owner.scope, after: 0 }), stale);
   const moved = await observer.command({ action: "transfer", version: watching.version });
   assert.ok(moved.ok && moved.view.status === "matched");
+  assert.deepEqual(await owner.send(input), stale);
   assert.deepEqual(await owner.send({ ...input, pairId: moved.view.pairId }), stale);
   assert.deepEqual(await owner.history(), stale);
   assert.deepEqual(await peer.history(), { ok: true, messages: [], more: false });

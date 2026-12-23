@@ -32,9 +32,9 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
     if (next.status !== "idle") setFailure(null);
     if (!("startedAt" in next)) setTimerStart(undefined);
     latest.current = next;
-    // A broadcast can precede the Resume reply. Wait for the new capability
-    // before submitting another Start for a partner who left while offline.
-    if (returning.current && (canceling.current || (next.status === "departed" && next.controls))) return;
+    // Before Resume, the new socket is an observer. Keep the Conversation
+    // suspended until the server confirms control or reports a takeover.
+    if (returning.current && (canceling.current || "partner" in next || (next.status === "departed" && next.controls))) return;
     setView(next);
   }, []);
 
@@ -47,6 +47,7 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
     }
     attempt.current = null;
     if (!returning.current || canceling.current) setView(null);
+    else setView((current) => current?.status === "matched" ? { ...current, status: "reconnecting" } : current);
     setStarting(null);
     setFailure(null);
   }, []);
@@ -99,7 +100,7 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
     if (client.id !== connection) return;
     returning.current = undefined;
     const current = latest.current;
-    if (current?.status === "departed" && current.controls) setView(current);
+    if (current && ("partner" in current || (current.status === "departed" && current.controls))) setView(current);
     // Cancel may have been pressed during the resume round trip.
     if (!searchId && current && "searchId" in current && current.controls && current.searchId === canceling.current) {
       await sendTo(client, { action: "cancel", searchId: current.searchId });

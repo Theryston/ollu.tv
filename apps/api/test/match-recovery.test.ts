@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { chatHistoryReplySchema, chatSendReplySchema } from "@ollu/contracts";
 import { ConversationsRepository } from "../src/modules/conversations/conversations.repository.js";
 import { openTab, player, workers } from "./match-client.js";
 import { startApiInstance, startApiWithTargets, startWorker } from "./presence-client.js";
@@ -109,17 +110,35 @@ test("a lost worker briefly pauses a pair and both partners return to the same r
   const a = await player(context, first, "salvador", "US");
   const b = await player(context, second, "US", "BR");
   const { resumeId, owner, peer } = await pair(a, b);
+  const { pairId, conversationId } = owner;
+  assert.ok(conversationId);
+  const input = { pairId, conversationId, clientId: randomUUID(), text: "Saved on the first worker" };
+  const saved = chatSendReplySchema.parse(await a.socket.timeout(3_000).emitWithAck("chat:send", input));
+  assert.ok(saved.ok);
   const exited = once(worker, "exit");
   assert.ok(worker.kill("SIGKILL"));
   await exited;
   const paused = await b.wait("reconnecting", peer.version, 4_500);
   assert.deepEqual(paused, { ...peer, status: "reconnecting", version: paused.version });
+  const reply = { pairId: peer.pairId, conversationId, clientId: randomUUID(), text: "Reply after recovery" };
+  assert.deepEqual(await b.socket.timeout(3_000).emitWithAck("chat:send", reply), { ok: false, reason: "stale" });
   const tab = await openTab(context, second, a.cookie, a.group);
   const resumed = await tab.command({ action: "resume", resumeId });
   assert.ok(resumed.ok && resumed.view.status === "matched");
   assert.deepEqual(resumed.view, { ...owner, version: resumed.view.version });
   const restored = await b.wait("matched", paused.version);
   assert.deepEqual(restored, { ...peer, version: restored.version });
+  const retry = chatSendReplySchema.parse(await tab.socket.timeout(3_000).emitWithAck("chat:send", input));
+  assert.ok(retry.ok && retry.message.id === saved.message.id);
+  const response = chatSendReplySchema.parse(await b.socket.timeout(3_000).emitWithAck("chat:send", reply));
+  assert.ok(response.ok);
+  const history = chatHistoryReplySchema.parse(await tab.socket.timeout(3_000).emitWithAck("chat:history", {
+    conversationId, pairId, after: 0,
+  }));
+  assert.ok(history.ok);
+  assert.deepEqual(history.messages.map(({ id, from }) => [id, from]), [
+    [saved.message.id, "self"], [response.message.id, "partner"],
+  ]);
 });
 
 test("a frozen tab cannot consume new reservations or displace a takeover", async (context) => {

@@ -67,7 +67,8 @@ export function MatchPreview({
   const state = typeof searchState === "string" ? searchState : searchState.status;
   const expanded = state !== "idle";
   const pair = typeof searchState !== "string" && "partner" in searchState ? searchState : undefined;
-  const confirmed = pair?.status === "matched" && pair.controls && presence.status === "live" ? pair : null;
+  const connected = pair?.status === "matched" && presence.status === "live";
+  const confirmed = pair?.controls && (connected || pair.conversationId) ? pair : null;
   const inConversation = !!confirmed;
   const title = pair && status(presence.status === "stale" ? "reconnecting" : pair.status);
   useEffect(() => {
@@ -213,6 +214,7 @@ export function MatchPreview({
       )}
       {inConversation && (
         <ConversationPreview key={confirmed.conversationId ?? confirmed.pairId} mode={confirmed.group.mode} partner={confirmed.partner}
+          reconnecting={!connected}
           scope={confirmed.conversationId ? { conversationId: confirmed.conversationId, pairId: confirmed.pairId } : undefined}
           {...conversation} globeReady={ready || renderer === "unavailable"} />
       )}
