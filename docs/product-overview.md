@@ -1,6 +1,6 @@
 # Ollu.tv product overview
 
-This overview describes the first public release. The [current local flow](#matchmaking) reaches **Match found** in all three Modes. The [roadmap](roadmap.md) tracks what remains before release.
+This overview describes the first public release. The [current local flow](#matchmaking) opens a Conversation in all three Modes. The [roadmap](roadmap.md) tracks what remains before release.
 
 ## User experience
 
@@ -27,7 +27,9 @@ During **Searching** and **Waiting for someone new**, the controlling tab can ch
 
 Both ways of starting a new Search reset the timer and queue position. Exploring the globe or selecting the current country preserves both. Once **Connecting** begins, the target stays fixed for that Reservation and any resulting Match.
 
-After both tabs respond, **Match found** opens the Conversation screen in the selected Mode. Each Guest sees the other person's estimated country and, when available, city. **Next** starts a new Search with the same choices. **Leave** returns home. In either case the other Guest automatically searches again in their current Country Room and Mode. Search and confirmation require no camera or microphone access and create no Conversation History.
+After both tabs respond, **Match found** opens the Conversation screen in the selected Mode. Each Guest sees the other person's estimated country and, when available, city. **Next** starts a new Search with the same choices. **Leave** returns home. In either case the other Guest automatically searches again in their current Country Room and Mode. Search and Reservation require no camera or microphone access and create no Conversation History.
+
+A real confirmed Match starts one private Conversation linked to both Guest Identities. Taking control in another tab or recovering the Match within 15 seconds preserves the Conversation. Only the current controlling tab can participate. Leaving through the logo requires confirmation. Leaving, choosing **Next**, losing access or failing to recover in time ends the Conversation. Development previews and simulated visitors create no Conversation History and request no devices.
 
 ## Moderation
 

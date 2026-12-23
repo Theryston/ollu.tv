@@ -147,7 +147,8 @@ test("confirmation ends manual exploration and holds the distant city when its a
     await expect(globe.getByRole("img", { name: "Match found · Japan" })).toBeVisible();
     await expect(globe.getByRole("img", { name: /^You\b|Illustrative arc/ })).toHaveCount(0);
     await expect(page.getByText("Tokyo, Japan", { exact: true })).toBeVisible();
-    await expect(takeover.getByText("Chat and calls are unavailable in this release.")).toBeVisible();
+    await expect(takeover.getByRole("region", { name: "Conversation", exact: true })).toBeVisible();
+    await expect(takeover.getByText("Chat and calls are unavailable in this release.")).toHaveCount(0);
     await expect(page.getByRole("figure").getByText(/°/)).toHaveCount(0);
     const status = page.getByRole("status", { name: "Online now" });
     const before = await status.innerText();

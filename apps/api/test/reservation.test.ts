@@ -34,9 +34,13 @@ test("only two current acknowledgments reveal the approximate result, once", asy
   const [a, b] = await Promise.all([brazil.wait("matched"), us.wait("matched")]);
   assert.deepEqual(response, { ok: true, view: b });
   assert.notEqual(a.pairId, b.pairId);
+  assert.ok(a.conversationId);
+  assert.equal(a.conversationId, b.conversationId);
+  assert.notEqual(a.conversationId, a.pairId);
+  assert.notEqual(a.conversationId, b.pairId);
   assert.deepEqual(a.partner, { country: "US" });
   assert.deepEqual(b.partner, { country: "BR", city: "Salvador" });
-  assert.deepEqual(Object.keys(a).sort(), ["controls", "group", "pairId", "partner", "status", "version"]);
+  assert.deepEqual(Object.keys(a).sort(), ["controls", "conversationId", "group", "pairId", "partner", "status", "version"]);
   assert.deepEqual(await us.command(confirm), { ok: false, reason: "stale" });
   assert.deepEqual(await brazil.start(), { ok: true, view: a });
 });

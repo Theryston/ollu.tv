@@ -1,22 +1,36 @@
 import { Injectable, type OnModuleDestroy } from "@nestjs/common";
-import { matchReplySchema, matchViewSchema, searchElapsedSchema, type StartCommand, type MatchReply, type MatchView } from "@ollu/contracts";
+import {
+  matchReplySchema, matchViewSchema, modeSchema, searchElapsedSchema,
+  type ConversationScope, type StartCommand, type MatchReply, type MatchView,
+} from "@ollu/contracts";
 import { Redis } from "ioredis";
-import { randomInt, randomUUID } from "node:crypto";
+import { randomInt, randomUUID, randomUUIDv7 } from "node:crypto";
 import { z } from "zod";
 import { AppConfig } from "../../config/config.module.js";
+import { ConversationsRepository } from "../conversations/conversations.repository.js";
+import { endReasons } from "../conversations/conversations.schema.js";
 import type { MatchActor } from "./match-actor.js";
-import { acknowledge } from "./confirmation.js";
+import { acknowledge, peerTab } from "./confirmation.js";
 import { pending, reserve } from "./reservation.js";
 import { next } from "./next.js";
 import { cancel, changes, leave, start } from "./search.js";
 import { disconnect, resume } from "./recovery.js";
 import { transfer } from "./transfer.js";
 
+const encounter = z.strictObject({
+  id: z.uuidv7(), firstGuestId: z.uuid(), secondGuestId: z.uuid(), mode: modeSchema,
+  startedAt: z.int().positive().transform((time) => new Date(time)),
+});
+const transition = z.union([encounter, encounter.extend({
+  endedAt: z.int().positive().transform((time) => new Date(time)),
+  endReason: z.enum(endReasons),
+})]);
+
 const record = z.object({
   status: z.string(), version: z.number(), group: z.unknown(), tab: z.string(),
   resumeId: z.string().optional(), recoverUntil: z.number().optional(),
   startedAt: z.number(), searchId: z.string(), attemptId: z.string().optional(),
-  peer: z.string().optional(), pairId: z.string().optional(), partner: z.unknown().optional(),
+  conversation: encounter.optional(), peer: z.string().optional(), pairId: z.string().optional(), partner: z.unknown().optional(),
 });
 
 function project(state: z.infer<typeof record>, tab: string): MatchView {
@@ -24,6 +38,7 @@ function project(state: z.infer<typeof record>, tab: string): MatchView {
     status: state.status, version: state.version, group: state.group, controls: state.tab === tab && !state.recoverUntil,
     ...(state.status === "connecting" && { attemptId: state.attemptId }),
     ...((state.status === "matched" || state.status === "reconnecting") && { partner: state.partner }),
+    ...(state.conversation && { conversationId: state.conversation.id }),
     ...(state.pairId ? { pairId: state.pairId } : { searchId: state.searchId, startedAt: state.startedAt }),
   });
 }
@@ -35,7 +50,7 @@ export class MatchmakingRepository implements OnModuleDestroy {
   private readonly presence: string;
   private readonly encounterAgeMs: number;
 
-  constructor(config: AppConfig) {
+  constructor(config: AppConfig, private readonly history: ConversationsRepository) {
     this.encounterAgeMs = config.localTestEncounterAgeMs;
     this.prefix = `${config.presenceNamespace}:match:`;
     this.presence = `${config.presenceNamespace}:presence:`;
@@ -83,6 +98,11 @@ export class MatchmakingRepository implements OnModuleDestroy {
     return this.command(next, id, tab, pairId, randomUUID());
   }
 
+  async peerTab({ id, tab }: MatchActor, { pairId, conversationId }: ConversationScope, peerId: string) {
+    const result = await this.redis.eval(peerTab, 2, this.prefix, this.presence, id, tab, pairId, conversationId, peerId);
+    if (typeof result === "string") return result;
+  }
+
   async peer(id: string, attemptId: string) {
     const value = await this.redis.hget(this.prefix + "states", id);
     if (!value) return;
@@ -92,11 +112,11 @@ export class MatchmakingRepository implements OnModuleDestroy {
 
   acknowledge({ id, tab }: MatchActor, attemptId: string, peer: string, allowed: boolean, peerAllowed: boolean) {
     return this.command(acknowledge, id, tab, attemptId, peer, Number(allowed), Number(peerAllowed),
-      randomUUID(), randomUUID(), this.encounterAgeMs);
+      randomUUID(), randomUUID(), this.encounterAgeMs, randomUUIDv7());
   }
 
   async pending() {
-    return z.tuple([z.array(z.tuple([z.string(), z.int()])), z.array(z.string())]).parse(
+    return z.tuple([z.array(z.tuple([z.string(), z.int()])), z.array(z.string()), z.array(z.uuidv7())]).parse(
       await this.redis.eval(pending, 2, this.prefix, this.presence),
     );
   }
@@ -119,11 +139,28 @@ export class MatchmakingRepository implements OnModuleDestroy {
       });
   }
 
+  async persist(id: string) {
+    const key = this.prefix + "history";
+    const pending = await this.redis.hget(key, id);
+    if (!pending) return;
+    await this.history.record(transition.parse(JSON.parse(pending)));
+    // A late acknowledgment for the start must never erase a pending end.
+    await this.redis.eval(`
+      if redis.call("HGET", KEYS[1], ARGV[1]) == ARGV[2] then redis.call("HDEL", KEYS[1], ARGV[1]) end
+    `, 1, key, id, pending);
+  }
+
   private async command(script: string, id: string, tab: string, ...args: (string | number)[]): Promise<MatchReply> {
-    const result = await this.redis.eval(script, 2, this.prefix, this.presence, id, tab, ...args);
+    let result = await this.redis.eval(script, 2, this.prefix, this.presence, id, tab, ...args);
+    if (Array.isArray(result)) {
+      const [reply, ended] = z.tuple([z.union([z.string(), z.int()]), z.uuidv7().nullable()]).parse(result);
+      if (ended) await this.persist(ended);
+      result = reply;
+    }
     if (typeof result === "number") return { ok: true, view: { status: "idle", version: result } };
     if (typeof result === "string" && result.startsWith("{")) {
       const state = record.parse(JSON.parse(result));
+      if (state.conversation) await this.persist(state.conversation.id);
       const view = project(state, tab);
       // Only the acquiring tab receives the private capability, never observers or broadcasts.
       const acquired = script === transfer || script === resume ||

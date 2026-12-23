@@ -3,8 +3,9 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { ConversationsRepository } from "../src/modules/conversations/conversations.repository.js";
 import { openTab, player, workers } from "./match-client.js";
-import { startApiWithTargets, startWorker } from "./presence-client.js";
+import { startApiInstance, startApiWithTargets, startWorker } from "./presence-client.js";
 
 test("only the returning controller can reclaim the original queue position across workers", async (context) => {
   const [first, second] = await workers(context);
@@ -160,7 +161,11 @@ for (const action of ["next", "leave"] as const) {
 }
 
 test("queue and pair recovery expire independently at 30 and 15 seconds", async (context) => {
-  const [first, second] = await workers(context);
+  const namespace = randomUUID();
+  const first = await startApiWithTargets(context, namespace);
+  const app = await startApiInstance(context, namespace);
+  const second = await app.getUrl();
+  const history = app.get(ConversationsRepository);
   async function queue(inside: boolean) {
     const owner = await player(context, first, "BR", "US");
     const tab = await openTab(context, second, owner.cookie, owner.group);
@@ -207,11 +212,15 @@ test("queue and pair recovery expire independently at 30 and 15 seconds", async 
       const result = await tab.command({ action: "resume", resumeId });
       assert.ok(result.ok && result.view.status === "matched");
       assert.equal((await b.wait("matched", paused.version)).pairId, peer.pairId);
+      assert.equal(result.view.conversationId, peer.conversationId);
     } else {
       const gone = await b.wait("departed", paused.version, 16_500);
       assert.ok(performance.now() - stopped >= 15_000);
       assert.deepEqual(await tab.command({ action: "resume", resumeId }), { ok: false, reason: "stale" });
       assert.deepEqual(await b.start(), { ok: true, view: gone });
+      const id = peer.conversationId;
+      assert.ok(id);
+      await context.waitFor(async () => assert.equal((await history.findById(id))?.endReason, "expired"));
     }
   }
 

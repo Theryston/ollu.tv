@@ -23,7 +23,7 @@ nub run db:up
 nub run dev
 ```
 
-Open [Ollu.tv](http://127.0.0.1:3000/). The root redirects to [English](http://127.0.0.1:3000/en) or [Brazilian Portuguese](http://127.0.0.1:3000/pt-br) using the locale cookie and browser preferences. The home page remembers the selected Country Room and Mode independently of Interface Language. [Matchmaking](#matchmaking) works through **Match found**, **Next** and **Leave** in Text, Voice and Video. Messaging, calls and recording are planned for later stages.
+Open [Ollu.tv](http://127.0.0.1:3000/). The root redirects to [English](http://127.0.0.1:3000/en) or [Brazilian Portuguese](http://127.0.0.1:3000/pt-br) using the locale cookie and browser preferences. The home page remembers the selected Country Room and Mode independently of Interface Language. [Matchmaking](#matchmaking) opens a private Conversation after a real Match in Text, Voice and Video. Messaging, calls and recording are planned for later stages.
 
 For later sessions, `nub run db:up` starts PostgreSQL and Redis and applies pending migrations to the configured `DATABASE_URL`. Use the local URLs from [the API example](apps/api/.env.example) for development. Run `nub run dev` to start Next.js and NestJS with automatic reload.
 
@@ -160,6 +160,12 @@ During **Searching** or **Waiting for someone new**, the connected controlling t
 
 See the [desktop and mobile globe checks](docs/matchmaking-globe.md) and [two-instance queue measurements](docs/matchmaking-capacity.md) for reproduction steps and limitations.
 
+### Conversations
+
+Apply [migration 0006](apps/api/drizzle/0006_conversations.sql) with `nub run db:migrate` before starting the API. Both controllers must acknowledge a real Reservation. PostgreSQL records one Conversation with both Guest Identities, Mode and server start time. The two `match:view` snapshots share a `conversationId` during the Match and its recovery window. Each Guest has a different `pairId` for commands. Taking control in another tab rotates that Guest’s `pairId` while preserving the Conversation. The [access check](apps/api/src/modules/matchmaking/services/authorize-conversation.service.ts) requires the current controller and both Guests to be eligible.
+
+The logo asks for confirmation before leaving. **Leave**, **Next**, the end of the 15-second recovery window and loss of access each close the Conversation once. A later Match receives a fresh ID. Redis keeps pending updates until PostgreSQL accepts them, so another API worker can finish an interrupted write. Local Redis is ephemeral. Stopping it loses pending updates and Match recovery state.
+
 ### Preview the conversation screens
 
 With the web development server running, open [Video](http://127.0.0.1:3000/en/preview/video), [Voice](http://127.0.0.1:3000/en/preview/voice) or [Text](http://127.0.0.1:3000/en/preview/text). Use `/pt-br/` in place of `/en/` for Brazilian Portuguese. These development routes use a sample match from Salvador to Lisbon. **Next** replays the transition. **Leave** returns home. Clicking the logo asks for confirmation before leaving.
@@ -192,7 +198,7 @@ Drizzle generates UUIDv7 identifiers on insert and sets `updated_at` on update. 
 | `findById(id, "all")` | Includes either state. |
 | `delete(id)` | Sets `deleted_at` once. Repeating the operation leaves the timestamp unchanged. |
 | `restore(id)` | Clears `deleted_at` for an archived User. |
-| `hardDelete(id)` | Permanently removes the matching User in either state. |
+| `hardDelete(id)` | Permanently removes the matching User when no Conversation references it. |
 
 Direct Drizzle queries see all rows and `db.delete()` performs a physical delete. Use repository methods from application services. No HTTP route exposes these User operations.
 

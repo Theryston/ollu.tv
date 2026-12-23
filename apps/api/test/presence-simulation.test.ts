@@ -69,6 +69,7 @@ test("only queued reciprocal visitors in the same Mode acknowledge a real Guest"
   await tester.command({ action: "acknowledge", attemptId });
   const match = await tester.wait("matched");
   assert.deepEqual(match.partner, { country: "US", city: "Miami", simulated: true });
+  assert.ok(!("conversationId" in match));
 });
 
 test("two compatible simulations remain available to two independent testing Guests", async (context) => {

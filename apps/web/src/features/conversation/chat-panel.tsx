@@ -51,7 +51,7 @@ function MessageList({ messages }: Pick<ChatProps, "messages">) {
   );
 }
 
-function ConversationStart({ empty }: { empty: boolean }) {
+function ConversationStart() {
   const t = useTranslations("home.search");
   return (
     <div className="my-auto grid justify-items-center gap-1.5 py-2 text-center">
@@ -62,7 +62,6 @@ function ConversationStart({ empty }: { empty: boolean }) {
         <path d="M81 40h.1m7.5 0h.1m7.5 0h.1" strokeWidth="4" strokeLinecap="round" stroke="var(--primary-foreground)" />
       </svg>
       <p className="text-lg font-semibold tracking-tight">{t("matched")}</p>
-      {empty && <p className="max-w-72 text-sm text-muted-foreground">{t("limitation")}</p>}
     </div>
   );
 }
@@ -80,7 +79,7 @@ export function ChatPanel({ messages, place }: ChatProps) {
       </header>
       <div className="flex flex-col-reverse overflow-y-auto overscroll-contain px-3 outline-offset-[-3px] outline-ring [container-type:size] focus-visible:outline-2 lg:px-5" tabIndex={empty ? undefined : 0}>
         <div className={cn("flex min-h-full shrink-0 flex-col", empty ? "py-1" : "py-3 lg:py-5")}>
-          {(empty || place) && <ConversationStart empty={empty} />}
+          {(empty || place) && <ConversationStart />}
           {!empty && (
             <div className="mt-auto">
               <p className="mb-5 flex items-center gap-3 text-center text-xs font-medium text-muted-foreground before:h-px before:flex-1 before:bg-divider after:h-px after:flex-1 after:bg-divider">

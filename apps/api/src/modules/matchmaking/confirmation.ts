@@ -1,6 +1,17 @@
 import { transitions } from "./search.js";
 import { remember } from "./recent-partners.js";
 
+export const peerTab = transitions + `
+local id, tab, pairId, conversationId, peerId = unpack(ARGV)
+local function active(state)
+  return state and state.status == "matched" and not state.recoverUntil and leaseEnd(state) > now
+    and subscribed(state.id, state.tab) and state.conversation and state.conversation.id == conversationId
+end
+local state, peer = load(id), load(peerId)
+if active(state) and state.tab == tab and state.pairId == pairId and state.peer == peerId
+  and active(peer) and peer.peer == id then return peer.tab end
+`;
+
 export const acknowledge = transitions + remember + `
 local function location(state)
   local origin = redis.call("HGET", presence .. "origins", state.id)
@@ -26,7 +37,7 @@ local function confirm(state, peer, pairId, age, origin, destination)
   save(state)
 end
 
-local id, tab, attemptId, other, allowed, peerAllowed, pairId, peerPairId, age = unpack(ARGV)
+local id, tab, attemptId, other, allowed, peerAllowed, pairId, peerPairId, age, conversationId = unpack(ARGV)
 local state, peer = load(id), load(other)
 if not state or state.status ~= "connecting" or state.attemptId ~= attemptId or state.peer ~= other
   or not peer or peer.status ~= "connecting" or peer.peer ~= id then return "stale" end
@@ -39,6 +50,13 @@ if allowed ~= "1" or peerAllowed ~= "1" or not reachable(state) or not reachable
 end
 
 if peer.acknowledged then
+  if not state.simulated and not peer.simulated then
+    state.conversation = {
+      id = conversationId, firstGuestId = id, secondGuestId = peer.id, mode = state.group.mode, startedAt = now
+    }
+    peer.conversation = state.conversation
+    recordConversation(state)
+  end
   local origin, destination = location(state), location(peer)
   confirm(state, peer, pairId, age, origin, destination)
   confirm(peer, state, peerPairId, age, destination, origin)

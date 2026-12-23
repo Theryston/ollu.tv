@@ -34,7 +34,7 @@ for _, id in ipairs(expired) do
 end
 -- Consider newcomers before a restriction that expired in the same batch.
 for _, repeatEntry in ipairs(repeats) do table.insert(arrivals, repeatEntry) end
-return {arrivals, ids}
+return {arrivals, ids, redis.call("HRANDFIELD", prefix .. "history", 64)}
 `;
 
 export const reserve = transitions + recentPartners + `

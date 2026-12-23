@@ -2,9 +2,10 @@ import { Module } from "@nestjs/common";
 import { DrizzleModule } from "@nestjs/drizzle";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { AppConfig, ConfigModule } from "../../config/config.module.js";
+import { conversations } from "../conversations/conversations.schema.js";
 import { users } from "../users/users.schema.js";
 
-const schema = { users };
+const schema = { users, conversations };
 
 export type Database = NodePgDatabase<typeof schema>;
 

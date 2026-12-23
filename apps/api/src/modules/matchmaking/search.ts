@@ -134,7 +134,19 @@ local function release(state, restore)
   else suspend(state, math.min(now, leaseEnd(state))) end
 end
 
-local function depart(state)
+-- Keep the complete transition until PostgreSQL acknowledges it. A final
+-- snapshot may replace an uncommitted start on a different worker.
+local function recordConversation(state, reason)
+  local conversation = state.conversation
+  if not conversation then return end
+  if reason then
+    conversation.endedAt, conversation.endReason = math.max(now, conversation.startedAt), reason
+  end
+  redis.call("HSET", prefix .. "history", conversation.id, cjson.encode(conversation))
+end
+
+local function depart(state, reason)
+  recordConversation(state, reason)
   redis.call("HDEL", routes, state.id)
   -- A queued local visitor stays available for the lifetime of its owner.
   if state.simulated then
@@ -142,7 +154,7 @@ local function depart(state)
     state.pairId, state.partner, state.losses, state.startedAt = nil, nil, nil, now
     return enqueue(state)
   end
-  state.status, state.partner, state.peer = "departed", nil, nil
+  state.status, state.partner, state.peer, state.conversation = "departed", nil, nil, nil
   save(state)
 end
 
@@ -150,7 +162,7 @@ local function stopParticipation(id, revoked)
   local state = load(id)
   if not state or (state.pairId and not revoked) then return end
   if state.status == "connecting" then release(load(state.peer), true) end
-  if paired(state) then depart(load(state.peer)) end
+  if paired(state) then depart(load(state.peer), "access-lost") end
   remove(state)
   if not revoked then redis.call("SADD", prefix .. "interruptions", id) end
 end
@@ -181,7 +193,7 @@ local function expireController(state)
   if not state.recoverUntil then lost(state, deadline) end
   -- Measure grace from the missed lease even when every worker was stopped.
   if state.recoverUntil <= now then
-    if paired(state) then depart(load(state.peer)) end
+    if paired(state) then depart(load(state.peer), "expired") end
     remove(state)
   end
   return true
@@ -255,8 +267,8 @@ local id, tab, pairId = unpack(ARGV)
 local state = current(id)
 if not state or state.pairId ~= pairId or state.recoverUntil then return "stale" end
 if state.tab ~= tab then return "not-controller" end
-if paired(state) then depart(load(state.peer)) end
-return remove(state)
+if paired(state) then depart(load(state.peer), "leave") end
+return {remove(state), state.conversation and state.conversation.id or false}
 `;
 
 // Skip unchanged views even if other people have joined the same waiting set.
@@ -273,8 +285,12 @@ for i = 1, #ARGV, 3 do
   local version = redis.call("HGET", versions, id) or "0"
   if version ~= ARGV[i + 1] then
     local state = redis.call("HGET", states, id)
-    if not state and redis.call("SISMEMBER", prefix .. "interruptions", id) == 1 then state = "origin-changed" end
-    table.insert(updated, {(i - 1) / 3, tonumber(version), state, now})
+    local conversation = state and cjson.decode(state).conversation
+    -- Publish only after the Conversation has been durably created.
+    if not conversation or redis.call("HEXISTS", prefix .. "history", conversation.id) == 0 then
+      if not state and redis.call("SISMEMBER", prefix .. "interruptions", id) == 1 then state = "origin-changed" end
+      table.insert(updated, {(i - 1) / 3, tonumber(version), state, now})
+    end
   end
 end
 return updated

@@ -1,8 +1,8 @@
 # Ollu.tv development roadmap
 
-Checked items are complete in the local build. Guests can [find a partner](product-overview.md#matchmaking) in Text, Voice and Video. The current flow reaches **Match found**, with **Next** and **Leave**.
+Checked items are complete in the local build. Guests can [find a partner](product-overview.md#matchmaking) in Text, Voice and Video. The current flow opens a private Conversation for each real Match.
 
-**Next milestone.** Let a confirmed pair exchange messages in Text. Validate moderation in that flow before integrating calls. The [first public release](product-overview.md) includes all three Modes.
+**Next milestone.** Deliver [chat and recorded calls locally](https://github.com/Theryston/ollu.tv/issues/30). Start with shared chat in all three Modes and validate self-hosted recording with synthetic media in parallel. Keep Report disabled until moderation is ready.
 
 ## 1. Foundation and interface
 
@@ -20,7 +20,8 @@ Checked items are complete in the local build. Guests can [find a partner](produ
 - [ ] Support optional Accounts that can be recovered on another device.
 - [ ] Restrict dashboard access to authorized Administrators.
 - [ ] Implement the [abuse signals](adr/0004-guest-identity-and-abuse-signals.md) using FingerprintJS and IP addresses.
-- [ ] Link Conversations and moderation decisions to the identity issued by the service.
+- [x] Link Conversations to both Guest Identities.
+- [ ] Link moderation decisions to the identity issued by the service.
 
 ## 3. Matchmaking and text chat
 
@@ -38,13 +39,23 @@ Checked items are complete in the local build. Guests can [find a partner](produ
 
 ### Text chat
 
-- [ ] Open a Conversation after a Text Match and exchange messages in real time.
+- [x] Open a private Conversation after a real Match and keep its ID across reconnects and tab transfers.
+- [ ] Exchange messages in real time in all three Modes.
 - [ ] Save messages and attachments in [Conversation History](adr/0002-conversation-history-for-moderation.md).
 - [ ] Support regular photos and videos.
 - [ ] Support view-once photos and videos that the recipient can open only once.
-- [ ] End the Conversation on **Next** or **Leave** and preserve the existing matchmaking behavior.
+- [x] End the Conversation on **Next**, **Leave**, recovery expiry or loss of access.
 
-## 4. Moderation and review
+## 4. Voice, video, and recording
+
+- [ ] Choose the calling platform using the [technical evaluation](#work-that-can-proceed-in-parallel).
+- [ ] Connect Voice Matches to audio calls and record both participants' complete audio.
+- [ ] Connect Video Matches to video calls and record both participants' complete audio and video.
+- [ ] Reuse identity, text chat and reporting during calls in both Modes.
+- [ ] Compress video in HD and upload recordings to the configured S3 storage.
+- [ ] Let Administrators play recordings alongside messages from the same Conversation.
+
+## 5. Moderation and review
 
 - [x] Enforce an [active Ban](../apps/api/test/match-access.test.ts) across Country Rooms and Modes, including ongoing matchmaking.
 - [ ] End an active Conversation when a participant reports it and link its history to the Report.
@@ -53,15 +64,6 @@ Checked items are complete in the local build. Guests can [find a partner](produ
 - [ ] Show Conversation History, including labeled view-once media, and log each administrative review.
 - [ ] Apply [progressive global Bans](adr/0003-progressive-bans-with-review.md) after three new valid Reports from distinct people within 30 days.
 - [ ] Remove a reversed Ban from the escalation count and keep an early unban in the count.
-
-## 5. Voice, video, and recording
-
-- [ ] Choose the calling platform using the [technical evaluation](#work-that-can-proceed-in-parallel).
-- [ ] Connect Voice Matches to audio calls and record both participants' complete audio.
-- [ ] Connect Video Matches to video calls and record both participants' complete audio and video.
-- [ ] Reuse identity, text chat and reporting during calls in both Modes.
-- [ ] Compress video in HD and upload recordings to the configured S3 storage.
-- [ ] Let Administrators play recordings alongside messages from the same Conversation.
 
 ## 6. Installation and first public release
 

@@ -55,6 +55,7 @@ test("recent partners wait 15 seconds together and reconnect automatically in a 
   assert.equal(repeat.searchId, one.searchId);
   const [again] = await Promise.all([confirm(a, one.version), confirm(b, two.version)]);
   assert.notEqual(again.pairId, paired.pairId);
+  assert.ok(again.conversationId && again.conversationId !== paired.conversationId);
 });
 
 test("a new alternative for either Guest takes precedence even after a Mode switch", async (context) => {

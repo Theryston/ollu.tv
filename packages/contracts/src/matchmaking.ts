@@ -40,7 +40,7 @@ export type MatchPartner = z.infer<typeof matchPartnerSchema>;
 
 const pairViewSchema = z.strictObject({
   status: z.literal("matched"), version, group: presenceGroupSchema,
-  controls: z.boolean(), pairId: z.uuid(), partner: matchPartnerSchema,
+  controls: z.boolean(), pairId: z.uuid(), partner: matchPartnerSchema, conversationId: z.uuidv7().optional(),
 });
 
 export const matchViewSchema = z.discriminatedUnion("status", [
@@ -50,9 +50,9 @@ export const matchViewSchema = z.discriminatedUnion("status", [
   searchViewSchema.extend({ status: z.literal("waiting-for-new") }),
   pairViewSchema,
   pairViewSchema.extend({ status: z.literal("reconnecting") }),
-  pairViewSchema.omit({ partner: true }).extend({ status: z.literal("departed") }),
+  pairViewSchema.omit({ partner: true, conversationId: true }).extend({ status: z.literal("departed") }),
   searchViewSchema.extend({ status: z.literal("connecting"), attemptId: z.uuid() }),
-]);
+]).refine((view) => !("partner" in view) || (view.partner.simulated ? !view.conversationId : !!view.conversationId));
 export type MatchView = z.infer<typeof matchViewSchema>;
 
 export const matchReplySchema = z.discriminatedUnion("ok", [
