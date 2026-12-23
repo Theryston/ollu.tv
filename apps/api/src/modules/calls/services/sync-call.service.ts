@@ -48,6 +48,7 @@ export class SyncCallService {
         ? "interrupted" : call.status === "active" ? "recording" : "preparing",
       released: publish ? progress.released ?? [] : [],
       elapsedMs: call.elapsedMs,
+      remoteMicrophoneState: (first ? call.runtime.second : call.runtime.first)?.microphoneState,
     };
   }
 }

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { before, test } from "node:test";
 import { chatSendReplySchema } from "@ollu/contracts";
 import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
@@ -16,12 +17,12 @@ before(() => {
 type Participant = Awaited<ReturnType<typeof pair>>[number];
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
 
-function upload(guest: Participant, clientId = randomUUID(), files: Uint8Array[] = [png]) {
+function upload(guest: Participant, clientId = randomUUID(), files: (Uint8Array | Blob)[] = [png]) {
   const body = new FormData();
   for (const [key, value] of Object.entries({ ...guest.scope, tab: guest.socket.id!, clientId, text: "" })) {
     body.set(key, value);
   }
-  for (const file of files) body.append("file", new Blob([new Uint8Array(file)], { type: "image/png" }), "photo.png");
+  for (const file of files) body.append("file", file instanceof Blob ? file : new Blob([new Uint8Array(file)], { type: "image/png" }), "photo.png");
   return fetch(new URL("/chat/attachments", guest.url), { method: "POST", headers: { cookie: guest.cookie }, body });
 }
 
@@ -135,4 +136,89 @@ test("Next invalidates the original upload scope and keeps the old photo out of 
   assert.equal((await open({ ...owner, scope: { conversationId, pairId } }, saved.message.id)).status, 403);
   const history = await owner.socket.timeout(3_000).emitWithAck("chat:history", { conversationId, pairId, after: 0 });
   assert.deepEqual(history, { ok: true, messages: [], more: false });
+});
+
+function video(seconds: number) {
+  return execFileSync("ffmpeg", [
+    "-v", "error", "-f", "lavfi", "-i", "color=c=orange:size=96x64:rate=10",
+    "-t", String(seconds), "-c:v", "libvpx", "-threads", "1", "-f", "webm", "pipe:1",
+  ]);
+}
+
+test("a regular video is identified by its content, saved once and playable again only in its Conversation", async (context) => {
+  const [owner, peer] = await pair(context);
+  assert.ok(owner && peer);
+  const data = video(1);
+  const clientId = randomUUID();
+  // The upload helper deliberately identifies every file as a PNG.
+  const response = await upload(owner, clientId, [data]);
+  assert.equal(response.status, 200);
+  const saved = chatSendReplySchema.parse(await response.json());
+  assert.ok(saved.ok);
+  assert.deepEqual(saved.message.attachment, { type: "video/webm", bytes: data.length });
+  const retry = await upload(owner, clientId, [data]);
+  assert.deepEqual(chatSendReplySchema.parse(await retry.json()), saved);
+  const history = await peer.history();
+  assert.ok(history.ok && history.messages.length === 1);
+  assert.deepEqual(history.messages[0]?.attachment, saved.message.attachment);
+  const { id } = saved.message;
+  for (const viewer of [peer, owner, peer]) {
+    const replay = await open(viewer, id);
+    assert.equal(replay.headers.get("content-type"), "video/webm");
+    assert.equal(replay.headers.get("cache-control"), "private, no-store");
+    assert.deepEqual(Buffer.from(await replay.arrayBuffer()), data);
+  }
+  assert.equal((await open({ ...peer, cookie: await guest(peer.url) }, id)).status, 403);
+  await peer.command({ action: "leave", pairId: peer.scope.pairId });
+  assert.equal((await open(peer, id)).status, 403);
+});
+
+test("an extra frame exceeds the two-minute limit, even when the file is small", async (context) => {
+  const [owner, peer] = await pair(context);
+  assert.ok(owner && peer);
+  const tooLong = await upload(owner, randomUUID(), [video(120.1)]);
+  assert.equal(tooLong.status, 422);
+  assert.deepEqual(await peer.history(), { ok: true, messages: [], more: false });
+  const exact = await upload(owner, randomUUID(), [video(120)]);
+  assert.equal(exact.status, 200);
+});
+
+test("a one-second MP4 can use exactly 100 MB but cannot exceed it by one byte", async (context) => {
+  const [owner, peer] = await pair(context);
+  assert.ok(owner && peer);
+  const mp4 = execFileSync("ffmpeg", [
+    "-v", "error", "-f", "lavfi", "-i", "color=c=lime:size=96x64:rate=10", "-t", "1",
+    "-c:v", "libx264", "-threads", "1", "-movflags", "frag_keyframe+empty_moov", "-f", "mp4", "pipe:1",
+  ]);
+  const size = 100 * 1024 * 1024;
+  // A free box pads the file without changing its media duration.
+  const free = Buffer.alloc(size - mp4.length);
+  free.writeUInt32BE(free.length);
+  free.write("free", 4);
+  const exact = new Blob([mp4, free], { type: "video/mp4" });
+  const over = await upload(owner, randomUUID(), [new Blob([exact, "x"])]);
+  assert.equal(over.status, 413, await over.text());
+  assert.deepEqual(await peer.history(), { ok: true, messages: [], more: false });
+  const response = await upload(owner, randomUUID(), [exact]);
+  assert.equal(response.status, 200);
+  const saved = chatSendReplySchema.parse(await response.json());
+  assert.ok(saved.ok);
+  assert.deepEqual(saved.message.attachment, { type: "video/mp4", bytes: size });
+});
+
+test("an unreadable, partial or audio-only WebM cannot create a message", async (context) => {
+  const [owner, peer] = await pair(context);
+  assert.ok(owner && peer);
+  const damaged = video(2);
+  const marker = damaged.indexOf(Buffer.from([0x9d, 0x01, 0x2a]));
+  assert.ok(marker > 0);
+  damaged[marker] = 0;
+  const audio = execFileSync("ffmpeg", [
+    "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440", "-t", "1", "-c:a", "libopus", "-f", "webm", "pipe:1",
+  ]);
+  for (const data of [damaged, video(2).subarray(0, 180), audio]) {
+    const response = await upload(owner, randomUUID(), [data]);
+    assert.equal(response.status, 400);
+  }
+  assert.deepEqual(await peer.history(), { ok: true, messages: [], more: false });
 });

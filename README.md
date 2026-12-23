@@ -4,7 +4,7 @@ Ollu.tv connects people for conversations in [Country Rooms](docs/adr/0001-match
 
 ## Local development
 
-Use Docker with the Compose plugin and Nub 0.10.0. Install the pinned Nub release with npm or [mise](https://nubjs.com/docs).
+Use Docker with the Compose plugin, Nub 0.10.0 and FFmpeg. Install the system `ffmpeg` package on the API host and test runner. Keep both `ffmpeg` and `ffprobe` on the PATH. The synthetic tests use the libvpx, libopus and libx264 encoders. The [CI setup](.github/workflows/check.yml) shows the Ubuntu installation. Install the pinned Nub release with npm or [mise](https://nubjs.com/docs).
 
 ```sh
 npm install --global @nubjs/nub@0.10.0
@@ -24,9 +24,9 @@ nub run storage:up
 nub run dev
 ```
 
-Open [Ollu.tv](http://127.0.0.1:3000/). The root redirects to [English](http://127.0.0.1:3000/en) or [Brazilian Portuguese](http://127.0.0.1:3000/pt-br) using the locale cookie and browser preferences. The home page remembers the selected Country Room and Mode independently of Interface Language. [Matchmaking](#matchmaking) opens a private Conversation after a real Match in Text, Voice and Video. All three Modes support live chat with regular photos. Run `nub run storage:up` to start just the private MinIO service and initialize its bucket. This also prepares the API and browser attachment tests without LiveKit or Egress. The full [media stack](docs/local-recording.md) includes the same storage.
+Open [Ollu.tv](http://127.0.0.1:3000/). The root redirects to [English](http://127.0.0.1:3000/en) or [Brazilian Portuguese](http://127.0.0.1:3000/pt-br) using the locale cookie and browser preferences. The home page remembers the selected Country Room and Mode independently of Interface Language. [Matchmaking](#matchmaking) opens a private Conversation after a real Match in Text, Voice and Video. All three Modes support live chat with regular photos and videos. Run `nub run storage:up` to start just the private MinIO service and initialize its bucket. This also prepares the API and browser attachment tests without LiveKit or Egress. The full [media stack](docs/local-recording.md) includes the same storage.
 
-Choose **Attach a photo** in chat, check the preview, optionally add text and send. The API decodes JPEG, PNG or WebP photos up to 10 MB (10,485,760 bytes). Either participant can reopen a shared photo while controlling that Conversation. Only the API connects to object storage, using the server-side `S3_*` settings in the [API example](apps/api/.env.example). Local files remain in the Compose media volume under `attachments/` for Conversation History. Use synthetic test files only.
+Choose **Attach a photo or video** in chat, check the preview, optionally add text and send. The API decodes JPEG, PNG or WebP photos up to 10 MB (10,485,760 bytes) and H.264 MP4 or VP8/VP9 WebM videos up to 100 MB (104,857,600 bytes) and two minutes. Both video limits are inclusive. Allow room for one private temporary file per incoming video while the API checks its full decoded timeline. Playback uses the browser's native codecs. Either participant can reopen a regular attachment while controlling that Conversation. Only the API connects to object storage, using the server-side `S3_*` settings in the [API example](apps/api/.env.example). Local files remain in the Compose media volume under `attachments/` for Conversation History. Use synthetic test files only.
 
 For later sessions, `nub run db:up` starts PostgreSQL and Redis and applies pending migrations to the configured `DATABASE_URL`. Use the local URLs from [the API example](apps/api/.env.example) for development. Run `nub run dev` to start Next.js and NestJS with automatic reload.
 

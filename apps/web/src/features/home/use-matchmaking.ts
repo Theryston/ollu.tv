@@ -7,6 +7,7 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 import type { Socket } from "socket.io-client";
+import { resetCallPreferences } from "@/features/conversation/call-preferences";
 import type { Presence } from "./use-presence";
 
 type Failure = Extract<MatchReply, { ok: false }>["reason"];
@@ -41,6 +42,10 @@ export function useMatchmaking(socket: RefObject<Socket | null>, presence: Prese
 
   const accept = useCallback((next: MatchView) => {
     if (latest.current && next.version <= latest.current.version) return;
+    // Changing target briefly produces an idle snapshot while the Guest
+    // remains in Search. Reset only on an actual return to the homepage.
+    if (next.status === "idle" && !attempt.current && (!latest.current ||
+      (latest.current.status !== "idle" && latest.current.controls))) resetCallPreferences();
     if (next.status === "idle" || !next.controls) resumeId.current = undefined;
     if (!("searchId" in next) || next.searchId !== canceling.current) canceling.current = null;
     if (next.status !== "idle") setFailure(null);

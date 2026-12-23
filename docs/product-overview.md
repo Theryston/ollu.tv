@@ -35,6 +35,8 @@ A real confirmed Match starts one private Conversation linked to both Guest Iden
 
 Text keeps the chat open. Voice and Video start with chat closed on phones and open on wider screens. Guests can send up to 2,000 characters, including emojis and line breaks, even while a call is starting. Each message receives its place in Conversation History and a server timestamp before the sender sees a check. A retry uses the original message identifier and stays in that Conversation.
 
+Guests can preview and send one photo or video with each message. Photos can be up to 10 MB. Videos can be up to 100 MB and two minutes long. Either participant can reopen a regular attachment during the same active Conversation. Changing partners ends access to previous attachments.
+
 One check means the server saved the message. Two checks mean the recipient's controlling tab received it. The checks become highlighted when the message is visible in the open chat with that tab in the foreground. Reading a message leaves its attachment unopened. With the chat closed, only the unread count appears on the chat button. New messages do not play a sound or open the panel.
 
 ## Moderation

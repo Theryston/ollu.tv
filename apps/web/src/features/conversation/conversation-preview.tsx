@@ -1,6 +1,6 @@
 import type { ConversationScope, MatchPartner, Mode } from "@ollu/contracts";
 import {
-  Flag, LogOut, MessageSquareMore, Mic, Phone, SkipForward, Video, Volume2,
+  Flag, LogOut, MessageSquareMore, Mic, MicOff, Phone, SkipForward, Video, Volume2, VolumeX,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -13,6 +13,7 @@ import { Wordmark } from "@/components/wordmark";
 import { countryName } from "@/features/presence/location-name";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
+import type { CallView } from "./call-session";
 import { CallStage } from "./call-stage";
 import { useCall } from "./use-call";
 import { ChatPanel, type Message } from "./chat-panel";
@@ -120,32 +121,41 @@ function PreviewHeader({ mode, demo, partner, leave }: Pick<PreviewProps, "mode"
 }
 
 type DockProps = Pick<PreviewProps, "mode" | "next" | "leave"> & {
+  call?: CallView;
   open: boolean;
   unread: number;
   toggleChat: () => void;
 };
 
-function CallControls({ mode, open, unread, toggleChat, next, leave }: DockProps) {
+function CallControls({ call, mode, open, unread, toggleChat, next, leave }: DockProps) {
   const t = useTranslations("conversation");
   const search = useTranslations("home.search");
   const EndIcon = mode === "text" ? LogOut : Phone;
   const toggle = !open && unread ? t("unread", { count: unread }) : t(open ? "hide" : "show");
+  const unavailable = call?.microphoneState === "unavailable";
+  const muted = call?.microphoneState === "muted";
+  const mic = t(unavailable ? "retryMicrophone" : muted ? "unmuteMic" : "mic");
+  const MicIcon = unavailable || muted ? MicOff : Mic;
+  const SoundIcon = call?.soundMuted ? VolumeX : Volume2;
+  const sound = t(call?.soundMuted ? "unmuteSpeaker" : "speaker");
   const iconButton = "size-11 bg-card shadow-none disabled:opacity-80 @[550px]:size-12";
 
   return (
     <div data-enter className="flex items-center justify-center gap-2 @max-[450px]:flex-col @[550px]:gap-3 [&_button]:rounded-lg">
       {mode !== "text" && (
         <div className="flex gap-2 @[450px]:mr-2 @[450px]:border-r @[450px]:pr-4 @[550px]:gap-3">
-          <Button size="icon" variant="outline" className={iconButton} disabled aria-label={t("mic")}>
-            <Mic aria-hidden className="size-[19px]" />
+          <Button size="icon" variant="outline" className={cn(iconButton, (unavailable || muted) && "text-destructive")}
+            disabled={!call?.toggleMicrophone} onClick={call?.toggleMicrophone} aria-label={mic} title={mic}>
+            <MicIcon aria-hidden className="size-[19px]" />
           </Button>
           {mode === "video" && (
             <Button size="icon" variant="outline" className={iconButton} disabled aria-label={t("camera")}>
               <Video aria-hidden className="size-[19px]" />
             </Button>
           )}
-          <Button size="icon" variant="outline" className={iconButton} disabled aria-label={t("speaker")}>
-            <Volume2 aria-hidden className="size-[19px]" />
+          <Button size="icon" variant="outline" className={cn(iconButton, call?.soundMuted && "text-destructive")}
+            disabled={!call?.toggleSound} onClick={call?.toggleSound} aria-label={sound} title={sound}>
+            <SoundIcon aria-hidden className="size-[19px]" />
           </Button>
           <Button size="icon" variant="outline" onClick={toggleChat} aria-expanded={open}
             className={cn(iconButton, "relative", open && "border-selected-border bg-accent text-primary dark:border-selected-border dark:bg-accent")}
@@ -245,7 +255,17 @@ export function ConversationPreview({
           </>
         )}
         <div className="@container mt-(--gap) max-[800px]:col-span-full">
-          <CallControls unread={chat.unread} mode={mode} open={open} toggleChat={() => setChatChoice(!open)} next={next} leave={leave} />
+          {call && (
+            <div role="status" className="flex flex-wrap justify-center gap-x-3 text-center text-xs text-muted-foreground [&>span]:pb-2">
+              {call.microphoneState === "pending" && <span>{t("micPending")}</span>}
+              {call.remoteMicrophoneState === "pending" && <span>{t("remoteMicPending")}</span>}
+              {call.microphoneState === "muted" && <span>{t("micMuted")}</span>}
+              {call.remoteMicrophoneState === "muted" && <span>{t("remoteMicMuted")}</span>}
+              {call.microphoneState === "unavailable" && <span>{t("micUnavailable")}</span>}
+              {call.remoteMicrophoneState === "unavailable" && <span>{t("remoteMicUnavailable")}</span>}
+            </div>
+          )}
+          <CallControls call={call} unread={chat.unread} mode={mode} open={open} toggleChat={() => setChatChoice(!open)} next={next} leave={leave} />
         </div>
       </div>
       {failed && <p role="alert" className="pt-2 text-center text-sm text-destructive">{search("actionFailed")}</p>}

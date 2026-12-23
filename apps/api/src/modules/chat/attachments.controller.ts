@@ -1,10 +1,10 @@
 import {
   BadRequestException, Body, Controller, ForbiddenException, Header, Headers, HttpCode,
-  Post, ServiceUnavailableException, StreamableFile, UploadedFile, UseInterceptors,
+  PayloadTooLargeException, Post, ServiceUnavailableException, StreamableFile, UnprocessableEntityException, UploadedFile, UseInterceptors,
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import {
-  openAttachmentSchema, photoLimit, uploadAttachmentSchema,
+  openAttachmentSchema, videoLimit, uploadAttachmentSchema,
   type ChatSendReply, type OpenAttachment, type UploadAttachment,
 } from "@ollu/contracts";
 import type { IncomingHttpHeaders } from "node:http";
@@ -12,6 +12,7 @@ import { ZodValidationPipe } from "../../shared/http/zod-validation.pipe.js";
 import { ResolveGuestService } from "../guests/services/resolve-guest.service.js";
 import { OpenAttachmentService } from "./services/open-attachment.service.js";
 import { SendMessageService } from "./services/send-message.service.js";
+import { VideoTooLong } from "./video.js";
 
 @Controller("chat/attachments")
 export class AttachmentsController {
@@ -24,7 +25,7 @@ export class AttachmentsController {
   @Post()
   @HttpCode(200)
   @Header("Cache-Control", "private, no-store")
-  @UseInterceptors(FileInterceptor("file", { limits: { files: 1, fileSize: photoLimit + 1, fields: 5, fieldSize: 10_000 } }))
+  @UseInterceptors(FileInterceptor("file", { limits: { files: 1, fileSize: videoLimit + 1, fields: 5, fieldSize: 10_000 } }))
   async upload(
     @Headers() headers: IncomingHttpHeaders,
     @Body(new ZodValidationPipe(uploadAttachmentSchema)) input: UploadAttachment,
@@ -33,9 +34,13 @@ export class AttachmentsController {
     const guest = await this.resolveGuest.execute(headers);
     if (!guest) throw new ForbiddenException();
     if (!file?.buffer.length) throw new BadRequestException();
+    if (file.buffer.length > videoLimit) throw new PayloadTooLargeException();
     const { tab, ...command } = input;
     const reply = await this.send.execute({ id: guest.id, tab }, command, file.buffer)
-      .catch(() => { throw new ServiceUnavailableException(); });
+      .catch((error: unknown) => {
+        if (error instanceof VideoTooLong) throw new UnprocessableEntityException("Video exceeds two minutes");
+        throw new ServiceUnavailableException();
+      });
     if (reply.ok) return reply;
     if (reply.reason === "invalid") throw new BadRequestException();
     if (reply.reason === "stale") throw new ForbiddenException();

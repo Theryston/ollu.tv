@@ -1,5 +1,5 @@
-import { chatTextLimit, chatTextSchema, photoLimit, photoTypes } from "@ollu/contracts";
-import { ImagePlus, SendHorizontal, Smile, X } from "lucide-react";
+import { chatTextLimit, chatTextSchema, photoLimit, photoTypes, videoDurationLimit, videoLimit, videoTypes } from "@ollu/contracts";
+import { Paperclip, SendHorizontal, Smile, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -7,33 +7,40 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
-import { Photo } from "./attachment-viewer";
+import type { AttachmentIssue } from "./attachments";
+import type { SendChat } from "./use-chat";
+import { AttachmentMedia } from "./attachment-viewer";
 
+const formats = [...photoTypes, ...videoTypes];
 const emojis = ["👋", "😊", "😂", "🥰", "😎", "😮", "😢", "🤔", "😅", "🤣", "👍", "🙌", "❤️", "🔥", "✨"];
 
-export function Composer({ send }: { send?: (text: string, clientId?: string, file?: File) => boolean }) {
+export function Composer({ send }: { send?: SendChat }) {
   const t = useTranslations("conversation");
   const input = useRef<HTMLTextAreaElement>(null);
   const cursor = useRef<number | null>(null);
   const hint = useId();
   const [draft, setDraft] = useState("");
+  const selection = useRef(0);
   const picker = useRef<HTMLInputElement>(null);
-  const [photo, setPhoto] = useState<File>();
+  const [attachment, setAttachment] = useState<File>();
+  const video = attachment?.type.startsWith("video/");
   const [loaded, setLoaded] = useState(false);
-  const [issue, setIssue] = useState<"invalidPhoto" | "onePhoto" | "largePhoto">();
+  const [issue, setIssue] = useState<AttachmentIssue | "oneAttachment" | "largePhoto">();
   const tooLong = [...draft].length > chatTextLimit;
-  const ready = !!send && (!photo || loaded) && (photo && !draft.trim() && !tooLong || chatTextSchema.safeParse(draft).success);
+  const ready = !!send && (!attachment || loaded) && (attachment && !draft.trim() && !tooLong || chatTextSchema.safeParse(draft).success);
 
   function select(files: FileList | null) {
     setLoaded(false);
     setIssue(undefined);
-    setPhoto(undefined);
+    setAttachment(undefined);
     if (!files?.length) return;
-    if (files.length > 1) return setIssue("onePhoto");
+    selection.current++;
+    if (files.length > 1) return setIssue("oneAttachment");
     const file = files.item(0);
-    if (!file || !file.size || !photoTypes.some((mime) => mime === file.type)) return setIssue("invalidPhoto");
-    if (file.size > photoLimit) return setIssue("largePhoto");
-    setPhoto(file);
+    if (!file || !file.size || !formats.some((mime) => mime === file.type)) return setIssue("invalidAttachment");
+    if (file.type.startsWith("image/") && file.size > photoLimit) return setIssue("largePhoto");
+    if (file.size > videoLimit) return setIssue("largeVideo");
+    setAttachment(file);
   }
 
   function insert(emoji: string) {
@@ -47,26 +54,40 @@ export function Composer({ send }: { send?: (text: string, clientId?: string, fi
   return (
     <form className="mx-2 mb-2 lg:mx-4 lg:mb-4" onSubmit={(event) => {
       event.preventDefault();
-      if (ready && send(draft.trim() ? draft : "", undefined, photo)) {
+      const version = selection.current;
+      const recover = (reason: AttachmentIssue) => {
+        // A late rejection must never overwrite a newer draft.
+        if (!input.current || input.current.value || selection.current !== version) return false;
+        setIssue(reason);
+        setDraft(draft);
+        return true;
+      };
+      if (ready && send(draft.trim() ? draft : "", undefined, attachment, attachment ? recover : undefined)) {
         select(null);
         setDraft("");
         input.current?.focus();
       }
     }}>
-      <input hidden type="file" ref={picker} accept={photoTypes.join(",")} disabled={!send}
+      <input hidden type="file" ref={picker} accept={formats.join(",")} disabled={!send}
         onChange={(event) => {
           select(event.currentTarget.files);
           event.currentTarget.value = "";
         }} />
       {issue && <p role="alert" className="mb-1 text-sm text-destructive">{t(issue)}</p>}
-      {photo && (
+      {attachment && (
         <div className="mb-2 flex min-w-0 items-center gap-2 rounded-lg border bg-muted p-1.5">
-          <Photo file={photo} alt={t("previewPhoto")} className="h-[clamp(44px,10dvh,100px)] max-w-[45%] rounded-md object-contain"
-            onLoad={() => setLoaded(true)}
-            onError={() => { setPhoto(undefined); setIssue("invalidPhoto"); }} />
-          <span className="text-sm font-medium">{t("photo")}</span>
+          <AttachmentMedia file={attachment} alt={t(video ? "previewVideo" : "previewPhoto")}
+            className="h-[clamp(60px,12dvh,112px)] max-w-[55%] rounded-md object-contain"
+            onLoad={(seconds) => {
+              if (seconds !== undefined && Number.isFinite(seconds) && seconds > videoDurationLimit) {
+                setAttachment(undefined);
+                setIssue("longVideo");
+              } else setLoaded(true);
+            }}
+            onError={() => { setAttachment(undefined); setIssue("invalidAttachment"); }} />
+          <span className="text-sm font-medium">{t(video ? "video" : "photo")}</span>
           <Button type="button" size="icon" className="ml-auto size-11" variant="ghost"
-            aria-label={t("removePhoto")} onClick={() => { select(null); input.current?.focus(); }}>
+            aria-label={t(video ? "removeVideo" : "removePhoto")} onClick={() => { select(null); input.current?.focus(); }}>
             <X aria-hidden />
           </Button>
         </div>
@@ -78,8 +99,8 @@ export function Composer({ send }: { send?: (text: string, clientId?: string, fi
       )}
       <div className="flex items-center gap-1 rounded-lg border border-input/65 bg-background p-1 text-muted-foreground lg:p-1.5 [&_button]:size-11">
         <Button type="button" size="icon" variant="ghost" disabled={!send}
-          aria-label={t(send ? "attachPhoto" : "attach")} onClick={() => picker.current?.click()}>
-          <ImagePlus aria-hidden className="size-[19px]" />
+          aria-label={t("attach")} onClick={() => picker.current?.click()}>
+          <Paperclip aria-hidden className="size-[19px]" />
         </Button>
         <Textarea ref={input} rows={1} disabled={!send} value={draft}
           className="max-h-[min(24dvh,96px)] min-h-10 w-0 min-w-0 flex-1 resize-none border-0 px-1 text-foreground shadow-none dark:bg-transparent"
