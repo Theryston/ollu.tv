@@ -11,14 +11,15 @@ The [local Conversation milestone](https://github.com/Theryston/ollu.tv/issues/3
 - [x] Show live presence on the interactive globe with a 2D fallback.
 - [x] Let Guests select any [available country](adr/0001-matchmaking-by-country-room.md#country-availability) from the menu or map.
 - [x] Verify the [globe and search controls](matchmaking-globe.md) on desktop and with emulated touch input.
-- [ ] Measure the 30 fps target on a [physical phone](globe-performance.md#reproduce-on-a-phone).
 
 ## 2. Identity and entry
 
+In the first public release, everyone joins Conversations as a [Guest](adr/0004-guest-identity-and-abuse-signals.md). Public registration and recovery of a Guest Identity on another device are out of scope.
+
 - [x] Issue a Guest Identity on the server without requiring an email address or invitation.
 - [x] Save the first successful 18+ confirmation and check it across tabs, visits and Modes.
-- [ ] Support optional Accounts that can be recovered on another device.
-- [ ] Restrict dashboard access to authorized Administrators.
+- [ ] Let Administrators sign in with an email address and password.
+- [ ] Restrict the `/admin` dashboard and its API to signed-in Accounts with Administrator privileges.
 - [ ] Implement the [abuse signals](adr/0004-guest-identity-and-abuse-signals.md) using FingerprintJS and IP addresses.
 - [x] Link Conversations to both Guest Identities.
 - [ ] Link moderation decisions to the identity issued by the service.

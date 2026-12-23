@@ -124,4 +124,4 @@ Both projections use the same approximate city markers. Keep one [country point]
 
 The globe targets [30 fps during movement](../../docs/globe-performance.md). Draw up to 192 markers plus the viewer, or 96 plus the viewer below 470 px of map width. If visible camera movement falls below the target for 1.2 seconds, reduce pixel density, remove point glow and keep up to 12 cities in the selected country and one marker per other country. A second slow interval switches to Canvas 2D. Preserve the viewer's marker, location and group totals, camera and controls throughout.
 
-Use these foundations for subsequent screens. The detailed layouts for Accounts and moderation are open.
+Use these foundations for subsequent screens. The detailed layouts for Administrator sign-in and moderation are open.

@@ -10,7 +10,7 @@ Starting a conversation with a stranger should take only a few choices. A person
 - **Voice** provides an audio call with the same chat alongside it.
 - **Video** provides an audio and video call with the same chat alongside it.
 
-The first public release is for people aged 18 and over. Guests can join without an email address or invitation and choose Brazilian Portuguese or English independently of the Country Room. All Modes require age confirmation before entry. Plans for release include reporting, optional Accounts for identity recovery on another device and administrative access restricted to authorized Accounts.
+The first public release is for people aged 18 and over. All participants join as Guests without registration, an email address or an invitation. They can choose Brazilian Portuguese or English independently of the Country Room. All Modes require age confirmation before entry.
 
 The country menu and globe support all 249 ISO 3166-1 countries and territories. Visitors can choose a country with at least one person online there, including themselves. Clicking or tapping an active country updates the menu and focuses the globe. [Availability and compatibility](adr/0001-matchmaking-by-country-room.md#country-availability) are separate. A country can be available even when nobody there has chosen the visitor's country and mode.
 
@@ -59,7 +59,9 @@ Taking control in another tab preserves the same Conversation, history and accum
 
 The local build enforces active Bans. Reporting and administrative review are planned for release. Each Report will appear in the dashboard with its Conversation History. Reporting an active Conversation will end the Match. The last Conversation will remain reportable for ten minutes after it ends.
 
-An authorized Administrator must be able to review messages, recordings and labeled View-once Media in any Guest's or Account's Conversation History. Each review must log the Administrator, Conversation and timestamp. The product preference is to disclose this access in the terms of use. The official instance starts with one administrator, who intends to consult conversation history only in serious cases.
+Only Administrators will have Accounts. They will sign in with an email address and password. The server must verify that the signed-in Account has Administrator privileges before granting access to `/admin` or its API.
+
+An authorized Administrator must be able to review messages, recordings and labeled View-once Media in any Guest's Conversation History. Each review must log the Administrator, Conversation and timestamp. The product preference is to disclose this access in the terms of use. The official instance starts with one administrator, who intends to consult conversation history only in serious cases.
 
 Three valid reports from distinct people against the same participant within 30 days trigger an automatic ban. It counts toward escalation as soon as it is issued. An administrator can act on the first report. Bans apply across all rooms and modes and last 24 hours for the first ban, seven days for the second, and indefinitely for the third. Each new automatic ban requires three new reports. The administrator can reverse a ban issued in error or lift it early. A reversal removes the ban from the escalation count, and an early unban keeps it in the count. The indefinite ban screen directs the participant to request a review by email. The contact on the official instance is `devtheryston@gmail.com`.
 
@@ -88,13 +90,13 @@ All work areas are part of the first public release. The [roadmap](roadmap.md) s
 | Work area | Expected outcome |
 | --- | --- |
 | Foundation and interface | A locally runnable monorepo, responsive web application, backend, Brazilian Portuguese and English interface, and independent language and country selection. |
-| Identity and entry | Guest sessions, optional recoverable accounts, age confirmation in all three modes, and authorized administrative access. |
+| Identity and entry | Guests join without registration. One age confirmation covers all three modes. Only Administrators sign in with an email address and password. |
 | Matchmaking and chat | Queues that respect reciprocal country choices and mode, one-to-one conversations, a Next button, shared chat, and regular or view-once photos and videos. |
 | Voice, video, and recording | Calls with chat, complete audio and video as applicable to the mode, compressed HD video recordings, and upload to S3. |
 | Moderation and review | Reporting during the conversation and for ten minutes after it ends, history review, access logs, and progressive global bans with reversal and early unbanning. |
 | Installation and launch | Reproducible self-hosting, queues and recording under concurrent use, privacy and age assurance validation, and preparation for the first public release. |
 
-The local build uses PostgreSQL for Guest Identity and age confirmation, and Redis for live presence and matchmaking. Account sign-in and hosting for the official instance remain open design decisions.
+The local build uses PostgreSQL for Guest Identity and age confirmation, and Redis for live presence and matchmaking. Hosting for the official instance remains an open design decision.
 
 ## Decision records
 

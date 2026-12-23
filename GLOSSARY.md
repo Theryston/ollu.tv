@@ -1,6 +1,6 @@
 # Ollu.tv
 
-Ollu.tv connects strangers for text, voice, or video conversations in country rooms. People can join as guests or use an account.
+Ollu.tv connects strangers for text, voice, or video conversations in country rooms. Everyone joins conversations as a guest.
 
 ## Conversations
 
@@ -52,7 +52,7 @@ A photo or video sent in chat that the recipient can open once. An **Administrat
 
 **User**
 
-A person who uses Ollu.tv as a **Guest** or through an **Account**.
+A person who uses Ollu.tv as a **Guest** or an **Administrator**.
 
 **Guest**
 
@@ -64,7 +64,7 @@ An identifier assigned by Ollu.tv that links a **Guest** to their 18+ confirmati
 
 **Account**
 
-An optional identity that a person can recover to sign in to Ollu.tv on other devices.
+An identity reserved for administrative access. An **Administrator** signs in with an email address and password.
 
 **Administrator**
 
