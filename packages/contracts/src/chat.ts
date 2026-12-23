@@ -15,10 +15,16 @@ export type ChatSend = z.infer<typeof chatSendSchema>;
 
 export const photoLimit = 10 * 1024 * 1024;
 export const photoTypes = ["image/jpeg", "image/png", "image/webp"] as const;
-const attachment = z.strictObject({
+export const videoDurationLimit = 120;
+export const videoLimit = 100 * 1024 * 1024;
+export const videoTypes = ["video/webm", "video/mp4"] as const;
+const photo = z.strictObject({
   type: z.enum(photoTypes),
   bytes: z.int().positive().max(photoLimit),
 });
+const attachment = z.discriminatedUnion("type", [
+  photo, z.strictObject({ type: z.enum(videoTypes), bytes: z.int().positive().max(videoLimit) }),
+]);
 export type ChatAttachment = z.infer<typeof attachment>;
 const tab = z.string().min(1).max(128);
 const caption = z.union([z.literal(""), chatTextSchema]);
