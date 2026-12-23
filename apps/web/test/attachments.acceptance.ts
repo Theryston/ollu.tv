@@ -229,3 +229,130 @@ test("video validation identifies the failed limit and preserves the draft", asy
     await peer.close();
   }
 });
+
+test("view-once selection survives a retry and resets on the next attachment", async ({
+  page, browser, baseURL,
+}, info) => {
+  const peer = await browser.newPage({ reducedMotion: "reduce", colorScheme: "dark", viewport: page.viewportSize() });
+  try {
+    await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
+    await meet(page, peer, baseURL!);
+    const file = await photo(page);
+    const picker = page.locator('input[type="file"]');
+    const once = page.getByRole("checkbox", { name: "View once" });
+    await picker.setInputFiles(file);
+    await expect(once).not.toBeChecked();
+    await once.press("Space");
+    await expect(once).toBeChecked();
+    await expect(page.getByText(/authorized administrator/)).toBeVisible();
+    const shots = process.env.OLLU_EVIDENCE_DIR;
+    if (shots) await page.screenshot({ path: `${shots}/once-preview-${info.project.name}.png` });
+    await page.route("**/chat/attachments", (route) => route.abort(), { times: 1 });
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await page.getByRole("button", { name: "Retry send" }).click();
+    await expect(page.getByRole("listitem")).toContainText("View once");
+    await expect(page.getByRole("listitem").getByRole("button")).toHaveCount(0);
+    await expect(peer.getByRole("button", { name: "Abrir foto uma vez" })).toBeVisible();
+    await picker.setInputFiles(file);
+    await expect(once).not.toBeChecked();
+    for (const person of [page, peer]) {
+      expect(await person.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+  } finally {
+    await peer.close();
+  }
+});
+
+for (const kind of ["photo", "video"] as const) {
+  test(`a view-once ${kind} survives failed decoding and closes permanently after its first frame`, async ({
+    page, browser, baseURL,
+  }, info) => {
+    test.setTimeout(60_000);
+    const peer = await browser.newPage({ reducedMotion: "reduce", colorScheme: "dark", viewport: page.viewportSize() });
+    try {
+      await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
+      await meet(page, peer, baseURL!);
+      const clip = kind === "video";
+      const sender = clip ? peer : page;
+      const recipient = clip ? page : peer;
+      const file = clip ? video(info.outputPath("once.webm"), 2) : await photo(sender);
+      await sender.locator('input[type="file"]').setInputFiles(file);
+      const once = sender.getByRole("checkbox", { name: clip ? "Visualização única" : "View once" });
+      await expect(once).not.toBeChecked();
+      await once.click();
+      await expect(sender.getByText(clip ? /administrador autorizado/ : /authorized administrator/)).toBeVisible();
+      const shots = process.env.OLLU_EVIDENCE_DIR;
+      if (shots) await sender.screenshot({ path: `${shots}/once-${kind}-preview-${info.project.name}.png` });
+      await sender.getByRole("button", { name: clip ? "Enviar" : "Send", exact: true }).click();
+      const open = recipient.getByRole("button", { name: clip ? "Open video once" : "Abrir foto uma vez" });
+      await expect(open).toBeVisible();
+      await expect(sender.getByRole("listitem").getByRole("button")).toHaveCount(0);
+      await expect(recipient.getByRole("listitem").locator("img,video")).toHaveCount(0);
+      await recipient.bringToFront();
+      await expect(sender.getByRole("img", { name: clip ? /Mensagem lida/ : /Message read/ })).toBeVisible();
+
+      // Keep the real server reservation, response size and MIME type. Only decoding fails.
+      await recipient.route("**/chat/attachments/open", async (route) => {
+        const response = await route.fetch();
+        expect(response.status()).toBe(200);
+        await route.fulfill({ response, body: Buffer.alloc((await response.body()).length) });
+      }, { times: 1 });
+      await open.press("Enter");
+      const viewer = recipient.getByRole("dialog");
+      await viewer.getByRole("button", { name: clip ? "Try again" : "Tentar novamente" }).click({ timeout: 5_000 });
+      const frame = viewer.locator(clip ? "video" : "img");
+      await expect(frame).toBeVisible();
+      await expect(frame).toHaveJSProperty(clip ? "videoWidth" : "naturalWidth", clip ? 240 : 320);
+      if (clip) {
+        await frame.evaluate((element: HTMLVideoElement) => element.play());
+        await expect.poll(() => frame.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(0.1);
+      }
+      if (shots) await recipient.screenshot({ path: `${shots}/once-${kind}-viewer-${info.project.name}.png` });
+      await recipient.keyboard.press("Escape");
+      await expect(viewer).toHaveCount(0);
+      await expect(open).toHaveCount(0);
+      await expect(recipient.getByText(clip ? /Video · Opened/ : /Foto · Já aberta/)).toBeFocused();
+      await expect(sender.getByRole("listitem").getByRole("button")).toHaveCount(0);
+    } finally {
+      await peer.close();
+    }
+  });
+}
+
+test("closing a view-once photo while loading permits retry, then Next removes it", async ({
+  page, browser, baseURL,
+}) => {
+  const peer = await browser.newPage({ reducedMotion: "reduce", viewport: page.viewportSize() });
+  const delayed = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  try {
+    await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
+    await meet(page, peer, baseURL!);
+    await page.locator('input[type="file"]').setInputFiles(await photo(page));
+    await page.getByRole("checkbox", { name: "View once" }).click();
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const open = peer.getByRole("button", { name: "Abrir foto uma vez" });
+    await peer.route("**/chat/attachments/open", async (route) => {
+      const response = await route.fetch();
+      expect(response.status()).toBe(200);
+      started.resolve();
+      await delayed.promise;
+      await route.fulfill({ response });
+    }, { times: 1 });
+    await open.click();
+    await started.promise;
+    const viewer = peer.getByRole("dialog");
+    await expect(viewer.getByRole("status")).toBeVisible();
+    await peer.keyboard.press("Escape");
+    await expect(open).toBeFocused();
+    await open.press("Enter");
+    await expect(viewer.getByRole("img")).toBeVisible();
+    delayed.resolve();
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(viewer).toHaveCount(0);
+    await expect(open).toHaveCount(0);
+  } finally {
+    delayed.resolve();
+    await peer.close();
+  }
+});

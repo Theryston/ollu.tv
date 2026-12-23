@@ -17,7 +17,7 @@ export async function pair(context: TestContext) {
     assert.ok(conversationId);
     const scope = { conversationId, pairId };
     return {
-      ...guest, scope, url: second,
+      ...guest, scope, url: second, alternateUrl: first,
       send: async (input: object) => chatSendReplySchema.parse(
         await guest.socket.timeout(3_000).emitWithAck("chat:send", { ...scope, ...input })),
       history: async (after = 0) => chatHistoryReplySchema.parse(

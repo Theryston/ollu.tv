@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { before, test } from "node:test";
-import { chatSendReplySchema } from "@ollu/contracts";
+import { chatSendReplySchema, reservedOpeningSchema } from "@ollu/contracts";
 import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import { AppConfig } from "../src/config/config.module.js";
 import { openTab, player } from "./match-client.js";
@@ -17,22 +17,136 @@ before(() => {
 type Participant = Awaited<ReturnType<typeof pair>>[number];
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
 
-function upload(guest: Participant, clientId = randomUUID(), files: (Uint8Array | Blob)[] = [png]) {
+function upload(guest: Participant, clientId = randomUUID(), files: (Uint8Array | Blob)[] = [png], viewOnce = false) {
   const body = new FormData();
   for (const [key, value] of Object.entries({ ...guest.scope, tab: guest.socket.id!, clientId, text: "" })) {
     body.set(key, value);
   }
+  if (viewOnce) body.set("viewOnce", "true");
   for (const file of files) body.append("file", file instanceof Blob ? file : new Blob([new Uint8Array(file)], { type: "image/png" }), "photo.png");
   return fetch(new URL("/chat/attachments", guest.url), { method: "POST", headers: { cookie: guest.cookie }, body });
 }
 
-function open(guest: Participant, messageId: string) {
-  return fetch(new URL("/chat/attachments/open", guest.url), {
+function attachmentRequest(guest: Participant, messageId: string, route: string, extra: object = {}) {
+  return fetch(new URL(`/chat/attachments/${route}`, guest.url), {
     method: "POST",
     headers: { cookie: guest.cookie, "Content-Type": "application/json" },
-    body: JSON.stringify({ ...guest.scope, tab: guest.socket.id, messageId }),
+    body: JSON.stringify({ ...guest.scope, tab: guest.socket.id, messageId, ...extra }),
   });
 }
+
+function open(guest: Participant, messageId: string, openingId?: string) {
+  return attachmentRequest(guest, messageId, "open", { openingId });
+}
+
+async function sendOnce(guest: Participant, data: Buffer = png) {
+  const saved = chatSendReplySchema.parse(await (await upload(guest, randomUUID(), [data], true)).json());
+  assert.ok(saved.ok && saved.message.attachment?.viewOnce);
+  return saved.message.id;
+}
+
+test("only one concurrent recipient can reserve and fetch a view-once attachment across workers", async (context) => {
+  const [owner, peer] = await pair(context);
+  assert.ok(owner && peer);
+  const id = await sendOnce(owner);
+  assert.equal((await attachmentRequest(owner, id, "reserve")).status, 403);
+  const workers = [peer, { ...peer, url: peer.alternateUrl }];
+  const replies = await Promise.all(workers.map((guest) => attachmentRequest(guest, id, "reserve")));
+  assert.deepEqual(replies.map(({ status }) => status).sort(), [200, 403]);
+  const { openingId } = reservedOpeningSchema.parse(await replies.find((reply) => reply.ok)!.json());
+  assert.equal((await open(owner, id, openingId)).status, 403);
+  const downloads = await Promise.all(workers.map((guest) => open(guest, id, openingId)));
+  assert.deepEqual(downloads.map(({ status }) => status).sort(), [200, 403]);
+  assert.deepEqual(Buffer.from(await downloads.find((reply) => reply.ok)!.arrayBuffer()), png);
+  assert.equal((await attachmentRequest(peer, id, "reserve")).status, 403);
+});
+
+async function reserve(guest: Participant, id: string) {
+  const response = await attachmentRequest(guest, id, "reserve");
+  assert.equal(response.status, 200);
+  return reservedOpeningSchema.parse(await response.json()).openingId;
+}
+
+function finish(guest: Participant, id: string, openingId: string, action: "display" | "release") {
+  return attachmentRequest(guest, id, "finish", { openingId, action });
+}
+
+test("a failed first frame can retry, but an old attempt cannot release or display the new opening", async (context) => {
+  const [owner, peer] = await pair(context);
+  assert.ok(owner && peer);
+  const id = await sendOnce(owner, video(1));
+  const read = await peer.socket.timeout(3_000).emitWithAck("chat:receipt", { ...peer.scope, receipt: "read", ids: [id] });
+  assert.deepEqual(read, { ok: true });
+  const first = await reserve(peer, id);
+  assert.equal((await finish(peer, id, first, "display")).status, 403);
+  assert.equal((await open(peer, id, first)).status, 200);
+  assert.equal((await finish(peer, id, first, "release")).status, 200);
+  const retry = await reserve(peer, id);
+  assert.notEqual(retry, first);
+  assert.equal((await open(peer, id, first)).status, 403);
+  assert.equal((await open(peer, id, retry)).status, 200);
+  for (const action of ["display", "release"] as const) {
+    assert.equal((await finish(owner, id, retry, action)).status, 403);
+    assert.equal((await finish(peer, id, first, action)).status, 403);
+  }
+  const confirmations = await Promise.all([peer, { ...peer, url: peer.alternateUrl }]
+    .map((guest) => finish(guest, id, retry, "display")));
+  assert.deepEqual(confirmations.map(({ status }) => status).sort(), [200, 403]);
+  assert.equal((await finish(peer, id, retry, "release")).status, 403);
+  for (const guest of [owner, peer]) {
+    assert.equal((await attachmentRequest(guest, id, "reserve")).status, 403);
+    assert.equal((await open(guest, id, retry)).status, 403);
+  }
+  const history = await peer.history();
+  assert.ok(history.ok);
+  const attachment = history.messages[0]?.attachment;
+  assert.ok(attachment?.viewOnce && attachment.opened);
+});
+
+test("a transferred controller can replace an unfinished attempt but cannot reopen displayed media", async (context) => {
+  const [owner, peer] = await pair(context);
+  assert.ok(owner && peer);
+  const id = await sendOnce(owner);
+  const first = await reserve(peer, id);
+  assert.equal((await open(peer, id, first)).status, 200);
+  const tab = await openTab(context, peer.url, peer.cookie, peer.group);
+  const watching = await tab.wait("matched");
+  const observer = { ...peer, socket: tab.socket };
+  assert.equal((await attachmentRequest(observer, id, "reserve")).status, 403);
+  const moved = await tab.command({ action: "transfer", version: watching.version });
+  assert.ok(moved.ok && moved.view.status === "matched");
+  const current = { ...observer, scope: { ...peer.scope, pairId: moved.view.pairId } };
+  for (const stale of [peer, current]) assert.equal((await finish(stale, id, first, "display")).status, 403);
+  const next = await reserve(current, id);
+  assert.equal((await open(current, id, next)).status, 200);
+  assert.equal((await finish(current, id, next, "display")).status, 200);
+  const back = await peer.command({ action: "transfer", version: moved.view.version });
+  assert.ok(back.ok && back.view.status === "matched");
+  const resumed = { ...peer, scope: { ...peer.scope, pairId: back.view.pairId } };
+  assert.equal((await attachmentRequest(resumed, id, "reserve")).status, 403);
+  assert.equal((await open(resumed, id, first)).status, 403);
+});
+
+test("a view-once send stays labeled in history and denies the sender access even on retry", async (context) => {
+  const [owner, peer] = await pair(context);
+  assert.ok(owner && peer);
+  const clientId = randomUUID();
+  const response = await upload(owner, clientId, [png], true);
+  assert.equal(response.status, 200);
+  const saved = chatSendReplySchema.parse(await response.json());
+  assert.ok(saved.ok);
+  assert.equal(saved.message.attachment?.viewOnce, true);
+  assert.equal((await open(owner, saved.message.id)).status, 403);
+  assert.equal((await open(peer, saved.message.id)).status, 403);
+  assert.equal((await upload(owner, clientId)).status, 400);
+  const retry = await upload(owner, clientId, [png], true);
+  assert.deepEqual(chatSendReplySchema.parse(await retry.json()), saved);
+  for (const guest of [owner, peer]) {
+    const history = await guest.history();
+    assert.ok(history.ok && history.messages.length === 1);
+    assert.deepEqual(history.messages[0]?.attachment, saved.message.attachment);
+  }
+});
 
 test("a private photo is part of the message and both participants can reopen it", async (context) => {
   const [owner, peer] = await pair(context);
@@ -120,6 +234,8 @@ test("Next invalidates the original upload scope and keeps the old photo out of 
   assert.ok(owner && peer);
   const saved = chatSendReplySchema.parse(await (await upload(owner)).json());
   assert.ok(saved.ok);
+  const protectedId = await sendOnce(peer);
+  const openingId = await reserve(owner, protectedId);
   const first = await owner.wait("matched");
   const next = await owner.command({ action: "next", pairId: owner.scope.pairId });
   assert.ok(next.ok);
@@ -134,6 +250,11 @@ test("Next invalidates the original upload scope and keeps the old photo out of 
   assert.equal((await upload(owner)).status, 403);
   assert.equal((await open(owner, saved.message.id)).status, 403);
   assert.equal((await open({ ...owner, scope: { conversationId, pairId } }, saved.message.id)).status, 403);
+  for (const viewer of [owner, { ...owner, scope: { conversationId, pairId } }]) {
+    assert.equal((await open(viewer, protectedId, openingId)).status, 403);
+    assert.equal((await attachmentRequest(viewer, protectedId, "reserve")).status, 403);
+    assert.equal((await finish(viewer, protectedId, openingId, "display")).status, 403);
+  }
   const history = await owner.socket.timeout(3_000).emitWithAck("chat:history", { conversationId, pairId, after: 0 });
   assert.deepEqual(history, { ok: true, messages: [], more: false });
 });

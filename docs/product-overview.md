@@ -47,7 +47,9 @@ Voice and Video withhold transmission and pause the call timer until the recorde
 
 Each report appears in the dashboard with the conversation history, including messages. Reporting an active conversation ends the match. Participants can report their last conversation for up to ten minutes after it ends. The administrator can open any conversation in an account or guest's history and review its messages and any recording. The system automatically logs who accessed each conversation and when. The official instance starts with one administrator, who intends to consult conversation history only in serious cases.
 
-The recipient can open a view-once photo or video once. The administrator can reopen it in the dashboard, where it remains labeled as view-once. The product preference is to explain this rule in the terms of use.
+Each new photo or video defaults to regular sharing. The sender can select **View once** in the preview, which explains that an authorized Administrator may review the file later. The sender cannot reopen it after sending. The recipient can display it once across tabs and devices. A failure before the first image or video frame loads allows a retry. Once displayed, closing the viewer ends access.
+
+The file stays labeled as view-once in Conversation History. Future administrative review requires authorization and a separate audit record for each access. The product preference is to explain this rule in the terms of use.
 
 Three valid reports from distinct people against the same participant within 30 days trigger an automatic ban. It counts toward escalation as soon as it is issued. An administrator can act on the first report. Bans apply across all rooms and modes and last 24 hours for the first ban, seven days for the second, and indefinitely for the third. Each new automatic ban requires three new reports. The administrator can reverse a ban issued in error or lift it early. A reversal removes the ban from the escalation count, and an early unban keeps it in the count. The indefinite ban screen directs the participant to request a review by email. The contact on the official instance is `devtheryston@gmail.com`.
 
