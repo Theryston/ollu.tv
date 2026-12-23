@@ -15,6 +15,7 @@ export const callRecordings = pgTable("call_recordings", {
   roomSid: text("room_sid").unique(),
   egressId: text("egress_id").unique(),
   elapsedMs: bigint("elapsed_ms", { mode: "number" }).notNull().default(0),
+  retryUntil: timestamp("retry_until", { withTimezone: true }),
   runtime: jsonb("runtime").$type<CallRuntime>(),
   leaseUntil: timestamp("lease_until", { withTimezone: true }),
   retiredAt: timestamp("retired_at", { withTimezone: true }),

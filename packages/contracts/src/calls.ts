@@ -8,6 +8,7 @@ export type CameraState = z.infer<typeof cameraState>;
 
 const track = z.string().regex(/^TR_[a-zA-Z0-9_-]{1,100}$/);
 export const callSyncSchema = conversationScopeSchema.extend({
+  retryAttemptId: z.uuidv7().optional(),
   participant: z.strictObject({
     attemptId: z.uuidv7(),
     connected: z.boolean(),
@@ -17,7 +18,7 @@ export const callSyncSchema = conversationScopeSchema.extend({
     camera: track.optional(),
     cameraState: cameraState.optional(),
   }).optional(),
-});
+}).refine(command => !command.participant || !command.retryAttemptId);
 export type CallSync = z.infer<typeof callSyncSchema>;
 
 export const callReplySchema = z.discriminatedUnion("ok", [
@@ -29,6 +30,7 @@ export const callReplySchema = z.discriminatedUnion("ok", [
     remoteMicrophoneState: microphoneState.optional(),
     remoteCameraState: cameraState.optional(),
     connection: z.strictObject({ url: z.url({ protocol: /^wss?$/ }), token: z.string().min(1) }).optional(),
+    retryAllowed: z.literal(true).optional(),
     publish: z.boolean(),
     released: z.array(track),
     validForMs: z.int().nonnegative(),

@@ -11,6 +11,7 @@ export type Progress = {
 };
 export type CallRuntime = Binding & {
   mode: "voice" | "video";
+  recovering?: boolean;
   identities: [string, string];
   first?: Pulse;
   second?: Pulse;
@@ -18,3 +19,4 @@ export type CallRuntime = Binding & {
 };
 
 export const approvalMs = 1_500;
+export const retryMs = 30_000;

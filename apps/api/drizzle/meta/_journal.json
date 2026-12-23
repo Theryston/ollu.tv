@@ -78,6 +78,20 @@
       "when": 1798030730346,
       "tag": "0010_message-receipts",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798031890329,
+      "tag": "0011_recording-recovery",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798032058650,
+      "tag": "0012_view-once-media",
+      "breakpoints": true
     }
   ]
 }

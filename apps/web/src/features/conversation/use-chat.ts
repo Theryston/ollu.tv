@@ -12,15 +12,16 @@ import { fetchAttachment, InvalidAttachment, uploadAttachment, type AttachmentIs
 export type ConversationSocket = RefObject<Socket | null>;
 
 type RecoverCaption = (issue: AttachmentIssue) => boolean;
-export type SendChat = (text: string, clientId?: string, file?: File, recover?: RecoverCaption) => boolean;
-type Submission = { input: ChatSend; tab: string; file?: File; signal: AbortSignal; recover?: RecoverCaption };
+type DraftMedia = { file: File; viewOnce: boolean };
+export type SendChat = (text: string, clientId?: string, media?: DraftMedia, recover?: RecoverCaption) => boolean;
+type Submission = { input: ChatSend; tab: string; media?: DraftMedia; signal: AbortSignal; recover?: RecoverCaption };
 
 export type Unsent = {
   id: string;
   from: "self";
   text: string;
   state: "pending" | "failed";
-  file?: File;
+  media?: DraftMedia;
   progress?: number;
   invalid?: AttachmentIssue;
   recover?: RecoverCaption;
@@ -74,7 +75,9 @@ export function useChat(socket?: ConversationSocket, scope?: ConversationScope, 
           const current = cache.getQueryData<ChatMessage[]>(queryKey);
           return messages.map((message, index) => {
             const known = current?.[index];
-            if (known?.id !== message.id || known.receipt === "saved" || message.receipt === "read") return message;
+            if (known?.id !== message.id) return message;
+            if (known.attachment?.opened && !message.attachment?.opened) message = { ...message, attachment: known.attachment };
+            if (known.receipt === "saved" || message.receipt === "read") return message;
             return { ...message, receipt: known.receipt };
           });
         }
@@ -112,14 +115,14 @@ export function useChat(socket?: ConversationSocket, scope?: ConversationScope, 
     networkMode: "always",
     gcTime: 0,
     scope: { id: `chat:${conversationId}` },
-    mutationFn: async ({ input, tab, file, signal }: Submission) => {
+    mutationFn: async ({ input, tab, media, signal }: Submission) => {
       signal.throwIfAborted();
       const client = socket?.current;
       if (!client?.connected || client.id !== tab) throw new Error("Chat disconnected");
       const update = (progress: number) => setOutbox((current) => current.map((item) =>
         item.id === input.clientId ? { ...item, progress } : item));
-      const reply = chatSendReplySchema.parse(file
-        ? await uploadAttachment({ ...input, tab }, file, signal, update)
+      const reply = chatSendReplySchema.parse(media
+        ? await uploadAttachment({ ...input, tab, ...(media.viewOnce && { viewOnce: "true" }) }, media.file, signal, update)
         : await client.timeout(5_000).emitWithAck("chat:send", input));
       signal.throwIfAborted();
       if (!reply.ok || client.id !== tab || reply.message.clientId !== input.clientId ||
@@ -133,7 +136,7 @@ export function useChat(socket?: ConversationSocket, scope?: ConversationScope, 
         return;
       }
       setOutbox((current) => current.map((item) => item.id === input.clientId
-        ? { ...item, state: "failed", invalid, file: invalid ? undefined : item.file }
+        ? { ...item, state: "failed", invalid, media: invalid ? undefined : item.media }
         : item));
     },
     onSuccess: (message) => {
@@ -147,23 +150,31 @@ export function useChat(socket?: ConversationSocket, scope?: ConversationScope, 
     },
   });
 
-  function send(text: string, clientId: string = crypto.randomUUID(), file?: File, recover?: RecoverCaption) {
+  function send(text: string, clientId: string = crypto.randomUUID(), media?: DraftMedia, recover?: RecoverCaption) {
     const tab = socket?.current?.id;
     const signal = authority.current;
     if (!scope || !tab || !signal || signal.aborted) return false;
-    const pending: Unsent = { id: clientId, text, file, recover, from: "self", state: "pending" };
+    const pending: Unsent = { id: clientId, text, media, recover, from: "self", state: "pending" };
     setOutbox((current) => [...current.filter((item) => item.id !== clientId), pending]);
-    mutate({ input: { ...scope, text, clientId }, tab, file, signal, recover });
+    mutate({ input: { ...scope, text, clientId }, tab, media, signal, recover });
     return true;
   }
 
   const open: OpenMedia = async (messageId, attachment, signal) => {
     const client = socket?.current;
     const tab = client?.id;
-    if (!scope || !client?.connected || !tab) throw new Error("No active Conversation");
-    const file = await fetchAttachment({ ...scope, messageId, tab }, attachment, signal);
-    if (client.id !== tab) throw new Error("No active Conversation");
-    return file;
+    const active = authority.current;
+    if (!scope || !client?.connected || !tab || !active) throw new Error("No active Conversation");
+    const lifetime = AbortSignal.any([active, signal]);
+    const media = await fetchAttachment({ ...scope, messageId, tab }, attachment, lifetime, () => {
+      cache.setQueryData<ChatMessage[]>(queryKey, (messages) => messages?.map((message) =>
+        message.id === messageId ? { ...message, attachment: { ...attachment, opened: true } } : message));
+    });
+    if (client.id !== tab || lifetime.aborted) {
+      await media.release?.();
+      throw new Error("No active Conversation");
+    }
+    return media;
   };
 
   // A peer's reply or a history refresh may settle an uncertain send before its acknowledgment.

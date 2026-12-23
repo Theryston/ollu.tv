@@ -1,0 +1,77 @@
+import { expect, test } from "@playwright/test";
+import { downloadRecording, recordingFor } from "../../api/test/recorded-call";
+import { holdReadiness } from "../../api/test/recorder-hold";
+import { inspect, toneDurations } from "../../../packages/media-test/inspect";
+import { enter } from "./match-helpers";
+import { hears, supplyMicrophone, token } from "./call-helpers";
+
+test("Voice holds transmission through a 30-second outage and both Guests can retry the same call once", async ({
+  page, browser, baseURL, isMobile,
+}, info) => {
+  test.setTimeout(115_000);
+  const peer = await browser.newPage({ viewport: page.viewportSize(), colorScheme: "dark", reducedMotion: "reduce" });
+  let release: (() => Promise<void>) | undefined;
+  try {
+    await supplyMicrophone(page, true);
+    await supplyMicrophone(peer, false);
+    await Promise.all([
+      enter(page, baseURL!, "en", "PL", "CZ", "voice"),
+      enter(peer, baseURL!, "pt-br", "CZ", "PL", "voice"),
+    ]);
+    const first = await token(page);
+    const second = await token(peer);
+    const recordings = () => recordingFor(first, second);
+    await expect.poll(async () => (await recordings())[0]?.room_sid, { intervals: [50], timeout: 10_000 }).toBeTruthy();
+    const [initial] = await recordings();
+    release = await holdReadiness(initial!.room_sid!);
+    await expect(page.getByText("Recording paused", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(peer.getByText("Gravação pausada", { exact: true })).toBeVisible();
+    for (const guest of [page, peer]) {
+      await expect(guest.getByRole("timer")).toHaveText("00:00");
+      await expect(guest.locator("audio")).toHaveCount(0);
+      if (isMobile) await guest.getByRole("button", { name: /Show chat|Mostrar chat/ }).click();
+    }
+    await page.getByRole("textbox").fill("Chat during startup");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(peer.getByRole("listitem")).toContainText("Chat during startup");
+    const retry = page.getByRole("button", { name: "Try call again" });
+    const again = peer.getByRole("button", { name: "Tentar ligar de novo" });
+    await expect(retry).toHaveCount(0);
+    await expect(retry).toBeVisible({ timeout: 35_000 });
+    expect(Date.now() - initial!.created_at.getTime()).toBeGreaterThanOrEqual(29_900);
+    await expect(again).toBeVisible();
+    await release();
+    const shots = process.env.OLLU_EVIDENCE_DIR;
+    if (shots) {
+      await page.screenshot({ path: `${shots}/retry-${info.project.name}.png` });
+      await peer.screenshot({ path: `${shots}/retry-dark-${info.project.name}.png` });
+    }
+    await expect.poll(async () => (await recordings())[0]?.status, { timeout: 20_000 }).toBe("incomplete");
+    expect(await recordings()).toHaveLength(1);
+    for (const guest of [page, peer]) {
+      await expect(guest.getByRole("timer")).toHaveText("00:00");
+      expect(await guest.evaluate(() => window.syntheticMic?.readyState)).toBe("ended");
+    }
+    await Promise.all([retry.press("Enter"), again.press("Space")]);
+    await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(peer.getByText("Gravando", { exact: true })).toBeVisible();
+    await Promise.all([expect.poll(() => hears(page, 880)).toBe(true), expect.poll(() => hears(peer, 440)).toBe(true)]);
+    await expect(peer.getByRole("listitem")).toContainText("Chat during startup");
+    await expect(page.getByRole("timer")).toHaveText(/00:0[3-9]/);
+    await page.getByRole("button", { name: "Leave", exact: true }).click();
+    await expect.poll(async () => (await recordings()).map(row => row.status),
+      { timeout: 30_000 }).toEqual(["incomplete", "complete"]);
+    const [paused, resumed] = await recordings();
+    expect(resumed!.conversation_id).toBe(initial!.conversation_id);
+    expect(resumed!.room_sid).not.toBe(initial!.room_sid);
+    const before = info.outputPath("paused.ogg");
+    const after = info.outputPath("resumed.ogg");
+    await downloadRecording(paused!.object_key, before);
+    await downloadRecording(resumed!.object_key, after);
+    expect(toneDurations(before, [1200, 1600, 440, 880])).toEqual([0, 0, 0, 0]);
+    inspect(after, false);
+  } finally {
+    await release?.();
+    await peer.close();
+  }
+});

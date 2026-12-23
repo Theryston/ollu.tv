@@ -1,11 +1,13 @@
 import {
-  chatSendReplySchema, type ChatAttachment, type OpenAttachment, type UploadAttachment,
+  chatSendReplySchema, finishOpeningReplySchema, reservedOpeningSchema,
+  type ChatAttachment, type FinishOpening, type OpenAttachment, type ReserveAttachment, type UploadAttachment,
 } from "@ollu/contracts";
-import { baseUrl } from "@/lib/api";
+import { baseUrl, requestJson } from "@/lib/api";
 
-export type OpenMedia = (id: string, attachment: ChatAttachment, signal: AbortSignal) => Promise<Blob>;
+type LoadedMedia = { file: Blob; display?: () => Promise<void>; release?: () => Promise<void> };
+export type OpenMedia = (id: string, attachment: ChatAttachment, signal: AbortSignal) => Promise<LoadedMedia>;
 
-export async function fetchAttachment(input: OpenAttachment, attachment: ChatAttachment, signal: AbortSignal) {
+async function download(input: OpenAttachment, attachment: ChatAttachment, signal: AbortSignal) {
   const response = await fetch(`${baseUrl}/chat/attachments/open`, {
     method: "POST", credentials: "include", cache: "no-store", signal,
     headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
@@ -14,6 +16,45 @@ export async function fetchAttachment(input: OpenAttachment, attachment: ChatAtt
   const file = await response.blob();
   if (file.size !== attachment.bytes || file.type !== attachment.type) throw new Error("Invalid attachment");
   return file;
+}
+
+export async function fetchAttachment(
+  input: ReserveAttachment, attachment: ChatAttachment, signal: AbortSignal, onDisplayed: () => void,
+): Promise<LoadedMedia> {
+  signal.throwIfAborted();
+  if (!attachment.viewOnce) return { file: await download(input, attachment, signal) };
+
+  // Even if the viewer closes during reservation, collect the id so we can release just that attempt.
+  const post = { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" } } as const;
+  const { openingId } = await requestJson("/chat/attachments/reserve", reservedOpeningSchema, {
+    ...post, body: JSON.stringify(input), signal: AbortSignal.timeout(8_000),
+  });
+  const finish = (action: FinishOpening["action"]) => requestJson("/chat/attachments/finish", finishOpeningReplySchema, {
+    ...post, body: JSON.stringify({ ...input, openingId, action } satisfies FinishOpening),
+    signal: action === "release" ? AbortSignal.timeout(8_000) : AbortSignal.any([signal, AbortSignal.timeout(8_000)]),
+  });
+  let released: Promise<void> | undefined;
+  function release() {
+    signal.removeEventListener("abort", release);
+    // An abandoned opening also expires server-side if the connection is gone.
+    return released ??= finish("release").then(() => {}, () => {});
+  }
+  async function display() {
+    signal.throwIfAborted();
+    await finish("display");
+    signal.removeEventListener("abort", release);
+    signal.throwIfAborted();
+    onDisplayed();
+  }
+  signal.addEventListener("abort", release, { once: true });
+  try {
+    signal.throwIfAborted();
+    const file = await download({ ...input, openingId }, attachment, AbortSignal.any([signal, AbortSignal.timeout(115_000)]));
+    return { file, display, release };
+  } catch (error) {
+    await release();
+    throw error;
+  }
 }
 
 export type AttachmentIssue = "invalidAttachment" | "largeVideo" | "longVideo";

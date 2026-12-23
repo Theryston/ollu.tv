@@ -2,6 +2,8 @@ import { Module } from "@nestjs/common";
 import { GuestsModule } from "../guests/guests.module.js";
 import { AttachmentStorage } from "./attachment-storage.js";
 import { AttachmentsController } from "./attachments.controller.js";
+import { FinishOpeningService } from "./services/finish-opening.service.js";
+import { ReserveAttachmentService } from "./services/reserve-attachment.service.js";
 import { OpenAttachmentService } from "./services/open-attachment.service.js";
 import { MatchmakingModule } from "../matchmaking/matchmaking.module.js";
 import { ChatNotifications } from "./chat-notifications.js";
@@ -15,7 +17,8 @@ import { SendMessageService } from "./services/send-message.service.js";
   imports: [MatchmakingModule, GuestsModule],
   controllers: [AttachmentsController],
   providers: [
-    AttachmentStorage, OpenAttachmentService, ChatNotifications, ChatGateway, ChatRepository,
+    AttachmentStorage, FinishOpeningService, ReserveAttachmentService, OpenAttachmentService,
+    ChatNotifications, ChatGateway, ChatRepository,
     AcknowledgeMessagesService, ReadChatService, SendMessageService,
   ],
 })

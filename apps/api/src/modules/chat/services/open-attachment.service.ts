@@ -14,11 +14,14 @@ export class OpenAttachmentService {
   ) {}
 
   async execute(actor: MatchActor, input: OpenAttachment) {
-    if (!await this.authorize.execute(actor, input)) return;
-    const row = await this.messages.findAttachment(input);
+    const active = await this.authorize.execute(actor, input);
+    if (!active) return;
+    const row = await this.messages.findAttachment(active.peerId, input);
     if (!row?.attachmentKey || !row.attachmentType) return;
     const data = await this.storage.read(row.attachmentKey);
-    if (!data || data.length !== row.attachmentBytes || !await this.authorize.execute(actor, input)) return;
+    if (!data || data.length !== row.attachmentBytes) return;
+    if (row.viewOnce && !await this.messages.serve(active.peerId, input)) return;
+    if (!await this.authorize.execute(actor, input)) return;
     return { data, type: row.attachmentType };
   }
 }

@@ -1,11 +1,11 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { conversations } from "../conversations/conversations.schema.js";
 import type { Database } from "../database/database.module.js";
 import { visibleRecords } from "../database/record-visibility.js";
-import type { Binding, Progress, Pulse } from "./call-runtime.js";
+import { retryMs, type Binding, type Progress, type Pulse } from "./call-runtime.js";
 import { callRecordings as records } from "./calls.schema.js";
 
 export type Recording = typeof records.$inferSelect;
@@ -20,7 +20,7 @@ export class CallsRepository {
     });
   }
 
-  claim({ actor, scope, peerTab, namespace }: Binding) {
+  claim({ actor, scope, peerTab, namespace }: Binding, retryAttemptId?: string) {
     const { conversationId } = scope;
     return this.db.transaction(async (tx) => {
       const [active] = await tx.select().from(conversations)
@@ -28,13 +28,22 @@ export class CallsRepository {
         .for("update");
       if (active?.mode !== "voice" && active?.mode !== "video") return;
       const current = await tx.query.callRecordings.findFirst({
-        where: and(eq(records.conversationId, conversationId), isNull(records.retiredAt), visibleRecords(records)),
+        where: and(eq(records.conversationId, conversationId), visibleRecords(records)),
+        orderBy: desc(records.id),
       });
-      if (current) return current;
+      // Both controllers can press Retry. Only a request for the latest
+      // expired attempt can start another window, once its room is gone.
+      if (current && !current.retiredAt) return current;
+      if (retryAttemptId && current?.id !== retryAttemptId) return current;
+      const expired = current?.retryUntil && current.retryUntil.getTime() <= Date.now();
+      if (expired && !retryAttemptId) return current;
       const [saved] = await tx.insert(records).values({
         conversationId,
+        elapsedMs: current?.elapsedMs ?? 0,
+        retryUntil: !expired && current?.retryUntil ? current.retryUntil : new Date(Date.now() + retryMs),
         runtime: {
-          actor, scope, peerTab, namespace, mode: active.mode, identities: [randomUUID(), randomUUID()], progress: {},
+          actor, scope, peerTab, namespace, mode: active.mode, recovering: !!current,
+          identities: [randomUUID(), randomUUID()], progress: {},
         },
         objectKey: `recordings/${conversationId}/${randomUUID()}.${active.mode === "video" ? "mp4" : "ogg"}`,
       }).onConflictDoNothing().returning();
@@ -61,7 +70,7 @@ export class CallsRepository {
   }
 
   async advance(record: Recording, changes: Partial<Pick<Recording,
-    "roomSid" | "egressId" | "elapsedMs" | "status" | "retiredAt">>, progress: Progress, hold = false) {
+    "roomSid" | "egressId" | "elapsedMs" | "status" | "retiredAt" | "retryUntil">>, progress: Progress, hold = false) {
     const [saved] = await this.db.update(records)
       .set({
         ...changes,

@@ -1,5 +1,5 @@
 import type { ChatAttachment, ChatReceipt } from "@ollu/contracts";
-import { integer, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, integer, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { conversations } from "../conversations/conversations.schema.js";
 import { recordColumns } from "../database/record-columns.js";
 import { users } from "../users/users.schema.js";
@@ -16,6 +16,12 @@ export const messages = pgTable("messages", {
   attachmentType: text("attachment_type").$type<ChatAttachment["type"]>(),
   attachmentBytes: integer("attachment_bytes"),
   attachmentDigest: text("attachment_digest"),
+  viewOnce: boolean("view_once").notNull().default(false),
+  openingId: uuid("opening_id"),
+  openingTab: text("opening_tab"),
+  openingExpiresAt: timestamp("opening_expires_at", { withTimezone: true }),
+  openingServed: boolean("opening_served").notNull().default(false),
+  openedAt: timestamp("opened_at", { withTimezone: true }),
 }, (table) => [
   unique("message_order").on(table.conversationId, table.sequence),
   unique("message_retry").on(table.conversationId, table.senderId, table.clientId),

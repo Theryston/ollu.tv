@@ -1,7 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import type { AcknowledgeMessages, ChatAttachment, ChatHistory, ChatSend, OpenAttachment } from "@ollu/contracts";
-import { and, eq, gt, inArray, isNull, max, or, sql } from "drizzle-orm";
+import type {
+  AcknowledgeMessages, ChatAttachment, ChatHistory, ChatSend, FinishOpening, OpenAttachment, ReserveAttachment,
+} from "@ollu/contracts";
+import { and, eq, exists, gt, inArray, isNull, lte, max, ne, or, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
 import { conversations } from "../conversations/conversations.schema.js";
 import type { Database } from "../database/database.module.js";
 import { visibleRecords } from "../database/record-visibility.js";
@@ -18,7 +21,7 @@ export type Attachment = {
 export class ChatRepository {
   constructor(@InjectDrizzle() private readonly db: Database) {}
 
-  save(senderId: string, { conversationId, clientId, text }: ChatSend, attachment?: Attachment) {
+  save(senderId: string, { conversationId, clientId, text }: ChatSend, attachment?: Attachment & { viewOnce?: boolean }) {
     return this.db.transaction(async (tx) => {
       // Serialize writes for one Conversation, including its closing transition.
       const [active] = await tx.select({ id: conversations.id }).from(conversations)
@@ -68,11 +71,61 @@ export class ChatRepository {
     });
   }
 
-  findAttachment({ conversationId, messageId }: OpenAttachment) {
-    return this.db.query.messages.findFirst({
-      where: and(visibleRecords(messages), eq(messages.conversationId, conversationId), eq(messages.id, messageId)),
-      columns: { attachmentKey: true, attachmentType: true, attachmentBytes: true },
-    });
+  private unopened(senderId: string, { conversationId, messageId }: ReserveAttachment) {
+    const active = this.db.select({ id: conversations.id }).from(conversations)
+      .where(and(eq(conversations.id, conversationId), isNull(conversations.endedAt), visibleRecords(conversations)))
+      .for("share");
+    return and(exists(active), visibleRecords(messages), eq(messages.conversationId, conversationId),
+      eq(messages.id, messageId), eq(messages.senderId, senderId), eq(messages.viewOnce, true), isNull(messages.openedAt));
+  }
+
+  async reserve(senderId: string, input: ReserveAttachment) {
+    const openingId = randomUUID();
+    const controller = `${input.tab}:${input.pairId}`;
+    // A transfer or reconnect invalidates the previous controller, even if the tab later takes back control.
+    const [reserved] = await this.db.update(messages).set({
+      openingId, openingTab: controller, openingServed: false,
+      openingExpiresAt: sql`clock_timestamp() + interval '2 minutes'`,
+    }).where(and(this.unopened(senderId, input), or(isNull(messages.openingId),
+      lte(messages.openingExpiresAt, sql`clock_timestamp()`), ne(messages.openingTab, controller))))
+      .returning({ id: messages.id });
+    if (reserved) return { openingId };
+  }
+
+  private currentOpening(senderId: string, input: ReserveAttachment, openingId: string) {
+    return and(this.unopened(senderId, input), eq(messages.openingId, openingId),
+      eq(messages.openingTab, `${input.tab}:${input.pairId}`), gt(messages.openingExpiresAt, sql`clock_timestamp()`));
+  }
+
+  async serve(senderId: string, input: OpenAttachment) {
+    if (!input.openingId) return;
+    const [served] = await this.db.update(messages).set({ openingServed: true })
+      .where(and(this.currentOpening(senderId, input, input.openingId), eq(messages.openingServed, false)))
+      .returning({ id: messages.id });
+    return served;
+  }
+
+  async finishOpening(senderId: string, input: FinishOpening) {
+    const display = input.action === "display";
+    const [updated] = await this.db.update(messages).set({
+      openingId: null, openingTab: null, openingExpiresAt: null, openingServed: false,
+      openedAt: display ? sql`clock_timestamp()` : null,
+    }).where(and(this.currentOpening(senderId, input, input.openingId),
+      display ? eq(messages.openingServed, true) : undefined))
+      .returning({ id: messages.id });
+    return updated;
+  }
+
+  async findAttachment(senderId: string, input: OpenAttachment) {
+    const selected = input.openingId
+      ? and(this.currentOpening(senderId, input, input.openingId), eq(messages.openingServed, false))
+      : and(visibleRecords(messages), eq(messages.conversationId, input.conversationId),
+        eq(messages.id, input.messageId), eq(messages.viewOnce, false));
+    const [row] = await this.db.select({
+      attachmentKey: messages.attachmentKey, attachmentType: messages.attachmentType,
+      attachmentBytes: messages.attachmentBytes, viewOnce: messages.viewOnce,
+    }).from(messages).where(selected);
+    return row;
   }
 
   async delete(id: string) {

@@ -2,6 +2,8 @@ import { getDrizzleToken } from "@nestjs/drizzle";
 import assert from "node:assert/strict";
 import { randomUUID, randomUUIDv7 } from "node:crypto";
 import { test } from "node:test";
+import { eq } from "drizzle-orm";
+import { messages } from "../src/modules/chat/chat.schema.js";
 import { createApplication } from "../src/application.js";
 import { ChatRepository } from "../src/modules/chat/chat.repository.js";
 import { ConversationsRepository } from "../src/modules/conversations/conversations.repository.js";
@@ -30,7 +32,7 @@ test("archiving one message hides it without reusing its order or changing the n
     const other = { ...send, conversationId: next.id };
     const attachment = {
       attachmentKey: "private/photo", attachmentType: "image/png" as const, attachmentBytes: 200,
-      attachmentDigest: "synthetic",
+      attachmentDigest: "synthetic", viewOnce: true,
     };
     const saved = await chat.save(first.id, send, attachment);
     const unrelated = await chat.save(first.id, other);
@@ -42,11 +44,13 @@ test("archiving one message hides it without reusing its order or changing the n
     const list = () => chat.list({ ...send, after: 0 }, 100);
     assert.deepEqual(await list(), [saved]);
     const receipt = { conversationId: open.id, pairId: send.pairId, ids: [saved.id], receipt: "read" as const };
+    const access = { conversationId: open.id, pairId: randomUUID(), tab: "recipient", messageId: saved.id };
     const archived = await chat.delete(saved.id);
     assert.ok(archived?.deletedAt && archived.updatedAt > saved.updatedAt);
     assert.deepEqual(archived.updatedAt, archived.deletedAt);
     assert.deepEqual(await list(), []);
     assert.equal(await chat.delete(saved.id), undefined);
+    assert.equal(await chat.reserve(first.id, access), undefined);
     assert.equal(await chat.acknowledge(first.id, receipt), undefined);
     assert.equal(await chat.save(first.id, send), undefined);
     const reply = await chat.save(second.id, { ...send, clientId: randomUUID() });
@@ -61,10 +65,24 @@ test("archiving one message hides it without reusing its order or changing the n
     assert.ok(read && read.receipt === "read" && read.updatedAt > restored.updatedAt);
     await chat.acknowledge(first.id, { ...receipt, receipt: "delivered" });
     assert.deepEqual(await list(), [read, reply]);
+    const attempt = await chat.reserve(first.id, access);
+    assert.ok(attempt);
+    assert.ok(await chat.serve(first.id, { ...access, ...attempt }));
+    // Advance only this synthetic opening past its deadline, without sleeping for two minutes.
+    await tx.update(messages).set({ openingExpiresAt: new Date(0) }).where(eq(messages.id, saved.id));
+    assert.equal(await chat.finishOpening(first.id, { ...access, ...attempt, action: "display" }), undefined);
+    const retry = await chat.reserve(first.id, access);
+    assert.ok(retry && retry.openingId !== attempt.openingId);
+    assert.equal(await chat.serve(first.id, { ...access, ...attempt }), undefined);
+    assert.ok(await chat.serve(first.id, { ...access, ...retry }));
+    const [pending] = await list();
+    assert.ok(pending && pending.updatedAt > read.updatedAt && pending.viewOnce && !pending.openedAt);
     await history.record({ ...open, endedAt: new Date(), endReason: "next" });
     assert.equal(await chat.save(first.id, { ...send, clientId: randomUUID() }), undefined);
     assert.equal(await chat.acknowledge(second.id, { ...receipt, ids: [reply.id] }), undefined);
-    assert.deepEqual(await list(), [read, reply]);
+    assert.equal(await chat.finishOpening(first.id, { ...access, ...retry, action: "display" }), undefined);
+    assert.equal(await chat.reserve(first.id, { ...access, tab: "other" }), undefined);
+    assert.deepEqual(await list(), [pending, reply]);
     assert.deepEqual(await chat.list({ ...other, after: 0 }, 100), [unrelated]);
     throw rollback;
   }), (error) => error === rollback);

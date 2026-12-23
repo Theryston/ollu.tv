@@ -23,7 +23,7 @@ export default defineConfig({
   ],
   webServer: externalWeb ? undefined : [
     {
-      command: "nub src/main.ts",
+      command: "nub test/acceptance-api.ts",
       cwd: "../api",
       url: `${apiOrigin}/country-room/suggestion`,
       env: {

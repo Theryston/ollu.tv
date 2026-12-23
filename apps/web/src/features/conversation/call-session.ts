@@ -16,6 +16,7 @@ export type CallView = Pick<CallState, "phase" | "elapsedMs" | "remoteMicrophone
   soundMuted?: boolean;
   remoteAudio?: MediaStreamTrack;
   resumeSound?: () => void;
+  retry?: () => void;
   localVideo?: MediaStreamTrack;
   remoteVideo?: MediaStreamTrack;
 };
@@ -29,6 +30,7 @@ export class CallSession {
   private readonly playback = new Map<RemoteTrack, HTMLMediaElement>();
   private soundMuted = isDisabled("sound");
   private attemptId?: string;
+  private retryAttemptId?: string;
   private connected = false;
   private stopped = false;
   private approved = false;
@@ -41,6 +43,7 @@ export class CallSession {
     private readonly scope: ConversationScope,
     private readonly render: (view: CallView) => void,
     video: boolean,
+    private readonly restart: () => void,
   ) {
     this.tab = socket.id;
     if (video) this.camera = new Camera(localVideo => this.update({ localVideo }));
@@ -58,6 +61,10 @@ export class CallSession {
       })
       .on(RoomEvent.TrackSubscribed, this.subscribe)
       .on(RoomEvent.TrackUnsubscribed, this.detach);
+    void this.sync();
+  }
+
+  private requestDevices() {
     void this.microphone.request();
     this.update({
       microphoneState: this.microphone.state, toggleMicrophone: this.toggleMicrophone,
@@ -65,7 +72,6 @@ export class CallSession {
       soundMuted: this.soundMuted, toggleSound: this.toggleSound,
     });
     void this.camera?.request();
-    void this.sync();
   }
 
   private toggleCamera = () => {
@@ -145,7 +151,7 @@ export class CallSession {
 
   private async sync() {
     if (this.stopped || !this.socket.connected || this.socket.id !== this.tab) return this.interrupt();
-    const command: CallSync = { ...this.scope };
+    const command: CallSync = { ...this.scope, retryAttemptId: this.retryAttemptId };
     if (this.attemptId) {
       command.participant = {
         attemptId: this.attemptId, connected: this.connected,
@@ -158,10 +164,14 @@ export class CallSession {
     try {
       const reply = callReplySchema.parse(await this.socket.timeout(this.approved ? 2_000 : 6_000).emitWithAck("call:sync", command));
       if (this.stopped) return;
+      if (!reply.ok && reply.reason !== "unavailable") return this.pause();
       if (!reply.ok || this.socket.id !== this.tab || (this.attemptId && reply.attemptId !== this.attemptId) ||
-        reply.phase === "interrupted" || (this.approved && !reply.publish)) return this.interrupt();
+        (this.approved && !reply.publish)) return this.interrupt();
+      if (!reply.retryAllowed || reply.attemptId !== this.retryAttemptId) this.retryAttemptId = undefined;
       if (reply.connection && !this.attemptId) {
         this.attemptId = reply.attemptId;
+        this.view = { phase: reply.phase, elapsedMs: reply.elapsedMs };
+        this.requestDevices();
         void this.connect(reply.connection).catch(this.interrupt);
       }
       if (reply.publish) {
@@ -183,26 +193,32 @@ export class CallSession {
       const camera = this.remoteCamera;
       this.update({
         phase: reply.phase, elapsedMs: reply.elapsedMs,
-        microphoneState: this.microphone.state, remoteMicrophoneState: reply.remoteMicrophoneState,
-        cameraState: this.camera?.state, remoteCameraState: reply.remoteCameraState,
+        retry: reply.retryAllowed && !this.retryAttemptId ? () => {
+          if (this.stopped || this.attemptId) return;
+          this.retryAttemptId = reply.attemptId;
+          this.update({ retry: undefined });
+        } : undefined,
+        microphoneState: this.attemptId ? this.microphone.state : undefined, remoteMicrophoneState: reply.remoteMicrophoneState,
+        cameraState: this.attemptId ? this.camera?.state : undefined, remoteCameraState: reply.remoteCameraState,
         alternativeCamera: this.camera?.alternative,
         remoteVideo: reply.remoteCameraState === "live" && camera?.sid && !camera.isMuted && reply.released.includes(camera.sid)
           ? camera.mediaStreamTrack : undefined,
       });
-      this.poll = window.setTimeout(() => void this.sync(), 250);
+      this.poll = window.setTimeout(() => void this.sync(), reply.retryAllowed ? 750 : 250);
     } catch {
       this.interrupt();
     }
   }
 
-  private interrupt = () => {
-    this.update({
-      phase: "interrupted", remoteAudio: undefined, resumeSound: undefined,
-      localVideo: undefined, remoteVideo: undefined,
-      toggleCamera: undefined, switchCamera: undefined, alternativeCamera: undefined, cameraState: undefined, remoteCameraState: undefined,
-      toggleMicrophone: undefined, toggleSound: undefined, microphoneState: undefined, remoteMicrophoneState: undefined,
-    });
+  private pause() {
+    this.render({ phase: "interrupted", elapsedMs: this.view.elapsedMs });
     this.stop();
+  }
+
+  private interrupt = () => {
+    if (this.stopped) return;
+    this.pause();
+    this.restart();
   };
 
   stop() {

@@ -77,17 +77,23 @@ export class LiveKit implements OnModuleDestroy {
           canSubscribe: true, canPublishData: false, canPublish: allow,
           canPublishSources: allow ? sources : [],
         },
+      }).catch(error => {
+        // A sender that already disconnected has no publication permission
+        // to revoke. Still wait for the other sender's revocation.
+        if (allow || !(error instanceof ServerError && error.status === 404)) throw error;
       })));
   }
 
   async close(call: Recording) {
-    if (call.runtime!.progress.granted) {
+    // An outage can leave both browsers connected in receive-only mode.
+    // Revoke any partial grants before giving them a chance to disconnect.
+    if (call.egressId || call.runtime!.progress.granted) {
       try {
         await this.publication(call, false);
         // Grant one sync interval for a graceful WebRTC disconnect after both senders are revoked.
         await delay(300);
       } catch {
-        // A departed participant may already be missing. Delete the room immediately.
+        // If revocation failed, delete the room immediately.
       }
     }
     // Deleting the physical room also prevents a still-valid JWT from rejoining.

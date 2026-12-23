@@ -18,20 +18,35 @@ export const photoTypes = ["image/jpeg", "image/png", "image/webp"] as const;
 export const videoDurationLimit = 120;
 export const videoLimit = 100 * 1024 * 1024;
 export const videoTypes = ["video/webm", "video/mp4"] as const;
+const viewing = {
+  viewOnce: z.literal(true).optional(),
+  opened: z.literal(true).optional(),
+};
 const photo = z.strictObject({
+  ...viewing,
   type: z.enum(photoTypes),
   bytes: z.int().positive().max(photoLimit),
 });
 const attachment = z.discriminatedUnion("type", [
-  photo, z.strictObject({ type: z.enum(videoTypes), bytes: z.int().positive().max(videoLimit) }),
+  photo, z.strictObject({ ...viewing, type: z.enum(videoTypes), bytes: z.int().positive().max(videoLimit) }),
 ]);
 export type ChatAttachment = z.infer<typeof attachment>;
 const tab = z.string().min(1).max(128);
 const caption = z.union([z.literal(""), chatTextSchema]);
-export const uploadAttachmentSchema = chatSendSchema.extend({ tab, text: caption });
+export const uploadAttachmentSchema = chatSendSchema.extend({ tab, text: caption, viewOnce: z.literal("true").optional() });
 export type UploadAttachment = z.infer<typeof uploadAttachmentSchema>;
-export const openAttachmentSchema = conversationScopeSchema.extend({ tab, messageId: z.uuidv7() });
+export const reserveAttachmentSchema = conversationScopeSchema.extend({ tab, messageId: z.uuidv7() });
+export type ReserveAttachment = z.infer<typeof reserveAttachmentSchema>;
+export const reservedOpeningSchema = z.strictObject({ openingId: z.uuidv4() });
+export type ReservedOpening = z.infer<typeof reservedOpeningSchema>;
+export const openAttachmentSchema = reserveAttachmentSchema.extend({ openingId: z.uuidv4().optional() });
 export type OpenAttachment = z.infer<typeof openAttachmentSchema>;
+export const finishOpeningSchema = reserveAttachmentSchema.extend({
+  ...reservedOpeningSchema.shape, action: z.enum(["display", "release"]),
+});
+export type FinishOpening = z.infer<typeof finishOpeningSchema>;
+export const finishOpeningReplySchema = z.strictObject({ ok: z.literal(true) });
+export type FinishOpeningReply = z.infer<typeof finishOpeningReplySchema>;
 
 const receipt = z.enum(["saved", "delivered", "read"]);
 export type ChatReceipt = z.infer<typeof receipt>;
