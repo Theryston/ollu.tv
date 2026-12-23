@@ -74,22 +74,22 @@ function MessageList({ messages, send, open, markRead }: ChatProps) {
           )}>
             <span className="sr-only">{from === "self" ? you("you") : t("partner")} </span>
             {"attachment" in message && message.attachment && (
-              <AttachmentViewer key={open ? "active" : "offline"} id={id} attachment={message.attachment} open={open} />
+              <AttachmentViewer key={open ? "active" : "offline"} id={id} sent={from === "self"} attachment={message.attachment} open={open} />
             )}
             <span className="whitespace-pre-wrap">{text}</span>
             {"state" in message ? (
               message.state === "pending" ? (
-                message.file ? (
+                message.media ? (
                   <div role="status" className="grid gap-1 text-sm">
                     {t("uploading", { percent: message.progress ?? 0 })}
-                    <progress value={message.progress ?? 0} max={100} aria-label={t(message.file.type.startsWith("video/") ? "video" : "photo")} className="max-w-36" />
+                    <progress value={message.progress ?? 0} max={100} aria-label={t(message.media.file.type.startsWith("video/") ? "video" : "photo")} className="max-w-36" />
                   </div>
                 ) : <span className="ml-2 text-xs">{t("sending")}</span>
               ) : (
                 <div className="mt-1 flex flex-wrap items-center gap-1 text-sm text-destructive">
                   <span>{t(message.invalid ?? "sendFailed")}</span>
                   {!message.invalid && (
-                    <Button variant="link" className="min-h-11 px-1" disabled={!send} onClick={() => send?.(text, id, message.file, message.recover)}>
+                    <Button variant="link" className="min-h-11 px-1" disabled={!send} onClick={() => send?.(text, id, message.media, message.recover)}>
                       {t("retrySend")}
                     </Button>
                   )}

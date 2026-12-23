@@ -44,7 +44,7 @@ Checked items are complete in the local build. Guests can [find a partner](produ
 - [x] Show saved, delivered and read receipts and a silent unread count when chat is closed.
 - [x] Save messages and attachments in [Conversation History](adr/0002-conversation-history-for-moderation.md).
 - [x] Support regular photos and videos.
-- [ ] Support view-once photos and videos that the recipient can open only once.
+- [x] Support view-once photos and videos that the recipient can open only once.
 - [x] End the Conversation on **Next**, **Leave**, recovery expiry or loss of access.
 
 ## 4. Voice, video, and recording

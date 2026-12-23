@@ -2,6 +2,7 @@ import { chatTextLimit, chatTextSchema, photoLimit, photoTypes, videoDurationLim
 import { Paperclip, SendHorizontal, Smile, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
@@ -22,6 +23,8 @@ export function Composer({ send }: { send?: SendChat }) {
   const [draft, setDraft] = useState("");
   const selection = useRef(0);
   const picker = useRef<HTMLInputElement>(null);
+  const disclosure = useId();
+  const [viewOnce, setViewOnce] = useState(false);
   const [attachment, setAttachment] = useState<File>();
   const video = attachment?.type.startsWith("video/");
   const [loaded, setLoaded] = useState(false);
@@ -30,6 +33,7 @@ export function Composer({ send }: { send?: SendChat }) {
   const ready = !!send && (!attachment || loaded) && (attachment && !draft.trim() && !tooLong || chatTextSchema.safeParse(draft).success);
 
   function select(files: FileList | null) {
+    setViewOnce(false);
     setLoaded(false);
     setIssue(undefined);
     setAttachment(undefined);
@@ -62,7 +66,8 @@ export function Composer({ send }: { send?: SendChat }) {
         setDraft(draft);
         return true;
       };
-      if (ready && send(draft.trim() ? draft : "", undefined, attachment, attachment ? recover : undefined)) {
+      const media = attachment ? { file: attachment, viewOnce } : undefined;
+      if (ready && send(draft.trim() ? draft : "", undefined, media, attachment ? recover : undefined)) {
         select(null);
         setDraft("");
         input.current?.focus();
@@ -75,7 +80,7 @@ export function Composer({ send }: { send?: SendChat }) {
         }} />
       {issue && <p role="alert" className="mb-1 text-sm text-destructive">{t(issue)}</p>}
       {attachment && (
-        <div className="mb-2 flex min-w-0 items-center gap-2 rounded-lg border bg-muted p-1.5">
+        <div className="mb-2 flex min-w-0 flex-wrap items-center gap-x-2 rounded-lg border bg-muted p-1.5">
           <AttachmentMedia file={attachment} alt={t(video ? "previewVideo" : "previewPhoto")}
             className="h-[clamp(60px,12dvh,112px)] max-w-[55%] rounded-md object-contain"
             onLoad={(seconds) => {
@@ -90,6 +95,17 @@ export function Composer({ send }: { send?: SendChat }) {
             aria-label={t(video ? "removeVideo" : "removePhoto")} onClick={() => { select(null); input.current?.focus(); }}>
             <X aria-hidden />
           </Button>
+          <label className="flex min-h-11 w-full cursor-pointer items-center gap-2 px-1 text-sm font-medium">
+            <Checkbox className="size-5" disabled={!send} checked={viewOnce}
+              aria-describedby={viewOnce ? disclosure : undefined}
+              onCheckedChange={(checked) => setViewOnce(checked === true)} />
+            {t("viewOnce")}
+          </label>
+          {viewOnce && (
+            <p id={disclosure} role="status" className="px-1 pb-1 text-sm text-muted-foreground">
+              {t("onceDisclosure")}
+            </p>
+          )}
         </div>
       )}
       {tooLong && (
