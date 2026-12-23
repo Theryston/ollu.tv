@@ -48,6 +48,7 @@
     "attach": "Anexar foto ou vídeo",
     "message": "Digite uma mensagem…",
     "send": "Enviar",
+    "tooLong": "Use no máximo {limit, number} caracteres.",
     "emoji": "Adicionar emoji",
     "partner": "Outra pessoa",
     "today": "Hoje",

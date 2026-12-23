@@ -49,3 +49,43 @@ test("two Guests exchange ordered messages in Text without using devices", async
     await peer.close();
   }
 });
+
+test("keyboard and emoji composition preserve the draft until a valid send", async ({
+  page, browser, baseURL, isMobile,
+}) => {
+  const peer = await browser.newPage({ reducedMotion: "reduce" });
+  try {
+    await meet(page, peer, baseURL!, "text");
+    const box = page.getByRole("textbox");
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    await box.fill(" \n ");
+    await expect(send).toBeDisabled();
+    await box.fill("Hi!");
+    await box.press("ArrowLeft");
+    await page.getByRole("button", { name: "Add emoji" }).click();
+    await page.getByRole("menuitem", { name: "👋" }).click();
+    await expect(box).toHaveValue("Hi👋!");
+    await expect(box).toBeFocused();
+    await box.press("End");
+    await box.press(isMobile ? "Enter" : "Shift+Enter");
+    await box.pressSequentially("How are you?");
+    await expect(box).toHaveValue("Hi👋!\nHow are you?");
+    if (isMobile) await send.tap();
+    else await box.press("Enter");
+    await expect(peer.getByRole("listitem")).toContainText(/Hi👋!\nHow are you\?/);
+
+    const full = "🌿".repeat(2_000);
+    await box.fill(full + "!");
+    await expect(page.getByRole("region", { name: "Chat" }).getByRole("alert")).toContainText("2,000");
+    await expect(send).toBeDisabled();
+    await expect(box).toHaveValue(full + "!");
+    await box.press("Backspace");
+    await expect(send).toBeEnabled();
+    await send.click();
+    await expect(peer.getByRole("listitem").last()).toContainText(full);
+    await expect(box).toHaveValue("");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally {
+    await peer.close();
+  }
+});

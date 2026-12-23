@@ -1,10 +1,8 @@
-import { chatTextSchema, type ChatMessage } from "@ollu/contracts";
-import { Check, CheckCheck, ImagePlus, MessageSquareMore, SendHorizontal, Smile } from "lucide-react";
+import type { ChatMessage } from "@ollu/contracts";
+import { Check, CheckCheck, MessageSquareMore } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useState } from "react";
-import { Textarea } from "@/components/ui/textarea";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { Composer } from "./composer";
 
 export type Message = ChatMessage | {
   id: string;
@@ -18,25 +16,6 @@ type ChatProps = {
   place?: string;
   send?: (text: string) => boolean;
 };
-
-function Composer({ send }: Pick<ChatProps, "send">) {
-  const [draft, setDraft] = useState("");
-  const ready = !!send && chatTextSchema.safeParse(draft).success;
-  const t = useTranslations("conversation");
-  return (
-    <form onSubmit={(event) => {
-      event.preventDefault();
-      if (ready && send(draft)) setDraft("");
-    }} className="mx-2 mb-2 flex items-center gap-1 rounded-lg border border-input/65 bg-background p-1 text-muted-foreground lg:mx-4 lg:mb-4 lg:p-1.5 [&_button:disabled]:opacity-85">
-      <Button size="icon" variant="ghost" disabled aria-label={t("attach")}><ImagePlus aria-hidden className="size-[19px]" /></Button>
-      <Textarea rows={1} className="max-h-24 min-h-10 w-0 min-w-0 flex-1 resize-none border-0 px-1 text-foreground shadow-none dark:bg-transparent"
-        disabled={!send} value={draft} onChange={(event) => setDraft(event.target.value)}
-        aria-label={t("message")} placeholder={t("message")} />
-      <Button size="icon" variant="ghost" disabled aria-label={t("emoji")}><Smile aria-hidden className="size-[19px]" /></Button>
-      <Button size="icon" type="submit" disabled={!ready} aria-label={t("send")}><SendHorizontal aria-hidden className="size-[19px]" /></Button>
-    </form>
-  );
-}
 
 function MessageList({ messages }: Pick<ChatProps, "messages">) {
   const t = useTranslations("conversation");

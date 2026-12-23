@@ -48,6 +48,7 @@
     "attach": "Attach a photo or video",
     "message": "Type a message…",
     "send": "Send",
+    "tooLong": "Use {limit, number} characters or fewer.",
     "emoji": "Add emoji",
     "partner": "Other person",
     "today": "Today",
