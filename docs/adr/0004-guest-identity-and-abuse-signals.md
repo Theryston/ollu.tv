@@ -16,6 +16,10 @@ Sign-out ends the current session. Sessions expire after 30 minutes of inactivit
 
 ## Fingerprint signals
 
+Use FingerprintJS at Guest session opening as well as Search start. With a valid cookie, preserve the Guest Identity across fingerprint changes. A missing cookie allows same-browser recovery only with both a server-issued browser key from local storage and a matching fingerprint. Keep the derived binding in Redis for 30 days from its last observation. Replace the cookie on recovery and recheck access, including active Bans and Appeal eligibility. An invalid cookie still denies access.
+
+Clearing all site data removes the browser key. Never merge historical Guest Identities, restore access with a fingerprint alone or use IP addresses as proof of identity.
+
 At Search start, use the free FingerprintJS library. If collection fails or is blocked, record the signal as unavailable and allow the Guest to proceed. Store only an identifier derived per installation from the fingerprint and expire it after 30 days.
 
 Flag possible repeat abuse across Guest Identities and possible overlap among reporters in the [Report queue](../product-overview.md#administrator-access-and-queue). A shared signal cannot establish identity, transfer a Ban or trigger one on its own. Keep each Report tied to the actual participants. Route uncertain reporter independence to review before any automatic Ban.

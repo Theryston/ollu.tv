@@ -1,5 +1,8 @@
 import { Body, Controller, Header, Headers, HttpCode, Post, Req, Res } from "@nestjs/common";
-import { ageConfirmationSchema, type AgeConfirmation, type ConfirmedGuestSession, type GuestSession } from "@ollu/contracts";
+import {
+  ageConfirmationSchema, sessionRequestSchema, type AgeConfirmation,
+  type ConfirmedGuestSession, type GuestRecognition, type OpenGuestSession,
+} from "@ollu/contracts";
 import { stringifySetCookie } from "cookie";
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from "node:http";
 import { AppConfig } from "../../config/config.module.js";
@@ -22,9 +25,10 @@ export class GuestsController {
   async session(
     @Req() request: IncomingMessage,
     @Res({ passthrough: true }) response: ServerResponse,
-  ): Promise<GuestSession> {
-    const { token, ageConfirmed } = await this.openSession.execute(request);
-    if (token) {
+    @Body(new ZodValidationPipe(sessionRequestSchema))
+    recognition?: GuestRecognition,
+  ): Promise<OpenGuestSession> {
+    return this.openSession.execute(request, recognition, token => {
       response.setHeader("Set-Cookie", stringifySetCookie({
         name: guestCookie,
         value: token,
@@ -34,8 +38,7 @@ export class GuestsController {
         secure: this.config.webOrigin.startsWith("https://"),
         maxAge: 365 * 24 * 60 * 60,
       }));
-    }
-    return { status: "ready", ageConfirmed };
+    });
   }
 
   @Post("confirm-age")

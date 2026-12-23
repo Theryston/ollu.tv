@@ -111,7 +111,7 @@ nub src/admin.ts deactivate reviewer@example.org
 
 ## Search signals
 
-The browser loads free FingerprintJS at Start and Next with vendor monitoring disabled. A blocked, failed or slow collection sends an unavailable signal after at most 1.5 seconds. Keep Socket.IO payload logging off. The API derives an HMAC using a random key shared by workers in the same Redis namespace. Use a separate `PRESENCE_NAMESPACE` for each installation.
+The browser uses free FingerprintJS when opening a Guest session and at Start and Next with vendor monitoring disabled. A blocked, failed or slow collection sends an unavailable signal after at most 1.5 seconds. Keep Socket.IO payload logging off. The API derives an HMAC using a random key shared by workers in the same Redis namespace. Use a separate `PRESENCE_NAMESPACE` for each installation.
 
 Redis 8 expires each derived identifier or unavailable marker independently 30 days after its last observation. Clearing local Redis also clears the key and these signals. The administrative queue uses coincidences only for review. Guest access, age confirmation, history and Bans remain separate.
 
@@ -224,7 +224,9 @@ Continue the [two-window example](#guest-presence) with both Guests targeting Br
 
 The [age confirmation migration](apps/api/drizzle/0005_guest-age-confirmation.sql) leaves existing Guests unconfirmed. The first successful `POST /guest/confirm-age` with `{"ageConfirmed":true}` saves the declaration in PostgreSQL. Each press of **Start chatting** checks `ageConfirmed` through `POST /guest/session`. Confirmation carries across visits, tabs and Modes for that Guest Identity. **Safety** keeps the history and recording disclosure available.
 
-Clearing the Guest cookie creates a new identity on the next session request, [even without a page reload](apps/web/test/guest.acceptance.ts). Once the server confirms age, a connected tab calls `POST /presence/check-tab` with the current cookie and its Socket.IO ID in the `tab` field. A `{"current":false}` reply makes the tab discard the old snapshots and reconnect with the reviewed Country Room and Mode. A disconnected tab authenticates with the current cookie on reconnection.
+A valid Guest cookie takes precedence. If the cookie is missing, the API can [restore the same Guest](apps/api/test/guest-recognition.test.ts) using a matching fingerprint and a server-issued browser key in local storage. Redis retains the derived binding for 30 days after its last observation. Recovery replaces the cookie and preserves age confirmation, history and Bans. Clearing all site data removes both credentials. Without a match or with collection blocked, a browser without a cookie receives a new identity. Keep session bodies out of logs.
+
+Once the server confirms age, a connected tab calls `POST /presence/check-tab` with the current cookie and its Socket.IO ID in the `tab` field. A `{"current":false}` reply makes the tab discard the old snapshots and reconnect with the reviewed Country Room and Mode. A disconnected tab authenticates with the current cookie on reconnection.
 
 After `presence:resume`, the same Socket.IO connection carries [matchmaking commands and views](packages/contracts/src/matchmaking.ts). Send `match:command`, observe `match:view` and answer `match:probe` with `true` from the controlling tab. During a Search the second argument to `match:view` gives elapsed milliseconds measured by Redis. The browser advances that timer with `performance.now()` so changing the device clock leaves the 20-second offer unaffected.
 

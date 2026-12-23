@@ -6,6 +6,16 @@ export const guestSessionSchema = z.strictObject({
 });
 export type GuestSession = z.infer<typeof guestSessionSchema>;
 
+const browserKey = z.string().regex(/^[a-f0-9]{64}$/);
+export const guestRecognitionSchema = z.strictObject({
+  fingerprint: z.string().regex(/^[a-f0-9]{32}$/),
+  browserKey: browserKey.optional(),
+});
+export const sessionRequestSchema = guestRecognitionSchema.or(z.strictObject({}).transform(() => undefined)).optional();
+export type GuestRecognition = z.infer<typeof guestRecognitionSchema>;
+export const openGuestSessionSchema = guestSessionSchema.extend({ browserKey: browserKey.optional() });
+export type OpenGuestSession = z.infer<typeof openGuestSessionSchema>;
+
 export const ageConfirmationSchema = z.strictObject({ ageConfirmed: z.literal(true) });
 export type AgeConfirmation = z.infer<typeof ageConfirmationSchema>;
 export const confirmedGuestSessionSchema = guestSessionSchema.extend(ageConfirmationSchema.shape);

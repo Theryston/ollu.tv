@@ -351,6 +351,7 @@
     "attribution": "Country data by IPinfo",
     "safety": "Safety",
     "safetyTitle": "Conversation safety",
+    "recognition": "If you clear cookies, we can recognize this browser for up to 30 days using a locally stored key and a browser fingerprint. Clearing all site data removes the key.",
     "safetyBody": "Ollu.tv is for adults aged 18 and over. Keep your personal details private. You can leave a conversation at any time and report the other person during the chat or within ten minutes of ending it.",
     "history": "Ollu.tv keeps conversation history for moderation. This includes messages, shared media and recordings of voice and video calls.",
     "beforeJoining": "Before you join",

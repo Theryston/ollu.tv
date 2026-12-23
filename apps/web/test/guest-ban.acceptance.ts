@@ -23,7 +23,10 @@ for (const locale of ["en", "pt-br"] as const) {
     const start = page.locator("[data-start]");
     await revokeBrowserGuest(token!, en ? until : "infinity");
     try {
-      if (!en) await page.reload();
+      if (!en) {
+        await context.clearCookies({ name: "ollu.guest" });
+        await page.reload();
+      }
       await expect(page.getByRole("status", { name: /Online now|Online agora/ }))
         .toHaveText(en ? "Live count unavailable" : "Contagem indisponível", { timeout: 12_000 });
       await start.press("Enter");
@@ -38,7 +41,10 @@ for (const locale of ["en", "pt-br"] as const) {
         await expect(dialog).toContainText("por tempo indeterminado");
       }
       await expect(dialog.getByRole("link")).toHaveCount(0);
-      await dialog.getByRole("button", { name: en ? "Appeal ban" : "Solicitar apelo" }).click();
+      const appealButton = dialog.getByRole("button", { name: en ? "Appeal ban" : "Solicitar apelo" });
+      await expect(appealButton).toHaveClass(/bg-primary/);
+      await expect(dialog.locator('[data-variant="secondary"]')).toHaveText(en ? "Back to homepage" : "Voltar à página inicial");
+      await appealButton.click();
       const note = randomUUID();
       await dialog.getByRole("textbox").fill(note);
       await dialog.getByRole("button", { name: en ? "Send appeal" : "Enviar apelo" }).click();
@@ -65,10 +71,11 @@ for (const locale of ["en", "pt-br"] as const) {
       await page.keyboard.press("Escape");
       await expect(start).toBeFocused();
     } finally {
-      await revokeBrowserGuest(token!, null);
+      await revokeBrowserGuest((await guest())!, null);
     }
     await start.click();
     await expect(page.getByRole("heading", { name: /Searching|Buscando/ })).toBeVisible();
-    expect(await guest()).toBe(token);
+    if (en) expect(await guest()).toBe(token);
+    else expect(await guest()).not.toBe(token);
   });
 }

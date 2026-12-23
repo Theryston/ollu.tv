@@ -85,6 +85,13 @@ test("a Guest can retry age confirmation and skip it across tabs, visits, langua
   await context.clearCookies({ name: "ollu.guest" });
   await page.reload();
   await start.click();
+  await expect(page.getByRole("heading", { name: "Buscando" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancelar" }).click();
+  await expect(start).toBeVisible();
+  await page.evaluate(() => localStorage.removeItem("ollu.browser-key"));
+  await context.clearCookies({ name: "ollu.guest" });
+  await page.reload();
+  await start.click();
   await expect(dialog.getByRole("checkbox", { name: /18/ })).not.toBeChecked();
   await expect(submit).toBeDisabled();
 });
@@ -142,7 +149,7 @@ test("a selection recovers from malformed or missing acknowledgements and a malf
   await expect(page.locator("figcaption")).toContainText("BR · Voice");
 });
 
-test("clearing the Guest cookie without reloading checks in and queues the same new identity", async ({
+test("clearing both recognition and the Guest cookie without reloading checks in and queues the same new identity", async ({
   context, page, baseURL,
 }) => {
   await context.addCookies([{ name: "ollu.origin", value: "IE", url: baseURL! }]);
@@ -153,6 +160,7 @@ test("clearing the Guest cookie without reloading checks in and queues the same 
   for (const previous of ["unconfirmed", "confirmed"]) {
     await expect(page.getByRole("status", { name: "Online now" })).toHaveText(/^\d+ online/);
     await expect(page.locator("figcaption")).toContainText("NZ · Video");
+    await page.evaluate(() => localStorage.removeItem("ollu.browser-key"));
     await context.clearCookies({ name: "ollu.guest" });
     await page.getByRole("button", { name: "Start chatting" }).click();
     await expect(page.getByRole("dialog")).toContainText("New Zealand · Video");

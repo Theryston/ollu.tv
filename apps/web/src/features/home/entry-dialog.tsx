@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { useRetryMessage } from "@/lib/use-retry-message";
 import { ApiError, requestJson } from "@/lib/api";
-import { openSession } from "./use-presence";
+import { openSession } from "./guest-session";
 
 function confirmAge() {
   return requestJson("/guest/confirm-age", confirmedGuestSessionSchema, {
@@ -128,7 +128,7 @@ export function EntryDialog({ summary, group, onStart, verifying }: EntryProps) 
           <AgeForm onConfirmed={() => enter(selection.group)} onBanned={setAgeBan} />
         ) : (
           <DialogClose asChild>
-            <Button autoFocus className="min-h-11">{t("back")}</Button>
+            <Button variant={ban ? "secondary" : "default"} autoFocus={!ban} className="min-h-11">{t("back")}</Button>
           </DialogClose>
         )}
       </DialogContent>

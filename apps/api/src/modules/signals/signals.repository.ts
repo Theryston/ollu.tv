@@ -27,13 +27,40 @@ export class SignalsRepository implements OnModuleDestroy {
     this.redis.on("error", () => {});
   }
 
-  async observation(id: string, fingerprint?: string | null) {
-    const key = this.prefix + id;
-    if (!fingerprint) return [key, unavailable] as const;
+  private async installationKey() {
     // Concurrent workers use the same random installation key. Only the
     // derived value reaches the Search script or any Redis command.
     const candidate = randomBytes(32).toString("hex");
-    const secret = await this.redis.set(this.prefix + "installation", candidate, "NX", "GET") ?? candidate;
+    return await this.redis.set(this.prefix + "installation", candidate, "NX", "GET") ?? candidate;
+  }
+
+  private binding(secret: string, fingerprint: string, browserKey: string) {
+    const digest = createHmac("sha256", secret).update("recognition:" + browserKey + ":" + fingerprint).digest("hex");
+    return this.prefix + "recognition:" + digest;
+  }
+
+  async recognize(fingerprint: string, browserKey: string) {
+    const binding = this.binding(await this.installationKey(), fingerprint, browserKey);
+    const hash = await this.redis.get(binding);
+    return hash ? { binding, hash } : null;
+  }
+
+  async rememberBrowser(hash: string, fingerprint: string) {
+    const secret = await this.installationKey();
+    const browserKey = createHmac("sha256", secret).update("browser:" + hash).digest("hex");
+    await this.redis.set(this.binding(secret, fingerprint, browserKey), hash, "PX", retention);
+    return browserKey;
+  }
+
+  async retainBannedBrowser(binding: string, hash: string) {
+    // A denied session cannot return a new browser key. Preserve its original expiry.
+    await this.redis.set(binding, hash, "KEEPTTL", "XX");
+  }
+
+  async observation(id: string, fingerprint?: string | null) {
+    const key = this.prefix + id;
+    if (!fingerprint) return [key, unavailable] as const;
+    const secret = await this.installationKey();
     return [key, createHmac("sha256", secret).update(fingerprint).digest("hex")] as const;
   }
 

@@ -25,6 +25,7 @@ In the first public release, everyone joins Conversations as a [Guest](adr/0004-
 - [x] Manage individual Administrator Accounts with a local server command. Support email and password sign-in, sign-out, [session expiry and revocation](adr/0004-guest-identity-and-abuse-signals.md#administrator-access).
 - [x] Restrict the `/admin` dashboard and its API to signed-in Accounts with Administrator privileges.
 - [x] Apply separate [temporary IP limits](adr/0004-guest-identity-and-abuse-signals.md#temporary-ip-limits) to Guest Identity creation, Search starts and failed sign-ins.
+- [x] Restore the same Guest after cookie loss with a [browser key and matching fingerprint](adr/0004-guest-identity-and-abuse-signals.md#fingerprint-signals).
 - [x] Collect the FingerprintJS signal at Search start, tolerate missing signals and expire derived identifiers after 30 days.
 
 ### Reporting and the administrative queue

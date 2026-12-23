@@ -2,7 +2,6 @@
 
 import {
   availableCountriesSchema,
-  guestSessionSchema,
   presenceErrorSchema,
   presenceRevisionSchema,
   presenceViewSchema,
@@ -18,6 +17,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import { ApiError, baseUrl, requestJson } from "@/lib/api";
 import { clearReportConversations } from "../reports/queries";
+import { openSession } from "./guest-session";
 import { useMatchmaking } from "./use-matchmaking";
 
 export type Presence = {
@@ -27,18 +27,6 @@ export type Presence = {
 };
 
 type Choice = PresenceGroup | Pick<PresenceGroup, "mode">;
-
-export async function openSession(signal: AbortSignal) {
-  const request = () => requestJson("/guest/session", guestSessionSchema, {
-    method: "POST",
-    credentials: "include",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(8_000)]),
-  });
-  // Serialize first visits in concurrent tabs until the browser has stored the cookie.
-  return navigator.locks
-    ? navigator.locks.request("ollu.guest", { signal }, request)
-    : request();
-}
 
 export function usePresence(
   preferred: PresenceGroup,

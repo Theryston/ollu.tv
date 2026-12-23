@@ -35,6 +35,14 @@ export class UsersRepository {
     return guest;
   }
 
+  // Restore the same row even during a Ban. Access is checked separately before entry.
+  async rotateGuestToken(previous: string, next: string) {
+    const [guest] = await this.db.update(users).set({ guestTokenHash: next }).where(and(
+      visibleRecords(users), eq(users.isGuest, true), eq(users.guestTokenHash, previous),
+    )).returning({ id: users.id });
+    return guest;
+  }
+
   async activeGuestBan(guestTokenHash: string) {
     const [ban] = await this.db.select({
       until, banId,
