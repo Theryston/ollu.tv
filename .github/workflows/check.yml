@@ -11,7 +11,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
         with:
@@ -33,8 +33,9 @@ jobs:
       - name: Start private media storage and local calling services
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg openssl libnss3-tools
           nub run media:up
       - run: nub run check
       - run: nub run --filter @ollu/web install:browser --with-deps
       - run: nub run test:browser
+      - run: nub run test:phone

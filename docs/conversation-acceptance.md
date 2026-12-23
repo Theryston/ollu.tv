@@ -6,7 +6,7 @@ Two independent Chromium contexts enter the real queue with reciprocal country c
 
 Use the [local setup](../README.md#local-development) on Linux with Docker Compose, the pinned Node and Nub versions, FFmpeg and FFprobe. Start from a dedicated test checkout and database. Keep the development media settings in the [API example](../apps/api/.env.example). Stop any Next.js process in the test checkout and leave ports 3410 and 3411 free. The database tests create synthetic records and the browser access test archives one of its own Guests.
 
-Run from the repository root. For the HTTPS step, install OpenSSL 3 and NSS `certutil` (`libnss3-tools` on Ubuntu). The Chromium installation includes the full browser used by the background-tab check.
+Run from the repository root. For the HTTPS step, install OpenSSL 3 and NSS `certutil`. On Ubuntu, [CI](../.github/workflows/check.yml) uses `sudo apt-get install -y ffmpeg openssl libnss3-tools`. The Chromium installation includes the full browser used by the background-tab check.
 
 ```sh
 unset PLAYWRIGHT_BASE_URL
@@ -29,7 +29,7 @@ export PLAYWRIGHT_REDIS_URL="$REDIS_URL"
 nub run db:migrate
 ```
 
-The browser suite runs exact presence counts, desktop and then mobile. Each test that can open a call [takes a session lock](../apps/api/test/recorded-call.ts) on the local PostgreSQL server. After both browser contexts close, the fixture waits for the API to finalize recording attempts and for Egress to idle. Avoid running separate suites or [recorder-only checks](local-recording.md) against the same media services at the same time. Independent databases have independent locks. If a recorder stays busy, the test fails and leaves unrelated jobs alone.
+The browser suite runs exact presence counts, desktop and then mobile. Each test that can open a call [takes a session lock](../apps/api/test/recorded-call.ts) on the local PostgreSQL server. After both browser contexts close, the fixture waits for the API to finalize recording attempts and for Egress to idle. Avoid running separate suites or [recorder-only checks](local-recording.md) against the same media services at the same time. Independent databases have independent locks. A recorder that stays busy for 35 seconds fails the test. One stale entry in the local service remained in `STARTING` for more than 55 minutes after its room disappeared. The fixture excludes only starting entries with no matching room and no update in the five minutes preceding the check. It leaves unrelated jobs alone.
 
 The browser screenshots go to `$OLLU_EVIDENCE_DIR`. Downloaded private objects and additional Playwright artifacts go under `apps/web/test-results/`. The phone check writes to the `phone/` subdirectory. Copy results to a private location before starting another browser suite. The local media volume retains stored objects across restarts.
 
@@ -52,7 +52,7 @@ Voice requires Opus. Video requires H.264 at 1280 × 720 with AAC. The first col
 
 ## Trusted HTTPS on emulated phones
 
-The [phone runner](../scripts/test-phone.mjs) creates a one-day loopback certificate and an isolated Chromium trust store. It proxies HTTPS for the app and API and WSS for both signaling paths. The [test](../apps/web/test/phone.ts) checks TLS issuer, secure contexts, touch, received WebSocket frames and the absence of insecure HTTP and WebSocket requests in both Guests. It checks two-way motion, audio, chat, the full latest message after rotation, track release on Next and private recording. The local CA and browser profile are removed at exit. System trust is unchanged.
+Run `nub run test:phone` after `nub run test:browser`. The [phone runner](../scripts/test-phone.mjs) creates a one-day loopback certificate and an isolated Chromium trust store. It chooses three temporary TLS ports on 127.0.0.1 and proxies HTTPS and WSS to the app on 3410, the API and Socket.IO on 3411 and LiveKit on 17880. The [phone configuration](../apps/web/playwright.phone.config.ts) sets `WEB_ORIGIN`, `NEXT_PUBLIC_API_URL` and `LIVEKIT_URL` for these endpoints. Chromium uses a temporary HOME and NSS trust database. Node uses `NODE_EXTRA_CA_CERTS` for the child processes only. The [test](../apps/web/test/phone.ts) checks TLS issuer, secure contexts, touch, received WebSocket frames and the absence of insecure HTTP and WebSocket requests in both Guests. It checks two-way motion, audio, chat, the full latest message after rotation, track release on Next and private recording. The local CA and browser profile are removed at exit. System trust is unchanged.
 
 This covers emulated Chromium on loopback. A [physical phone](local-recording.md#connections-and-phones), mobile OS permission prompts, hardware devices, a trusted LAN certificate, roaming and TURN remain unverified. Marker windows and sampled pixels cannot establish sample-accurate capture, natural speech quality or the absence of every possible overlay. The readiness heartbeat checks subscription startup and liveness. A completed file alone cannot prove uninterrupted playback.
 
