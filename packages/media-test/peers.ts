@@ -165,9 +165,14 @@ export async function publish(page: Page, video: boolean) {
     black.stop();
     const start = performance.now();
     const draw = () => {
-      const marker = performance.now() - start < 400;
+      const elapsed = performance.now() - start;
+      const marker = elapsed < 400;
       ctx.fillStyle = marker ? opening : (isA ? "red" : "blue");
       ctx.fillRect(0, 0, canvas.width, canvas.height);
+      // Match the moving camera fixtures in the browser journeys, including
+      // the opening bar that shows the elapsed source time on each frame.
+      ctx.fillStyle = marker ? (isA ? "#b4b400" : "#00b4b4") : isA ? "#b40000" : "#0000b4";
+      ctx.fillRect(elapsed / 2 % 640, 0, 100, 720);
       requestAnimationFrame(draw);
     };
     draw();

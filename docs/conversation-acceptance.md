@@ -52,11 +52,26 @@ The browser screenshots go to `$OLLU_EVIDENCE_DIR`. Downloaded private objects a
 | Voice, Brazilian Portuguese dark theme | [Recorder paused and chat open](conversation-acceptance/voice-desktop.png) | [Recorder paused and chat open](conversation-acceptance/voice-mobile.png) |
 | Video | [Two cameras with chat](conversation-acceptance/video-desktop.png) | [Reconnecting](conversation-acceptance/reconnecting-mobile.png) and [resumed](conversation-acceptance/resumed-mobile.png) |
 
+Rotate each emulated phone to 720 × 320 during a recorded call. The outgoing message in [English](conversation-acceptance/phone-landscape-en.png) and the incoming message in [Brazilian Portuguese](conversation-acceptance/phone-landscape-pt.png) both fit above the composer. The tests require the full text to be in the viewport.
+
 ## Recording inspection
 
 The [download helper](../apps/api/test/recorded-call.ts) selects recent recordings for the two synthetic identities, checks anonymous HTTP 403 on the exact object and downloads it with the authenticated local S3 client. The [inspector](../packages/media-test/inspect.ts) decodes audio into 20 ms windows. Each continuous source starts with a 400 ms marker at 1,200 or 1,600 Hz and then plays 440 or 880 Hz. The checks require at least 360 ms of each opening and 1,500 ms of each sustained tone. They also report the largest missing interval between detected windows for each continuous sender and fail above 500 ms. Intentional silence has separate checks.
 
 Voice requires Opus. Video requires H.264 at 1280 × 720 with AAC. The first colored frames in the two halves must be yellow and cyan. At least eight frames of each marker and 45 paired red and blue frames must survive. The [Video journey](../apps/web/test/video.acceptance.ts) also samples a 64 × 36 grid twice per second across the composite for unexpected overlays while both moving bars are present.
+
+### Local observations
+
+The following examples use two Guests per row. Each pair of values is in Guest order. Opening, sustained and gap values refer to decoded audio in milliseconds. Picture counts are yellow and cyan marker frames followed by the number of frames containing both moving bars.
+
+| Recording | Opening | Sustained | Largest gap | Pictures |
+| --- | --- | --- | --- | --- |
+| Voice desktop | 480 / 480 | 3,600 / 3,640 | 0 / 0 | Audio only |
+| Voice mobile | 460 / 460 | 3,280 / 3,420 | 0 / 0 | Audio only |
+| Voice after manual retry on desktop | 460 / 460 | 2,620 / 2,560 | 100 / 100 | Audio only |
+| Voice after manual retry on mobile | 480 / 460 | 3,000 / 2,800 | 0 / 0 | Audio only |
+
+The two Voice files after Next contained 48 kHz Opus audio. Withheld startup produced no test tones. In the deliberate mute checks the recorder captured none of the muted microphone's 2,400 Hz signal. Muting playback still left 560 ms on desktop and 580 ms on mobile of the remote 3,000 Hz signal in the file.
 
 ## Trusted HTTPS on emulated phones
 
