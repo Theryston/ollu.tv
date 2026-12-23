@@ -17,7 +17,8 @@ export function useReceipts(
   scope?: ConversationScope,
 ) {
   const cache = useQueryClient();
-  const pending = useRef(new Set<string>());
+  // A canceled attempt from the old socket must never suppress an acknowledgment after recovery.
+  const pending = useRef(new Map<string, AbortSignal>());
   const { conversationId, pairId } = scope ?? {};
   const { mutate } = useMutation({
     gcTime: 0,
@@ -31,12 +32,15 @@ export function useReceipts(
       signal.throwIfAborted();
       if (!reply.ok || client.id !== tab) throw new Error("Receipt unavailable");
     },
-    onSuccess: (_, { command: { receipt, ids } }) => {
+    onSuccess: (_, { signal, command: { receipt, ids } }) => {
+      if (signal.aborted) return;
       cache.setQueryData<ChatMessage[]>(queryKey, (current) => current?.map((message) =>
         message.receipt !== "read" && ids.includes(message.id) ? { ...message, receipt } : message));
     },
-    onSettled: (_, __, { command: { receipt, ids } }) => {
-      for (const id of ids) pending.current.delete(receipt + id);
+    onSettled: (_, __, { signal, command: { receipt, ids } }) => {
+      for (const id of ids) {
+        if (pending.current.get(receipt + id) === signal) pending.current.delete(receipt + id);
+      }
     },
   });
 
@@ -44,8 +48,8 @@ export function useReceipts(
     const tab = socketRef?.current?.id;
     const signal = authorityRef.current;
     if (!tab || !signal || signal.aborted || !conversationId || !pairId) return;
-    const batch = ids.filter((id) => !pending.current.has(receipt + id));
-    for (const id of batch) pending.current.add(receipt + id);
+    const batch = ids.filter((id) => pending.current.get(receipt + id) !== signal);
+    for (const id of batch) pending.current.set(receipt + id, signal);
     for (let offset = 0; offset < batch.length; offset += receiptBatchSize) {
       const command = { conversationId, pairId, ids: batch.slice(offset, offset + receiptBatchSize), receipt };
       mutate({ command, signal, tab });

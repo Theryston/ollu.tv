@@ -298,3 +298,32 @@ test("a message hidden behind the exit dialog stays unread until it is dismissed
     await peer.close();
   }
 });
+
+test("a read receipt lost during interruption is sent again after recovering control", async ({
+  page, browser, baseURL,
+}) => {
+  const peer = await browser.newPage({ reducedMotion: "reduce" });
+  let interrupted = false;
+  await page.routeWebSocket((url) => url.pathname === "/socket.io/", (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((packet) => {
+      if (!interrupted && typeof packet === "string" && packet.includes('"chat:receipt"') &&
+        packet.includes('"receipt":"read"')) {
+        interrupted = true;
+        void server.close();
+        void socket.close();
+      } else server.send(packet);
+    });
+  });
+  try {
+    await meet(page, peer, baseURL!, "text");
+    await peer.getByRole("textbox").fill("Read after recovery");
+    await peer.getByRole("button", { name: "Enviar", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Reconnecting" })).toBeVisible();
+    await expect(page.getByRole("textbox")).toBeEnabled({ timeout: 10_000 });
+    await expect(page.getByRole("listitem")).toContainText("Read after recovery");
+    await expect(peer.getByRole("img", { name: "Mensagem lida" })).toBeVisible();
+  } finally {
+    await peer.close();
+  }
+});
