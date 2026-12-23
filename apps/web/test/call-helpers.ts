@@ -64,3 +64,8 @@ export async function hears(page: Page, target: number) {
 export async function token(page: Page) {
   return (await page.context().cookies()).find(cookie => cookie.name === "ollu.guest")!.value;
 }
+
+export async function elapsed(page: Page) {
+  const [minutes, seconds] = (await page.getByRole("timer").innerText()).split(":").map(Number);
+  return minutes! * 60 + seconds!;
+}
