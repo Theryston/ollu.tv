@@ -6,7 +6,7 @@ import { inspect, toneDurations } from "../../../packages/media-test/inspect";
 import { enter } from "./match-helpers";
 import { hears, supplyMicrophone, token } from "./call-helpers";
 
-test("Voice holds transmission through a 30-second outage and both Guests can retry the same call once", async ({
+test("Voice preserves the 30-second recorder deadline across Match recovery and control transfer", async ({
   page, browser, baseURL, isMobile, context,
 }, info) => {
   test.setTimeout(115_000);
@@ -64,13 +64,28 @@ test("Voice holds transmission through a 30-second outage and both Guests can re
       await expect(guest.getByRole("timer")).toHaveText("00:00");
       expect(await guest.evaluate(() => window.syntheticMic?.readyState)).toBe("ended");
     }
-    await Promise.all([retry.press("Enter"), again.press("Space")]);
-    await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
+    const tab = await context.newPage();
+    await supplyMicrophone(tab, true);
+    await tab.goto("/en");
+    await tab.getByRole("button", { name: "Take control" }).press("Enter");
+    await expect(page.getByRole("button", { name: "Take control" })).toBeVisible();
+    await expect(retry).toHaveCount(0);
+    await expect(page.getByRole("textbox")).toHaveCount(0);
+    const resume = tab.getByRole("button", { name: "Try call again" });
+    await expect(resume).toBeVisible();
+    if (isMobile) await tab.getByRole("button", { name: "Show chat" }).click();
+    await expect(tab.getByRole("listitem")).toContainText("Chat during startup");
+    expect(await tab.evaluate(() => !!window.syntheticMic)).toBe(false);
+    expect(await recordings()).toHaveLength(1);
+    await Promise.all([resume.press("Enter"), again.press("Space")]);
+    await expect(tab.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(peer.getByText("Gravando", { exact: true })).toBeVisible();
-    await Promise.all([expect.poll(() => hears(page, 880)).toBe(true), expect.poll(() => hears(peer, 440)).toBe(true)]);
+    await Promise.all([expect.poll(() => hears(tab, 880)).toBe(true), expect.poll(() => hears(peer, 440)).toBe(true)]);
     await expect(peer.getByRole("listitem")).toContainText("Chat during startup");
-    await expect(page.getByRole("timer")).toHaveText(/00:0[3-9]/);
-    await page.getByRole("button", { name: "Leave", exact: true }).click();
+    await expect(tab.getByRole("timer")).toHaveText(/00:0[3-9]/);
+    await expect(page.locator("audio,video")).toHaveCount(0);
+    expect(await page.evaluate(() => window.syntheticMic?.readyState)).toBe("ended");
+    await tab.getByRole("button", { name: "Leave", exact: true }).click();
     await expect.poll(async () => (await recordings()).map(row => row.status),
       { timeout: 30_000 }).toEqual(["incomplete", "complete"]);
     const [paused, resumed] = await recordings();

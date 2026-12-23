@@ -3,7 +3,7 @@ import { expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { downloadRecording, recordingFor, stopRecording } from "../../api/test/recorded-call";
 import { inspect } from "../../../packages/media-test/inspect";
-import { hears, token } from "./call-helpers";
+import { elapsed, hears, token } from "./call-helpers";
 import { enter, holdAcknowledgments } from "./match-helpers";
 import { expectMotion, supplyVideo } from "./video-helpers";
 
@@ -136,10 +136,10 @@ test("Video carries available devices independently and releases late permission
   }
 });
 
-test("a late camera joins a recorded Video call and loses access when recording stops", async ({
-  page, browser, baseURL,
-}) => {
-  test.setTimeout(70_000);
+test("Video retires a late camera on recorder failure and restores the same call with paused time and preferences", async ({
+  page, browser, baseURL, isMobile,
+}, info) => {
+  test.setTimeout(100_000);
   const peer = await browser.newPage({ viewport: page.viewportSize(), reducedMotion: "reduce" });
   try {
     await supplyVideo(page, true, "camera");
@@ -155,12 +155,62 @@ test("a late camera joins a recorded Video call and loses access when recording 
     await expectMotion(peer, "red");
     const devices = await Promise.all([page, peer].map(guest =>
       guest.evaluateHandle(() => [window.syntheticCamera!, window.syntheticMic!])));
-    await stopRecording(await token(page), await token(peer));
+    const first = await token(page);
+    const second = await token(peer);
+    const recordings = () => recordingFor(first, second);
+    await Promise.all([expect.poll(() => hears(page, 880)).toBe(true), expect.poll(() => hears(peer, 440)).toBe(true)]);
+    const joined = await elapsed(page);
+    await expect.poll(() => elapsed(page), { timeout: 8_000 }).toBeGreaterThanOrEqual(joined + 4);
+    await page.getByRole("button", { name: "Mute sound" }).click();
+    await peer.getByRole("button", { name: "Desligar câmera" }).click();
+    await expect(page.getByText("Camera off", { exact: true })).toBeVisible();
+    const before = await elapsed(page);
+    await stopRecording(first, second);
+    await expect(page.getByText("Recording paused", { exact: true })).toBeVisible({ timeout: 3_000 });
+    const paused = await elapsed(page);
+    expect(paused).toBeGreaterThanOrEqual(before);
+    expect(paused).toBeLessThanOrEqual(before + 1);
     for (const input of devices) {
       await expect.poll(() => input.evaluate(tracks => tracks.map(track => track.readyState)), { timeout: 3_000 })
         .toEqual(["ended", "ended"]);
     }
+    if (isMobile) {
+      await page.getByRole("button", { name: "Show chat" }).click();
+      await peer.getByRole("button", { name: "Mostrar chat" }).click();
+    }
+    await page.getByRole("textbox").fill("Still here during the pause");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(peer.getByRole("listitem")).toContainText("Still here during the pause");
+    expect(await elapsed(page)).toBe(paused);
+    await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
+    expect(await elapsed(page)).toBeGreaterThanOrEqual(paused);
+    expect(await elapsed(page)).toBeLessThanOrEqual(paused + 1);
+    await expect(peer.getByRole("button", { name: "Ligar câmera" })).toBeEnabled();
+    await expect(page.locator("[data-call-stage] > video")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Unmute sound" })).toBeEnabled();
+    expect(await hears(page, 880)).toBe(false);
+    await peer.getByRole("button", { name: "Ligar câmera" }).click();
+    await page.getByRole("button", { name: "Unmute sound" }).click();
+    await Promise.all([
+      expectMotion(page, "blue"), expectMotion(peer, "red"),
+      expect.poll(() => hears(page, 880)).toBe(true), expect.poll(() => hears(peer, 440)).toBe(true),
+    ]);
+    const talking = await elapsed(page);
+    await expect.poll(() => elapsed(page), { timeout: 8_000 }).toBeGreaterThanOrEqual(talking + 3);
     await page.getByRole("button", { name: "Leave", exact: true }).click();
+    await expect.poll(async () => (await recordings()).map(row => row.status),
+      { timeout: 30_000 }).toEqual(["incomplete", "complete"]);
+    const [prior, resumed] = await recordings();
+    expect(resumed!.conversation_id).toBe(prior!.conversation_id);
+    expect(resumed!.room_sid).not.toBe(prior!.room_sid);
+    expect(prior!.retired_at!.getTime()).toBeLessThanOrEqual(resumed!.created_at.getTime());
+    expect(Number(resumed!.elapsed_ms)).toBeGreaterThan(Number(prior!.elapsed_ms));
+    for (const segment of [prior!, resumed!]) {
+      const path = info.outputPath(segment.status + ".mp4");
+      await downloadRecording(segment.object_key, path);
+      inspect(path, true);
+      expectCleanComposite(path);
+    }
   } finally {
     await peer.close();
   }

@@ -21,7 +21,7 @@ export async function supplyVideo(page: Page, first: boolean, pending?: "camera"
       const side = typeof facing === "object" && !Array.isArray(facing) ? facing.exact ?? facing.ideal : facing;
       window.frontCamera = side === "user";
       const rear = side === "environment";
-      if (pending === "camera") await new Promise<void>(resolve => { window.allowCamera = resolve; });
+      if (pending === "camera" && !window.allowCamera) await new Promise<void>(resolve => { window.allowCamera = resolve; });
       const canvas = document.createElement("canvas");
       canvas.width = 640;
       canvas.height = 720;
