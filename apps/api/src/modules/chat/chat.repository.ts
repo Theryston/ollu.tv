@@ -8,7 +8,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { conversations } from "../conversations/conversations.schema.js";
 import type { Database } from "../database/database.module.js";
 import { visibleRecords } from "../database/record-visibility.js";
-import { messages } from "./chat.schema.js";
+import { messages, pendingAttachments as pending } from "./chat.schema.js";
 
 export type Attachment = {
   attachmentKey: string;
@@ -26,6 +26,30 @@ function openingController({ tab, pairId }: ReserveAttachment) {
 export class ChatRepository {
   constructor(@InjectDrizzle() private readonly db: Database) {}
 
+  async stageAttachment(namespace: string, conversationId: string) {
+    const [upload] = await this.db.insert(pending).values({
+      namespace, objectKey: `attachments/${conversationId}/${randomUUID()}`,
+      discardAfter: sql`clock_timestamp() + interval '5 minutes'`,
+    }).returning();
+    return upload!;
+  }
+
+  claimDiscards(namespace: string, key?: string) {
+    // This update waits for an uncertain COMMIT. A linked object leaves the
+    // pending set atomically, even if the acknowledgement was lost.
+    return this.db.update(pending).set({
+      discarding: true, discardAfter: sql`clock_timestamp() + interval '1 minute'`,
+    }).where(and(visibleRecords(pending), eq(pending.namespace, namespace),
+      key ? eq(pending.objectKey, key) : lte(pending.discardAfter, sql`statement_timestamp()`)))
+      .returning();
+  }
+
+  async discarded(id: string) {
+    const [archived] = await this.db.update(pending).set({ deletedAt: sql`statement_timestamp()` })
+      .where(and(eq(pending.id, id), eq(pending.discarding, true), visibleRecords(pending))).returning();
+    return archived;
+  }
+
   save(senderId: string, { conversationId, clientId, text }: ChatSend, attachment?: Attachment & { viewOnce?: boolean }) {
     return this.db.transaction(async (tx) => {
       // Serialize writes for one Conversation, including its closing transition.
@@ -40,6 +64,12 @@ export class ChatRepository {
         where: and(sameConversation, eq(messages.senderId, senderId), eq(messages.clientId, clientId)),
       });
       if (prior) return prior.deletedAt ? undefined : prior;
+      if (attachment) {
+        const [linked] = await tx.update(pending).set({ deletedAt: sql`statement_timestamp()` })
+          .where(and(visibleRecords(pending), eq(pending.objectKey, attachment.attachmentKey), eq(pending.discarding, false)))
+          .returning({ id: pending.id });
+        if (!linked) return;
+      }
       // Never reassign a sequence occupied by an archived record.
       const [tail] = await tx.select({ last: max(messages.sequence) }).from(messages).where(sameConversation);
       const [saved] = await tx.insert(messages).values({

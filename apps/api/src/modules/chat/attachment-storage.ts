@@ -1,6 +1,6 @@
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Injectable, type OnModuleDestroy } from "@nestjs/common";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import type { ChatAttachment } from "@ollu/contracts";
 import { AppConfig } from "../../config/config.module.js";
 import type { Attachment } from "./chat.repository.js";
@@ -15,11 +15,10 @@ export class AttachmentStorage implements OnModuleDestroy {
     this.bucket = config.storage.bucket;
   }
 
-  async store(conversationId: string, type: ChatAttachment["type"], data: Buffer): Promise<Attachment> {
-    const key = `attachments/${conversationId}/${randomUUID()}`;
+  async store(key: string, type: ChatAttachment["type"], data: Buffer): Promise<Attachment> {
     await this.client.send(new PutObjectCommand({
       Bucket: this.bucket, Key: key, Body: data, ContentType: type, CacheControl: "private, no-store",
-    }));
+    }), { abortSignal: AbortSignal.timeout(120_000) });
     return {
       attachmentKey: key, attachmentType: type, attachmentBytes: data.length,
       attachmentDigest: createHash("sha256").update(data).digest("hex"),

@@ -3,6 +3,7 @@ import type { ChatSend, ChatSendReply } from "@ollu/contracts";
 import type { MatchActor } from "../../matchmaking/match-actor.js";
 import { AuthorizeConversationService } from "../../matchmaking/services/authorize-conversation.service.js";
 import { ChatNotifications } from "../chat-notifications.js";
+import { PendingUploads } from "../pending-uploads.js";
 import { AttachmentStorage } from "../attachment-storage.js";
 import { photoType } from "../photo.js";
 import { videoType } from "../video.js";
@@ -14,6 +15,7 @@ export class SendMessageService {
   constructor(
     private readonly authorize: AuthorizeConversationService,
     private readonly messages: ChatRepository,
+    private readonly uploads: PendingUploads,
     private readonly storage: AttachmentStorage,
     private readonly notifications: ChatNotifications,
   ) {}
@@ -22,11 +24,16 @@ export class SendMessageService {
     if (!await this.authorize.execute(actor, command)) return { ok: false, reason: "stale" };
     const type = file && (await photoType(file) ?? await videoType(file));
     if (file && !type) return { ok: false, reason: "invalid" };
-    const attachment = file && type ? await this.storage.store(command.conversationId, type, file) : undefined;
-    const allowed = !attachment || await this.authorize.execute(actor, command);
-    const saved = allowed ? await this.messages.save(actor.id, command, attachment && { ...attachment, viewOnce }) : undefined;
-    if (attachment && saved?.attachmentKey !== attachment.attachmentKey) {
-      await this.storage.discard(attachment.attachmentKey);
+    const staged = file && type ? await this.uploads.stage(command.conversationId) : undefined;
+    const attachment = staged && file && type ? await this.storage.store(staged.objectKey, type, file) : undefined;
+    let saved;
+    try {
+      const allowed = !attachment || await this.authorize.execute(actor, command);
+      if (allowed) saved = await this.messages.save(actor.id, command, attachment && { ...attachment, viewOnce });
+    } finally {
+      if (attachment && saved?.attachmentKey !== attachment.attachmentKey) {
+        await this.uploads.reconcile(attachment.attachmentKey);
+      }
     }
     const active = await this.authorize.execute(actor, command);
     if (!saved || !active) return { ok: false, reason: "stale" };

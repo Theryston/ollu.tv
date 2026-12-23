@@ -27,3 +27,12 @@ export const messages = pgTable("messages", {
   unique("message_order").on(table.conversationId, table.sequence),
   unique("message_retry").on(table.conversationId, table.senderId, table.clientId),
 ]);
+
+// The same transaction that inserts a message retires its pending S3 key.
+export const pendingAttachments = pgTable("pending_attachments", {
+  ...recordColumns(),
+  namespace: text("namespace").notNull(),
+  objectKey: text("object_key").notNull().unique(),
+  discardAfter: timestamp("discard_after", { withTimezone: true }).notNull(),
+  discarding: boolean("discarding").notNull().default(false),
+});

@@ -34,11 +34,26 @@ test("archiving one message hides it without reusing its order or changing the n
       attachmentKey: "private/photo", attachmentType: "image/png" as const, attachmentBytes: 200,
       attachmentDigest: "synthetic", viewOnce: true,
     };
-    const saved = await chat.save(first.id, send, attachment);
+    const namespace = randomUUID();
+    const failed = await chat.stageAttachment(namespace, open.id);
+    const staged = await chat.stageAttachment(namespace, open.id);
+    const media = { ...attachment, attachmentKey: staged.objectKey };
+    // Simulate a storage write followed by a rejected SQL insert.
+    await assert.rejects(chat.save(first.id, { ...send, text: "\0" }, { ...media, attachmentKey: failed.objectKey }));
+    const [discard] = await chat.claimDiscards(namespace, failed.objectKey);
+    assert.ok(discard && discard.updatedAt > failed.updatedAt);
+    assert.equal(await chat.save(first.id, send, { ...media, attachmentKey: failed.objectKey }), undefined);
+    const archivedUpload = await chat.discarded(failed.id);
+    assert.ok(archivedUpload?.deletedAt && archivedUpload.updatedAt > discard.updatedAt);
+    assert.equal(await chat.discarded(failed.id), undefined);
+    assert.deepEqual(await chat.claimDiscards(namespace, failed.objectKey), []);
+    const saved = await chat.save(first.id, send, media);
+    // A lost COMMIT response must never let compensation delete a referenced object.
+    assert.deepEqual(await chat.claimDiscards(namespace, staged.objectKey), []);
     const unrelated = await chat.save(first.id, other);
     assert.ok(saved && unrelated);
     assert.equal(saved.sequence, 1);
-    assert.equal(saved.attachmentKey, attachment.attachmentKey);
+    assert.equal(saved.attachmentKey, staged.objectKey);
     assert.equal(unrelated.attachmentKey, null);
     assert.equal(unrelated.sequence, 1);
     const list = () => chat.list({ ...send, after: 0 }, 100);
@@ -86,7 +101,10 @@ test("archiving one message hides it without reusing its order or changing the n
     assert.deepEqual(await chat.list({ ...other, after: 0 }, 100), [unrelated]);
 
     // A lost confirmation may be replayed briefly without refreshing the original display time.
-    const once = await chat.save(first.id, { ...other, clientId: randomUUID() }, attachment);
+    const stagedOnce = await chat.stageAttachment(namespace, next.id);
+    const once = await chat.save(first.id, { ...other, clientId: randomUUID() }, {
+      ...attachment, attachmentKey: stagedOnce.objectKey,
+    });
     assert.ok(once);
     const recipient = { ...access, conversationId: next.id, messageId: once.id };
     const opening = await chat.reserve(first.id, recipient);
