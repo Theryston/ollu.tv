@@ -118,3 +118,32 @@ test("an unanswered microphone permits listening and both Guests recover after a
     await peer.close();
   }
 });
+
+test("a failed call download offers a retry while the Match and chat stay available", async ({
+  page, browser, baseURL, isMobile,
+}) => {
+  test.setTimeout(50_000);
+  const peer = await browser.newPage({ reducedMotion: "reduce" });
+  try {
+    await supplyMicrophone(page, true);
+    await supplyMicrophone(peer, false);
+    let blocked = true;
+    await page.route(/\/chunks\/[^/]*livekit-client[^/]*\.js(\?|$)/, route =>
+      blocked ? route.abort("connectionreset") : route.continue());
+    await Promise.all([
+      enter(page, baseURL!, "en", "PE", "UY", "voice"),
+      enter(peer, baseURL!, "pt-br", "UY", "PE", "voice"),
+    ]);
+    const retry = page.getByRole("button", { name: "Try call again" });
+    await expect(retry).toBeVisible({ timeout: 10_000 });
+    if (isMobile) await page.getByRole("button", { name: "Show chat" }).click();
+    await page.getByRole("textbox").fill("Keep this draft");
+    blocked = false;
+    await retry.press("Enter");
+    await expect(retry).toHaveCount(0);
+    await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("textbox")).toHaveValue("Keep this draft");
+  } finally {
+    await peer.close();
+  }
+});

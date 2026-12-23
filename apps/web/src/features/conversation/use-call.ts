@@ -6,6 +6,7 @@ import type { ConversationSocket } from "./use-chat";
 export function useCall(socket?: ConversationSocket, scope?: ConversationScope, video = false, reconnecting = false): CallView | undefined {
   const { conversationId, pairId } = reconnecting ? {} : scope ?? {};
   const [view, setView] = useState<CallView>({ phase: "preparing" });
+  const [loadAttempt, retryLoad] = useState(0);
   useEffect(() => {
     const client = socket?.current;
     if (!conversationId || !pairId || !client?.connected) return;
@@ -30,7 +31,15 @@ export function useCall(socket?: ConversationSocket, scope?: ConversationScope, 
       };
       start();
     }).catch(() => {
-      if (!disposed) setView(previous => ({ phase: "interrupted", elapsedMs: previous.elapsedMs }));
+      if (disposed || !client.connected || client.id !== controller) return;
+      setView(previous => ({
+        phase: "interrupted", elapsedMs: previous.elapsedMs,
+        retry: () => {
+          if (disposed || !client.connected || client.id !== controller) return;
+          setView({ phase: "preparing", elapsedMs: previous.elapsedMs });
+          retryLoad(attempt => attempt + 1);
+        },
+      }));
     });
     return () => {
       disposed = true;
@@ -41,7 +50,7 @@ export function useCall(socket?: ConversationSocket, scope?: ConversationScope, 
         setView(previous => ({ phase: "interrupted", elapsedMs: previous.elapsedMs }));
       }
     };
-  }, [conversationId, pairId, socket, video]);
+  }, [conversationId, pairId, socket, video, loadAttempt]);
   if (!scope) return;
   return reconnecting ? { phase: "interrupted", elapsedMs: view.elapsedMs } : view;
 }
