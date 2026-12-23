@@ -49,6 +49,8 @@
     "camera": "Turn off camera",
     "speaker": "Mute sound",
     "videoOff": "Camera off",
+    "selfVideo": "Your live camera",
+    "partnerVideo": "Other person's live camera",
     "preparing": "Preparing recording",
     "recording": "Recording",
     "interrupted": "Recording paused",

@@ -44,8 +44,9 @@ export class LiveKit implements OnModuleDestroy {
     const existing = await this.job(call);
     if (existing) return existing;
     const { credentials, bucket, region, forcePathStyle } = this.config.storage;
+    const video = call.runtime!.mode === "video";
     const file = new EncodedFileOutput({
-      filepath: call.objectKey, fileType: EncodedFileType.OGG, disableManifest: true,
+      filepath: call.objectKey, fileType: video ? EncodedFileType.MP4 : EncodedFileType.OGG, disableManifest: true,
       output: {
         case: "s3",
         value: new S3Upload({
@@ -55,7 +56,7 @@ export class LiveKit implements OnModuleDestroy {
       },
     });
     return this.egress.startRoomCompositeEgress(call.id, { file }, {
-      audioOnly: true, layout: "grid", encodingOptions: EncodingOptionsPreset.H264_720P_30,
+      audioOnly: !video, layout: "grid", encodingOptions: EncodingOptionsPreset.H264_720P_30,
     });
   }
 
@@ -68,11 +69,13 @@ export class LiveKit implements OnModuleDestroy {
   }
 
   async publication(call: Recording, allow: boolean) {
+    const sources = [TrackSource.MICROPHONE];
+    if (call.runtime!.mode === "video") sources.push(TrackSource.CAMERA);
     await Promise.all(call.runtime!.identities.map(identity =>
       this.rooms.updateParticipant(call.id, identity, {
         permission: {
           canSubscribe: true, canPublishData: false, canPublish: allow,
-          canPublishSources: allow ? [TrackSource.MICROPHONE] : [],
+          canPublishSources: allow ? sources : [],
         },
       })));
   }

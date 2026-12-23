@@ -20,11 +20,12 @@ export class SyncCallService {
 
   async execute(actor: MatchActor, { participant, ...scope }: CallSync): Promise<CallReply> {
     const access = await this.authorize.execute(actor, scope);
-    if (access?.mode !== "voice") return stale;
+    if (access?.mode !== "voice" && access?.mode !== "video") return stale;
+    if (participant?.camera && access.mode !== "video") return { ok: false, reason: "invalid" };
     const namespace = this.config.presenceNamespace;
     let call = participant ? await this.calls.current(participant.attemptId, scope.conversationId)
       : await this.calls.claim({ namespace, actor, scope, peerTab: access.peerTab });
-    if (!call?.runtime || call.runtime.namespace !== namespace) return stale;
+    if (!call?.runtime || call.runtime.namespace !== namespace || call.runtime.mode !== access.mode) return stale;
     const { runtime } = call;
     const first = runtime.actor.tab === actor.tab;
     if ((first ? runtime.peerTab : runtime.actor.tab) !== access.peerTab ||

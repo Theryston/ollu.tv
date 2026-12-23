@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 declare global {
   interface Window {
     syntheticMic?: MediaStreamTrack;
+    supplyCamera?: (video: MediaTrackConstraints | boolean) => Promise<MediaStream>;
     cameraRequested?: boolean;
     allowMicrophone?: () => void;
   }
@@ -11,7 +12,11 @@ declare global {
 export async function supplyMicrophone(page: Page, first: boolean, pending = false) {
   await page.addInitScript(({ first, pending }) => {
     navigator.mediaDevices.getUserMedia = async (constraints) => {
-      if (constraints?.video) window.cameraRequested = true;
+      if (constraints?.video) {
+        window.cameraRequested = true;
+        if (window.supplyCamera) return window.supplyCamera(constraints.video);
+        throw new DOMException("No camera", "NotFoundError");
+      }
       if (pending) await new Promise<void>(resolve => { window.allowMicrophone = resolve; });
       const context = new AudioContext();
       const destination = context.createMediaStreamDestination();

@@ -1,13 +1,20 @@
 import { callReplySchema, type CallState, type CallSync, type ConversationScope } from "@ollu/contracts";
 import { Room, RoomEvent, Track, type RemoteTrack } from "livekit-client";
 import type { Socket } from "socket.io-client";
+import { Camera } from "./camera";
 import { Microphone } from "./microphone";
 
-export type CallView = Pick<CallState, "phase" | "elapsedMs"> & { resumeSound?: () => void };
+export type CallView = Pick<CallState, "phase" | "elapsedMs"> & {
+  resumeSound?: () => void;
+  localVideo?: MediaStreamTrack;
+  remoteVideo?: MediaStreamTrack;
+};
 
 export class CallSession {
   private readonly room = new Room({ reconnectPolicy: { nextRetryDelayInMs: () => null } });
   private readonly microphone = new Microphone();
+  private readonly camera?: Camera;
+  private remoteCamera?: RemoteTrack;
   private readonly tab;
   private readonly playback = new Map<RemoteTrack, HTMLMediaElement>();
   private attemptId?: string;
@@ -22,8 +29,10 @@ export class CallSession {
     private readonly socket: Socket,
     private readonly scope: ConversationScope,
     private readonly render: (view: CallView) => void,
+    video: boolean,
   ) {
     this.tab = socket.id;
+    if (video) this.camera = new Camera(localVideo => this.update({ localVideo }));
   }
 
   start() {
@@ -39,10 +48,12 @@ export class CallSession {
       .on(RoomEvent.TrackSubscribed, this.subscribe)
       .on(RoomEvent.TrackUnsubscribed, this.detach);
     void this.microphone.request();
+    void this.camera?.request();
     void this.sync();
   }
 
   private subscribe = (track: RemoteTrack) => {
+    if (this.camera && !this.stopped && track.source === Track.Source.Camera) this.remoteCamera = track;
     if (this.stopped || track.kind !== Track.Kind.Audio) return;
     const element = track.attach();
     this.playback.set(track, element);
@@ -55,6 +66,11 @@ export class CallSession {
   };
 
   private detach = (track: RemoteTrack) => {
+    if (track === this.remoteCamera) {
+      this.remoteCamera = undefined;
+      this.update({ remoteVideo: undefined });
+      return;
+    }
     const element = this.playback.get(track);
     if (!element) return;
     element.pause();
@@ -80,8 +96,10 @@ export class CallSession {
     const command: CallSync = { ...this.scope };
     if (this.attemptId) {
       command.participant = {
-        attemptId: this.attemptId, connected: this.connected, prepared: this.microphone.prepared,
+        attemptId: this.attemptId, connected: this.connected,
+        prepared: this.microphone.prepared && (this.camera?.prepared ?? true),
         microphone: this.microphone.sid,
+        camera: this.camera?.sid,
       };
     }
     const sentAt = performance.now();
@@ -107,9 +125,15 @@ export class CallSession {
         if (remaining > 0) {
           const released = this.approved ? reply.released : [];
           void this.microphone.publish(this.room.localParticipant, released).catch(this.interrupt);
+          void this.camera?.publish(this.room.localParticipant, released).catch(this.interrupt);
         }
       }
-      this.update({ phase: reply.phase, elapsedMs: reply.elapsedMs });
+      const camera = this.remoteCamera;
+      this.update({
+        phase: reply.phase, elapsedMs: reply.elapsedMs,
+        remoteVideo: camera?.sid && !camera.isMuted && reply.released.includes(camera.sid)
+          ? camera.mediaStreamTrack : undefined,
+      });
       this.poll = window.setTimeout(() => void this.sync(), 250);
     } catch {
       this.interrupt();
@@ -117,7 +141,7 @@ export class CallSession {
   }
 
   private interrupt = () => {
-    this.update({ phase: "interrupted", resumeSound: undefined });
+    this.update({ phase: "interrupted", resumeSound: undefined, localVideo: undefined, remoteVideo: undefined });
     this.stop();
   };
 
@@ -128,6 +152,7 @@ export class CallSession {
     window.clearTimeout(this.expiry);
     this.socket.off("disconnect", this.interrupt);
     this.microphone.stop();
+    this.camera?.stop();
     for (const track of this.playback.keys()) this.detach(track);
     void this.room.disconnect();
   }
