@@ -4,12 +4,15 @@ import {
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import {
-  openAttachmentSchema, videoLimit, uploadAttachmentSchema,
-  type ChatSendReply, type OpenAttachment, type UploadAttachment,
+  finishOpeningSchema, openAttachmentSchema, reserveAttachmentSchema, videoLimit, uploadAttachmentSchema,
+  type ChatSendReply, type FinishOpening, type FinishOpeningReply, type OpenAttachment,
+  type ReserveAttachment, type ReservedOpening, type UploadAttachment,
 } from "@ollu/contracts";
 import type { IncomingHttpHeaders } from "node:http";
 import { ZodValidationPipe } from "../../shared/http/zod-validation.pipe.js";
 import { ResolveGuestService } from "../guests/services/resolve-guest.service.js";
+import { FinishOpeningService } from "./services/finish-opening.service.js";
+import { ReserveAttachmentService } from "./services/reserve-attachment.service.js";
 import { OpenAttachmentService } from "./services/open-attachment.service.js";
 import { SendMessageService } from "./services/send-message.service.js";
 import { VideoTooLong } from "./video.js";
@@ -19,24 +22,32 @@ export class AttachmentsController {
   constructor(
     private readonly resolveGuest: ResolveGuestService,
     private readonly send: SendMessageService,
+    private readonly reserveAttachment: ReserveAttachmentService,
+    private readonly finishOpening: FinishOpeningService,
     private readonly openAttachment: OpenAttachmentService,
   ) {}
+
+  private async actor(headers: IncomingHttpHeaders, tab: string) {
+    const guest = await this.resolveGuest.execute(headers);
+    if (!guest) throw new ForbiddenException();
+    return { id: guest.id, tab };
+  }
 
   @Post()
   @HttpCode(200)
   @Header("Cache-Control", "private, no-store")
-  @UseInterceptors(FileInterceptor("file", { limits: { files: 1, fileSize: videoLimit + 1, fields: 5, fieldSize: 10_000 } }))
+  @UseInterceptors(FileInterceptor("file", { limits: { files: 1, fileSize: videoLimit + 1, fields: 6, fieldSize: 10_000 } }))
   async upload(
     @Headers() headers: IncomingHttpHeaders,
     @Body(new ZodValidationPipe(uploadAttachmentSchema)) input: UploadAttachment,
     @UploadedFile() file: { buffer: Buffer } | undefined,
   ): Promise<ChatSendReply> {
-    const guest = await this.resolveGuest.execute(headers);
-    if (!guest) throw new ForbiddenException();
+    const actor = await this.actor(headers, input.tab);
     if (!file?.buffer.length) throw new BadRequestException();
     if (file.buffer.length > videoLimit) throw new PayloadTooLargeException();
-    const { tab, ...command } = input;
-    const reply = await this.send.execute({ id: guest.id, tab }, command, file.buffer)
+    const { clientId, pairId, conversationId, text, viewOnce } = input;
+    const command = { clientId, pairId, conversationId, text };
+    const reply = await this.send.execute(actor, command, file.buffer, viewOnce === "true")
       .catch((error: unknown) => {
         if (error instanceof VideoTooLong) throw new UnprocessableEntityException("Video exceeds two minutes");
         throw new ServiceUnavailableException();
@@ -47,6 +58,34 @@ export class AttachmentsController {
     throw new ServiceUnavailableException();
   }
 
+  @Post("reserve")
+  @HttpCode(200)
+  @Header("Cache-Control", "private, no-store")
+  async reserve(
+    @Headers() headers: IncomingHttpHeaders,
+    @Body(new ZodValidationPipe(reserveAttachmentSchema)) input: ReserveAttachment,
+  ): Promise<ReservedOpening> {
+    const actor = await this.actor(headers, input.tab);
+    const result = await this.reserveAttachment.execute(actor, input)
+      .catch(() => { throw new ServiceUnavailableException(); });
+    if (!result) throw new ForbiddenException();
+    return result;
+  }
+
+  @Post("finish")
+  @HttpCode(200)
+  @Header("Cache-Control", "private, no-store")
+  async finish(
+    @Headers() headers: IncomingHttpHeaders,
+    @Body(new ZodValidationPipe(finishOpeningSchema)) input: FinishOpening,
+  ): Promise<FinishOpeningReply> {
+    const actor = await this.actor(headers, input.tab);
+    const accepted = await this.finishOpening.execute(actor, input)
+      .catch(() => { throw new ServiceUnavailableException(); });
+    if (!accepted) throw new ForbiddenException();
+    return { ok: true };
+  }
+
   @Post("open")
   @HttpCode(200)
   @Header("Cache-Control", "private, no-store")
@@ -55,9 +94,8 @@ export class AttachmentsController {
     @Headers() headers: IncomingHttpHeaders,
     @Body(new ZodValidationPipe(openAttachmentSchema)) input: OpenAttachment,
   ) {
-    const guest = await this.resolveGuest.execute(headers);
-    if (!guest) throw new ForbiddenException();
-    const result = await this.openAttachment.execute({ id: guest.id, tab: input.tab }, input)
+    const actor = await this.actor(headers, input.tab);
+    const result = await this.openAttachment.execute(actor, input)
       .catch(() => { throw new ServiceUnavailableException(); });
     if (!result) throw new ForbiddenException();
     return new StreamableFile(result.data, { type: result.type });
