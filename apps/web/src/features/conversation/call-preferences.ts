@@ -1,28 +1,48 @@
 // Only explicit choices follow a Guest through rematches and tab transfers.
 // Device errors, pending permissions and playback failures belong to one call.
-const controls = ["microphone", "sound"] as const;
+const controls = ["microphone", "sound", "camera"] as const;
 type Control = (typeof controls)[number];
-const unsaved = new Map<Control, boolean>();
+type Preference = Control | "facing";
+export type Facing = "user" | "environment";
+const unsaved = new Map<Preference, string | null>();
 
-export function isDisabled(control: Control) {
+function read(control: Preference) {
+  if (unsaved.has(control)) return unsaved.get(control);
   try {
-    return unsaved.get(control) ?? localStorage.getItem(`ollu.call.${control}`) === "off";
+    return localStorage.getItem(`ollu.call.${control}`);
   } catch {
-    return unsaved.get(control) ?? false;
+    return null;
   }
 }
 
-export function setDisabled(control: Control, disabled: boolean) {
+function write(control: Preference, value: string | null) {
   const key = `ollu.call.${control}`;
   try {
-    if (disabled) localStorage.setItem(key, "off");
+    if (value) localStorage.setItem(key, value);
     else localStorage.removeItem(key);
     unsaved.delete(control);
   } catch {
-    unsaved.set(control, disabled);
+    unsaved.set(control, value);
   }
 }
 
+export function isDisabled(control: Control) {
+  return read(control) === "off";
+}
+
+export function setDisabled(control: Control, disabled: boolean) {
+  write(control, disabled ? "off" : null);
+}
+
+export function preferredCamera(): Facing {
+  return read("facing") === "environment" ? "environment" : "user";
+}
+
+export function setPreferredCamera(side: Facing) {
+  write("facing", side === "environment" ? side : null);
+}
+
 export function resetCallPreferences() {
+  setPreferredCamera("user");
   for (const control of controls) setDisabled(control, false);
 }

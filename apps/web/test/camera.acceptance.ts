@@ -125,3 +125,57 @@ test("Video can turn off, resume and switch cameras in the received and recorded
     await peer.close();
   }
 });
+
+test("Video remembers the camera, microphone and sound with new partners until returning home", async ({
+  page, browser, baseURL,
+}) => {
+  test.setTimeout(110_000);
+  await supplyVideo(page, true);
+  await enter(page, baseURL!, "en", "LT", "IE", "video");
+  for (const match of [1, 2, 3]) {
+    const peer = await browser.newPage({ viewport: page.viewportSize(), colorScheme: "dark", reducedMotion: "reduce" });
+    try {
+      await enterVideoPartner();
+      if (match === 1) {
+        await page.getByRole("button", { name: "Switch to rear camera" }).click();
+        await expectMotion(peer, "green");
+        await page.getByRole("button", { name: "Turn off camera" }).click();
+        await page.getByRole("button", { name: "Mute microphone" }).click();
+        await page.getByRole("button", { name: "Mute sound" }).click();
+        await page.getByRole("button", { name: "Next", exact: true }).click();
+        await expect(page.getByRole("heading", { name: "Waiting for someone new" })).toBeVisible();
+        await expect.poll(() => page.evaluate(() => [window.syntheticCamera?.readyState, window.syntheticMic?.readyState]))
+          .toEqual(["ended", "ended"]);
+      } else if (match === 2) {
+        await expect(page.getByRole("button", { name: "Turn on camera" })).toBeEnabled();
+        expect(await page.evaluate(() => [window.syntheticCamera?.readyState, window.syntheticMic?.readyState]))
+          .toEqual(["ended", "ended"]);
+        await expect(peer.getByText("Câmera desligada", { exact: true })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Unmute microphone" })).toBeEnabled();
+        await expect(page.getByRole("button", { name: "Unmute sound" })).toBeEnabled();
+        await page.getByRole("button", { name: "Turn on camera" }).click();
+        await expectMotion(peer, "green");
+        expect(await hears(peer, 440)).toBe(false);
+        expect(await hears(page, 880)).toBe(false);
+        await page.getByRole("button", { name: "Turn off camera" }).click();
+        await page.getByRole("button", { name: "Leave", exact: true }).click();
+        await peer.getByRole("button", { name: "Cancelar", exact: true }).click();
+        await page.getByRole("button", { name: "Start chatting" }).click();
+      } else {
+        await expectMotion(peer, "red");
+        await expect.poll(() => hears(peer, 440)).toBe(true);
+        await expect.poll(() => hears(page, 880)).toBe(true);
+        await page.getByRole("button", { name: "Leave", exact: true }).click();
+      }
+    } finally {
+      await peer.close();
+    }
+
+    async function enterVideoPartner() {
+      await supplyVideo(peer, false);
+      await enter(peer, baseURL!, "pt-br", "IE", "LT", "video");
+      await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
+      await expectMotion(page, "blue");
+    }
+  }
+});

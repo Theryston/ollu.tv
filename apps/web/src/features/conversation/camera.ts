@@ -1,7 +1,6 @@
 import type { CameraState } from "@ollu/contracts";
 import { Track, type LocalParticipant, type LocalTrackPublication } from "livekit-client";
-
-type Facing = "user" | "environment";
+import { isDisabled, preferredCamera, setDisabled, setPreferredCamera, type Facing } from "./call-preferences";
 
 export class Camera {
   private input?: MediaStreamTrack;
@@ -11,9 +10,9 @@ export class Camera {
   private replacing = false;
   private stopped = false;
   private pending = false;
-  private disabled = false;
+  private disabled = isDisabled("camera");
   private generation = 0;
-  private facing: Facing = "user";
+  private facing = preferredCamera();
   private multiple = false;
 
   constructor(private readonly preview: (track?: MediaStreamTrack) => void) {}
@@ -41,6 +40,7 @@ export class Camera {
   toggle() {
     if (this.stopped) return;
     this.disabled = this.state === "live" || this.state === "pending";
+    setDisabled("camera", this.disabled);
     if (this.disabled) this.releaseInput();
     else void this.request();
   }
@@ -76,6 +76,7 @@ export class Camera {
       const side = input.getSettings().facingMode;
       if (side === "user" || side === "environment") {
         this.facing = side;
+        if (switchTo) setPreferredCamera(side);
         void this.checkDevices(input);
       }
     } catch {
