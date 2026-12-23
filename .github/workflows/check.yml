@@ -11,7 +11,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v6
         with:
@@ -30,6 +30,11 @@ jobs:
         run: |
           nub run db:generate
           git diff --exit-code -- apps/api/drizzle
+      - name: Start private media storage and local calling services
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          nub run media:up
       - run: nub run check
       - run: nub run --filter @ollu/web install:browser --with-deps
       - run: nub run test:browser

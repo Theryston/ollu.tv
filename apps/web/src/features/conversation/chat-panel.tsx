@@ -3,6 +3,8 @@ import { Check, CheckCheck, MessageSquareMore } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { AttachmentViewer } from "./attachment-viewer";
+import type { OpenPhoto } from "./attachments";
 import { Composer } from "./composer";
 import type { Unsent } from "./use-chat";
 
@@ -16,10 +18,11 @@ export type Message = ChatMessage | Unsent | {
 type ChatProps = {
   messages: readonly Message[];
   place?: string;
-  send?: (text: string, clientId?: string) => boolean;
+  send?: (text: string, clientId?: string, file?: File) => boolean;
+  open?: OpenPhoto;
 };
 
-function MessageList({ messages, send }: ChatProps) {
+function MessageList({ messages, send, open }: ChatProps) {
   const t = useTranslations("conversation");
   const clock = new Intl.DateTimeFormat(useLocale(), { timeStyle: "short" });
   const you = useTranslations("home.origins");
@@ -35,16 +38,26 @@ function MessageList({ messages, send }: ChatProps) {
             "state" in message && message.state === "failed" && "border border-destructive bg-card text-foreground",
           )}>
             <span className="sr-only">{from === "self" ? you("you") : t("partner")} </span>
+            {"attachment" in message && message.attachment && (
+              <AttachmentViewer key={open ? "active" : "offline"} id={id} attachment={message.attachment} open={open} />
+            )}
             <span className="whitespace-pre-wrap">{text}</span>
             {"state" in message ? (
               message.state === "pending" ? (
-                <span className="ml-2 text-xs">{t("sending")}</span>
+                message.file ? (
+                  <div role="status" className="grid gap-1 text-sm">
+                    {t("uploading", { percent: message.progress ?? 0 })}
+                    <progress value={message.progress ?? 0} max={100} aria-label={t("photo")} className="max-w-36" />
+                  </div>
+                ) : <span className="ml-2 text-xs">{t("sending")}</span>
               ) : (
                 <div className="mt-1 flex flex-wrap items-center gap-1 text-sm text-destructive">
-                  <span>{t("sendFailed")}</span>
-                  <Button variant="link" className="min-h-11 px-1" disabled={!send} onClick={() => send?.(text, id)}>
-                    {t("retrySend")}
-                  </Button>
+                  <span>{t(message.invalid ? "invalidPhoto" : "sendFailed")}</span>
+                  {!message.invalid && (
+                    <Button variant="link" className="min-h-11 px-1" disabled={!send} onClick={() => send?.(text, id, message.file)}>
+                      {t("retrySend")}
+                    </Button>
+                  )}
                 </div>
               )
             ) : (
@@ -76,7 +89,7 @@ function ConversationStart() {
   );
 }
 
-export function ChatPanel({ messages, place, send }: ChatProps) {
+export function ChatPanel({ messages, place, send, open }: ChatProps) {
   const t = useTranslations("conversation");
   const empty = messages.length === 0;
 
@@ -95,7 +108,7 @@ export function ChatPanel({ messages, place, send }: ChatProps) {
               <p className="mb-5 flex items-center gap-3 text-center text-xs font-medium text-muted-foreground before:h-px before:flex-1 before:bg-divider after:h-px after:flex-1 after:bg-divider">
                 {t("today")}
               </p>
-              <MessageList messages={messages} send={send} />
+              <MessageList messages={messages} send={send} open={open} />
             </div>
           )}
         </div>

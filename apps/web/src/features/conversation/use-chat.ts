@@ -6,6 +6,8 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/r
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { Socket } from "socket.io-client";
 
+import { fetchAttachment, InvalidAttachment, uploadAttachment, type OpenPhoto } from "./attachments";
+
 export type ConversationSocket = RefObject<Socket | null>;
 
 export type Unsent = {
@@ -13,6 +15,9 @@ export type Unsent = {
   from: "self";
   text: string;
   state: "pending" | "failed";
+  file?: File;
+  progress?: number;
+  invalid?: boolean;
 };
 
 export function useChat(socket?: ConversationSocket, scope?: ConversationScope, enabled = true) {
@@ -73,18 +78,24 @@ export function useChat(socket?: ConversationSocket, scope?: ConversationScope, 
     networkMode: "always",
     gcTime: 0,
     scope: { id: `chat:${conversationId}` },
-    mutationFn: async ({ input, tab, signal }: { input: ChatSend; tab: string; signal: AbortSignal }) => {
+    mutationFn: async ({ input, tab, file, signal }: { input: ChatSend; tab: string; file?: File; signal: AbortSignal }) => {
       signal.throwIfAborted();
       const client = socket?.current;
       if (!client?.connected || client.id !== tab) throw new Error("Chat disconnected");
-      const reply = chatSendReplySchema.parse(await client.timeout(5_000).emitWithAck("chat:send", input));
+      const update = (progress: number) => setOutbox((current) => current.map((item) =>
+        item.id === input.clientId ? { ...item, progress } : item));
+      const reply = chatSendReplySchema.parse(file
+        ? await uploadAttachment({ ...input, tab }, file, signal, update)
+        : await client.timeout(5_000).emitWithAck("chat:send", input));
       signal.throwIfAborted();
       if (!reply.ok || client.id !== tab || reply.message.clientId !== input.clientId ||
         reply.message.conversationId !== input.conversationId) throw new Error("Send failed");
       return reply.message;
     },
-    onError: (_, { input }) => {
-      setOutbox((current) => current.map((item) => item.id === input.clientId ? { ...item, state: "failed" } : item));
+    onError: (error, { input }) => {
+      setOutbox((current) => current.map((item) => item.id === input.clientId
+        ? { ...item, state: "failed", invalid: error instanceof InvalidAttachment }
+        : item));
     },
     onSuccess: (message) => {
       // Never advance the history cursor past an unseen message from the other Guest.
@@ -97,18 +108,31 @@ export function useChat(socket?: ConversationSocket, scope?: ConversationScope, 
     },
   });
 
-  function send(text: string, clientId: string = crypto.randomUUID()) {
+  function send(text: string, clientId: string = crypto.randomUUID(), file?: File) {
     const tab = socket?.current?.id;
     const signal = authority.current;
     if (!scope || !tab || !signal || signal.aborted) return false;
-    const pending: Unsent = { id: clientId, text, from: "self", state: "pending" };
+    const pending: Unsent = { id: clientId, text, file, from: "self", state: "pending" };
     setOutbox((current) => [...current.filter((item) => item.id !== clientId), pending]);
-    mutate({ input: { ...scope, text, clientId }, tab, signal });
+    mutate({ input: { ...scope, text, clientId }, tab, file, signal });
     return true;
   }
+
+  const open: OpenPhoto = async (messageId, attachment, signal) => {
+    const client = socket?.current;
+    const tab = client?.id;
+    if (!scope || !client?.connected || !tab) throw new Error("No active Conversation");
+    const file = await fetchAttachment({ ...scope, messageId, tab }, attachment, signal);
+    if (client.id !== tab) throw new Error("No active Conversation");
+    return file;
+  };
 
   // A peer's reply or a history refresh may settle an uncertain send before its acknowledgment.
   const unsent = outbox.filter((item) =>
     !history.data.some((message) => message.from === "self" && message.clientId === item.id));
-  return { messages: [...history.data, ...unsent], send: enabled && scope ? send : undefined };
+  return {
+    messages: [...history.data, ...unsent],
+    send: enabled && scope ? send : undefined,
+    open: enabled && scope ? open : undefined,
+  };
 }

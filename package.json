@@ -12,6 +12,7 @@
     }
   },
   "scripts": {
+    "storage:up": "docker compose -f compose.media.yaml up --detach --wait storage bucket",
     "media:up": "docker compose -f compose.media.yaml up --detach --wait",
     "test:media": "nub run --filter @ollu/media-test test:media",
     "db:up": "docker compose up --detach --wait postgres redis && nub run db:migrate",
