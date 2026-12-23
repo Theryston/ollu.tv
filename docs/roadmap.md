@@ -41,6 +41,7 @@ Checked items are complete in the local build. Guests can [find a partner](produ
 
 - [x] Open a private Conversation after a real Match and keep its ID across reconnects and tab transfers.
 - [x] Exchange messages in real time in all three Modes.
+- [x] Show saved, delivered and read receipts and a silent unread count when chat is closed.
 - [ ] Save messages and attachments in [Conversation History](adr/0002-conversation-history-for-moderation.md).
 - [ ] Support regular photos and videos.
 - [ ] Support view-once photos and videos that the recipient can open only once.

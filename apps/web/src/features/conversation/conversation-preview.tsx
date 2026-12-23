@@ -120,14 +120,15 @@ function PreviewHeader({ mode, demo, partner, leave }: Pick<PreviewProps, "mode"
 
 type DockProps = Pick<PreviewProps, "mode" | "next" | "leave"> & {
   open: boolean;
+  unread: number;
   toggleChat: () => void;
 };
 
-function CallControls({ mode, open, toggleChat, next, leave }: DockProps) {
+function CallControls({ mode, open, unread, toggleChat, next, leave }: DockProps) {
   const t = useTranslations("conversation");
   const search = useTranslations("home.search");
   const EndIcon = mode === "text" ? LogOut : Phone;
-  const toggle = t(open ? "hide" : "show");
+  const toggle = !open && unread ? t("unread", { count: unread }) : t(open ? "hide" : "show");
   const iconButton = "size-11 bg-card shadow-none disabled:opacity-80 @[550px]:size-12";
 
   return (
@@ -146,9 +147,14 @@ function CallControls({ mode, open, toggleChat, next, leave }: DockProps) {
             <Volume2 aria-hidden className="size-[19px]" />
           </Button>
           <Button size="icon" variant="outline" onClick={toggleChat} aria-expanded={open}
-            className={cn(iconButton, open && "border-selected-border bg-accent text-primary dark:border-selected-border dark:bg-accent")}
+            className={cn(iconButton, "relative", open && "border-selected-border bg-accent text-primary dark:border-selected-border dark:bg-accent")}
             aria-label={toggle} title={toggle}>
             <MessageSquareMore aria-hidden className="size-[19px]" />
+            {!open && unread > 0 && (
+              <span aria-hidden className="absolute -top-1.5 -right-1.5 min-w-5 rounded-full bg-primary px-1 text-xs leading-5 font-semibold text-primary-foreground tabular-nums">
+                {unread}
+              </span>
+            )}
           </Button>
         </div>
       )}
@@ -191,6 +197,7 @@ export function ConversationPreview({
   const place = [partner.city, countryName(partner.country, locale)].filter(Boolean).join(", ");
   const samples = demo || !!partner.simulated;
   const chat = useChat(socket, scope, !reconnecting);
+  const markRead = open && !waiting ? chat.markRead : undefined;
   const messages: Message[] = samples ? [
     { id: "1", from: "partner", text: t("example.hello"), time: "19:42" },
     { id: "2", from: "self", text: t("example.reply"), time: "19:42" },
@@ -223,7 +230,7 @@ export function ConversationPreview({
             : "grid-rows-[minmax(0,1fr)_minmax(0,0fr)_auto] min-[560px]:grid-cols-[minmax(0,1fr)_0px] gap-x-0",
         ],
       )}>
-        {text ? <ChatPanel send={chat.send} open={chat.open} messages={messages} place={place} /> : (
+        {text ? <ChatPanel markRead={markRead} send={chat.send} open={chat.open} messages={messages} place={place} /> : (
           <>
             <CallStage mode={mode} place={place} samples={samples} />
             <div inert={!open} aria-hidden={!open} className={cn(
@@ -231,12 +238,12 @@ export function ConversationPreview({
               "motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:ease-out",
               !open && "translate-y-4 opacity-0 min-[560px]:translate-x-5 min-[560px]:translate-y-0",
             )}>
-              <ChatPanel send={chat.send} open={chat.open} messages={messages} />
+              <ChatPanel markRead={markRead} send={chat.send} open={chat.open} messages={messages} />
             </div>
           </>
         )}
         <div className="@container mt-(--gap) max-[800px]:col-span-full">
-          <CallControls mode={mode} open={open} toggleChat={() => setChatChoice(!open)} next={next} leave={leave} />
+          <CallControls unread={chat.unread} mode={mode} open={open} toggleChat={() => setChatChoice(!open)} next={next} leave={leave} />
         </div>
       </div>
       {failed && <p role="alert" className="pt-2 text-center text-sm text-destructive">{search("actionFailed")}</p>}

@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import type { ChatAttachment, ChatHistory, ChatSend, OpenAttachment } from "@ollu/contracts";
-import { and, eq, gt, isNull, max, or, sql } from "drizzle-orm";
+import type { AcknowledgeMessages, ChatAttachment, ChatHistory, ChatSend, OpenAttachment } from "@ollu/contracts";
+import { and, eq, gt, inArray, isNull, max, or, sql } from "drizzle-orm";
 import { conversations } from "../conversations/conversations.schema.js";
 import type { Database } from "../database/database.module.js";
 import { visibleRecords } from "../database/record-visibility.js";
@@ -39,6 +39,24 @@ export class ChatRepository {
         createdAt: sql`statement_timestamp()`, updatedAt: sql`statement_timestamp()`,
       }).returning();
       return saved;
+    });
+  }
+
+  acknowledge(senderId: string, { conversationId, ids, receipt }: AcknowledgeMessages) {
+    return this.db.transaction(async (tx) => {
+      const [active] = await tx.select({ id: conversations.id }).from(conversations)
+        .where(and(eq(conversations.id, conversationId), isNull(conversations.endedAt), visibleRecords(conversations)))
+        .for("share");
+      if (!active) return;
+      const selected = and(visibleRecords(messages), eq(messages.conversationId, conversationId),
+        eq(messages.senderId, senderId), inArray(messages.id, ids));
+      // Lock overlapping batches in the same order. Reject the whole batch if any id is out of scope.
+      const rows = await tx.select({ sequence: messages.sequence }).from(messages)
+        .where(selected).orderBy(messages.sequence).for("update");
+      if (rows.length !== new Set(ids).size) return;
+      await tx.update(messages).set({ receipt }).where(and(selected,
+        inArray(messages.receipt, receipt === "read" ? ["saved", "delivered"] : ["saved"])));
+      return rows[0]?.sequence;
     });
   }
 

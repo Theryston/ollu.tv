@@ -81,3 +81,46 @@ test("an observer, former controller and stale Conversation cannot send or read 
   assert.deepEqual(await peer.send(input), stale);
   assert.deepEqual(await peer.history(), stale);
 });
+
+test("only the active recipient can advance receipts, even with duplicate or late events", async (context) => {
+  const [owner, peer] = await pair(context);
+  assert.ok(owner && peer);
+  const sent = await owner.send({ clientId: randomUUID(), text: "First" });
+  const later = await owner.send({ clientId: randomUUID(), text: "Second" });
+  assert.ok(sent.ok && later.ok);
+  const delivered = { receipt: "delivered", ids: [sent.message.id] };
+  const read = { receipt: "read", ids: [sent.message.id, later.message.id] };
+  const acknowledge = (input: object, socket = peer.socket) =>
+    socket.timeout(3_000).emitWithAck("chat:receipt", { ...peer.scope, ...input });
+  const states = async () => {
+    const reply = await owner.history();
+    assert.ok(reply.ok);
+    return reply.messages.map(({ receipt }) => receipt);
+  };
+  const stale = { ok: false, reason: "stale" };
+  const invalid = { ok: false, reason: "invalid" };
+  assert.deepEqual(await acknowledge({ ...read, ...owner.scope }, owner.socket), invalid);
+  assert.deepEqual(await acknowledge({ ...read, ids: [] }), invalid);
+  assert.deepEqual(await acknowledge({ ...read, receipt: "saved" }), invalid);
+  assert.deepEqual(await acknowledge({ ...read, ids: [...read.ids, randomUUIDv7()] }), invalid);
+  const observer = await openTab(context, peer.url, peer.cookie, peer.group);
+  const watching = await observer.wait("matched");
+  assert.deepEqual(await acknowledge(read, observer.socket), stale);
+  assert.deepEqual(await states(), ["saved", "saved"]);
+  const [changed, ack] = await Promise.all([nextEvent(owner.socket, "chat:changed"), acknowledge(delivered)]);
+  assert.deepEqual(ack, { ok: true });
+  assert.deepEqual(changed, { conversationId: owner.scope.conversationId, after: 0 });
+  assert.deepEqual(await states(), ["delivered", "saved"]);
+  const moved = await observer.command({ action: "transfer", version: watching.version });
+  assert.ok(moved.ok && moved.view.status === "matched");
+  const { pairId } = moved.view;
+  assert.deepEqual(await acknowledge(read), stale);
+  assert.deepEqual(await states(), ["delivered", "saved"]);
+  const active = (command: object) => acknowledge({ ...command, pairId }, observer.socket);
+  const concurrent = await Promise.all([active(read), active(delivered), active(read)]);
+  assert.deepEqual(concurrent, [{ ok: true }, { ok: true }, { ok: true }]);
+  assert.deepEqual(await active(delivered), { ok: true });
+  assert.deepEqual(await states(), ["read", "read"]);
+  await owner.command({ action: "leave", pairId: owner.scope.pairId });
+  assert.deepEqual(await active(read), stale);
+});

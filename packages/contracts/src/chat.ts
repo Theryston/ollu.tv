@@ -45,11 +45,23 @@ export const chatMessageSchema = z.discriminatedUnion("from", [
 ]);
 export type ChatMessage = z.infer<typeof chatMessageSchema>;
 
-export const chatChangedSchema = conversationScopeSchema.pick({ conversationId: true });
+export const chatChangedSchema = conversationScopeSchema.pick({ conversationId: true }).extend({
+  after: z.int().nonnegative().optional(),
+});
+export const receiptBatchSize = 100;
+export const acknowledgeMessagesSchema = conversationScopeSchema.extend({
+  ids: z.array(z.uuidv7()).min(1).max(receiptBatchSize),
+  receipt: receipt.exclude(["saved"]),
+});
+export type AcknowledgeMessages = z.infer<typeof acknowledgeMessagesSchema>;
 export const chatHistorySchema = conversationScopeSchema.extend({ after: z.int().nonnegative() });
 export type ChatHistory = z.infer<typeof chatHistorySchema>;
 
 const failure = z.strictObject({ ok: z.literal(false), reason: z.enum(["invalid", "stale", "unavailable"]) });
+export const acknowledgeMessagesReplySchema = z.discriminatedUnion("ok", [
+  z.strictObject({ ok: z.literal(true) }), failure,
+]);
+export type AcknowledgeMessagesReply = z.infer<typeof acknowledgeMessagesReplySchema>;
 export const chatSendReplySchema = z.discriminatedUnion("ok", [
   z.strictObject({ ok: z.literal(true), message: ownMessage }), failure,
 ]);

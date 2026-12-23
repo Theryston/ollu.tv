@@ -1,6 +1,7 @@
 import type { ChatMessage } from "@ollu/contracts";
 import { Check, CheckCheck, MessageSquareMore } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { AttachmentViewer } from "./attachment-viewer";
@@ -20,18 +21,52 @@ type ChatProps = {
   place?: string;
   send?: (text: string, clientId?: string, file?: File) => boolean;
   open?: OpenPhoto;
+  markRead?: (ids: string[]) => void;
 };
 
-function MessageList({ messages, send, open }: ChatProps) {
+function MessageList({ messages, send, open, markRead }: ChatProps) {
+  const list = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const element = list.current;
+    if (!markRead || !element) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (document.visibilityState !== "visible" || !document.hasFocus() || element.closest("[inert], [aria-hidden=true]")) return;
+      const ids = entries.flatMap(({ target, isIntersecting, intersectionRect }) => {
+        const id = target.getAttribute("data-unread");
+        return id && isIntersecting && intersectionRect.width && intersectionRect.height ? [id] : [];
+      });
+      if (ids.length) markRead(ids);
+    }, { threshold: Number.EPSILON });
+    function observe() {
+      observer.disconnect();
+      element?.querySelectorAll("[data-unread]").forEach((message) => observer.observe(message));
+    }
+    // A dialog or attachment viewer can hide the chat without moving any message.
+    const visibility = new MutationObserver(observe);
+    visibility.observe(element, { childList: true, subtree: true, attributeFilter: ["data-unread"] });
+    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+      visibility.observe(parent, { attributeFilter: ["aria-hidden", "inert"] });
+    }
+    observe();
+    window.addEventListener("focus", observe);
+    document.addEventListener("visibilitychange", observe);
+    return () => {
+      visibility.disconnect();
+      observer.disconnect();
+      window.removeEventListener("focus", observe);
+      document.removeEventListener("visibilitychange", observe);
+    };
+  }, [markRead]);
   const t = useTranslations("conversation");
   const clock = new Intl.DateTimeFormat(useLocale(), { timeStyle: "short" });
   const you = useTranslations("home.origins");
   return (
-    <ol aria-live="polite" className="grid gap-2.5 lg:gap-3">
+    <ol ref={list} aria-live="polite" className="grid gap-2.5 lg:gap-3">
       {messages.map((message) => {
         const { id, from, text } = message;
+        const unread = from === "partner" && "receipt" in message && message.receipt !== "read";
         return (
-          <li key={id} className={cn(
+          <li key={id} data-unread={unread ? id : undefined} className={cn(
             "w-fit max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[15px] leading-snug wrap-anywhere lg:max-w-[min(84%,380px)]",
             from === "self" ? "justify-self-end rounded-br-sm bg-primary text-primary-foreground" :
               "rounded-bl-sm bg-muted text-foreground",
@@ -61,10 +96,16 @@ function MessageList({ messages, send, open }: ChatProps) {
                 </div>
               )
             ) : (
-              <span className="float-right mt-1.5 ml-2.5 flex items-center gap-1 text-[11px] leading-[14px] tabular-nums opacity-80">
+              <span className="float-right mt-1.5 ml-2.5 flex items-center gap-1 text-[11px] leading-[14px] tabular-nums">
                 {"time" in message ? <time>{message.time}</time> :
                   <time dateTime={message.createdAt}>{clock.format(new Date(message.createdAt))}</time>}
-                {from === "self" && ("time" in message ? <CheckCheck aria-hidden size={14} /> : <Check aria-hidden size={14} />)}
+                {from === "self" && ("time" in message ? <CheckCheck aria-hidden size={14} /> : (
+                  <span role="img" aria-label={t(message.receipt)} title={t(message.receipt)}
+                    className={cn("rounded-full p-0.5", message.receipt === "read"
+                      ? "bg-primary-foreground text-primary" : "opacity-80")}>
+                    {message.receipt === "saved" ? <Check aria-hidden size={14} /> : <CheckCheck aria-hidden size={14} />}
+                  </span>
+                ))}
               </span>
             )}
           </li>
@@ -89,7 +130,7 @@ function ConversationStart() {
   );
 }
 
-export function ChatPanel({ messages, place, send, open }: ChatProps) {
+export function ChatPanel({ messages, place, send, open, markRead }: ChatProps) {
   const t = useTranslations("conversation");
   const empty = messages.length === 0;
 
@@ -108,7 +149,7 @@ export function ChatPanel({ messages, place, send, open }: ChatProps) {
               <p className="mb-5 flex items-center gap-3 text-center text-xs font-medium text-muted-foreground before:h-px before:flex-1 before:bg-divider after:h-px after:flex-1 after:bg-divider">
                 {t("today")}
               </p>
-              <MessageList messages={messages} send={send} open={open} />
+              <MessageList markRead={markRead} messages={messages} send={send} open={open} />
             </div>
           )}
         </div>
