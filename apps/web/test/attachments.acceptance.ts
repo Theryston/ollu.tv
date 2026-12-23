@@ -1,7 +1,7 @@
 import { callTest } from "./call-test";
 import { execFileSync } from "node:child_process";
 import { truncateSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { enter } from "./match-helpers";
 
 async function meet(page: Page, peer: Page, baseURL: string) {
@@ -481,13 +481,14 @@ callTest("collapsing a Voice chat closes the view-once viewer and expanding it c
 });
 
 for (const mode of ["voice", "video"] as const) {
-  callTest(`touch Guests can share a view-once photo in portrait and landscape ${mode} chat`, async ({
+  callTest(`Guests can share a view-once photo in portrait and landscape ${mode} chat`, async ({
     page, browser, baseURL, isMobile,
   }) => {
-    callTest.skip(!isMobile);
     callTest.setTimeout(60_000);
+    const select = (control: Locator) => isMobile ? control.tap() : control.press("Space");
+    await page.setViewportSize({ width: 320, height: 720 });
     const peer = await browser.newPage({
-      viewport: page.viewportSize(), reducedMotion: "reduce", isMobile: true, hasTouch: true, colorScheme: "dark",
+      viewport: page.viewportSize(), reducedMotion: "reduce", isMobile, hasTouch: isMobile, colorScheme: "dark",
     });
     try {
       for (const guest of [page, peer]) {
@@ -499,19 +500,19 @@ for (const mode of ["voice", "video"] as const) {
         enter(page, baseURL!, "en", "AR", "CL", mode),
         enter(peer, baseURL!, "pt-br", "CL", "AR", mode),
       ]);
-      for (const guest of [page, peer]) await guest.getByRole("button", { name: /^(Show chat|Mostrar chat)/ }).tap();
+      for (const guest of [page, peer]) await select(guest.getByRole("button", { name: /^(Show chat|Mostrar chat)/ }));
       for (const viewport of [{ width: 320, height: 720 }, { width: 720, height: 320 }]) {
         for (const [sender, recipient] of [[page, peer], [peer, page]] as const) {
           await sender.setViewportSize(viewport);
           await sender.locator('input[type="file"]').setInputFiles(await photo(sender));
           const once = sender.getByRole("checkbox", { name: /View once|Visualização única/ });
-          await once.tap();
+          await select(once);
           const notice = sender.getByText(/authorized administrator|administrador autorizado/);
           await notice.scrollIntoViewIfNeeded();
           await expect(notice).toBeInViewport();
           const send = sender.getByRole("button", { name: /^(Send|Enviar)$/ });
           await expect(send).toBeInViewport({ ratio: 1 });
-          await send.tap();
+          await select(send);
           await expect(recipient.getByRole("button", { name: /Open photo once|Abrir foto uma vez/ }))
             .toHaveCount(viewport.width === 320 ? 1 : 2);
         }
