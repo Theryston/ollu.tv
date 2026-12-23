@@ -98,6 +98,6 @@ Run `nub run test:phone` after `nub run test:browser`. The [phone runner](../scr
 
 On Linux with Chromium 161.0.8219.4, both contexts observed secure traffic to all four endpoints. The phone recording contained 256 frames. Eight samples showed both moving bars with no unexpected overlays.
 
-This covers emulated Chromium on loopback. A [physical phone](local-recording.md#connections-and-phones), mobile OS permission prompts, hardware devices, a trusted LAN certificate, roaming and TURN remain unverified. Marker windows and sampled pixels cannot establish sample-accurate capture, natural speech quality or the absence of every possible overlay. The readiness heartbeat checks subscription startup and liveness. A completed file alone cannot prove uninterrupted playback.
+This covers emulated Chromium on loopback. A [physical phone](local-recording.md#connections-and-phones), mobile OS permission prompts, hardware devices, a trusted LAN certificate, roaming and TURN remain unverified. Marker windows and sampled pixels cannot establish sample-accurate capture, natural speech quality or the absence of every possible overlay. The readiness heartbeat checks advancing video frames, audio player clocks and received audio packets independently for each track. A completed file alone cannot prove uninterrupted playback.
 
 Use synthetic participants only. Reporting, administrative review and public deployment remain separate work. See the [requirements before real participants](product-overview.md#before-testing-with-real-participants).

@@ -5,6 +5,8 @@ import { stripTypeScriptTypes } from "node:module";
 const html = readFileSync("index.html");
 const client = readFileSync("/livekit.js");
 const recorder = stripTypeScriptTypes(readFileSync("room.ts", "utf8"));
+const playout = stripTypeScriptTypes(readFileSync("playout.ts", "utf8"));
+const assets = new Map([["/livekit.js", client], ["/room.js", Buffer.from(recorder)], ["/playout.ts", Buffer.from(playout)]]);
 const rooms = new Map<string, { time: number; tracks: string[] }>();
 const expiry = 1_500;
 
@@ -22,8 +24,8 @@ createServer((request, response) => {
   response.setHeader("Cache-Control", "no-store");
   if (pathname === "/" && request.method === "GET") {
     response.writeHead(200, { "Content-Type": "text/html" }).end(html);
-  } else if (pathname === "/livekit.js" || pathname === "/room.js") {
-    response.writeHead(200, { "Content-Type": "text/javascript" }).end(pathname === "/room.js" ? recorder : client);
+  } else if (assets.has(pathname)) {
+    response.writeHead(200, { "Content-Type": "text/javascript" }).end(assets.get(pathname));
   } else if (pathname === "/playing" && request.method === "POST" && searchParams.has("room")) {
     rooms.set(searchParams.get("room")!, { time: Date.now(), tracks: searchParams.getAll("track") });
     response.writeHead(204).end();
