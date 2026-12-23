@@ -15,7 +15,20 @@ room.on(RoomEvent.TrackSubscribed, async (track, publication, participant) => {
     const video = videos[slots.indexOf(participant.identity)];
     if (!video) return;
     track.attach(video);
-    await new Promise(resolve => video.requestVideoFrameCallback(resolve));
+    // A single black frame can reach the compositor before its playout clock
+    // has settled. Warm up each new camera while it still carries a placeholder.
+    let previous = -1;
+    let advancing = 0;
+    await new Promise<void>(resolve => {
+      const check: VideoFrameRequestCallback = (_, frame) => {
+        if (publication.track !== track) return resolve();
+        advancing = frame.mediaTime > previous ? advancing + 1 : 0;
+        previous = frame.mediaTime;
+        if (advancing >= 12) return resolve();
+        video.requestVideoFrameCallback(check);
+      };
+      video.requestVideoFrameCallback(check);
+    });
   }
   if (publication.track === track) playing.add(publication.trackSid);
 });
