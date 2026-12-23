@@ -7,9 +7,13 @@ import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "reac
 import type { Socket } from "socket.io-client";
 
 import { useReceipts } from "./use-receipts";
-import { fetchAttachment, InvalidAttachment, uploadAttachment, type OpenPhoto } from "./attachments";
+import { fetchAttachment, InvalidAttachment, uploadAttachment, type AttachmentIssue, type OpenMedia } from "./attachments";
 
 export type ConversationSocket = RefObject<Socket | null>;
+
+type RecoverCaption = (issue: AttachmentIssue) => boolean;
+export type SendChat = (text: string, clientId?: string, file?: File, recover?: RecoverCaption) => boolean;
+type Submission = { input: ChatSend; tab: string; file?: File; signal: AbortSignal; recover?: RecoverCaption };
 
 export type Unsent = {
   id: string;
@@ -18,7 +22,8 @@ export type Unsent = {
   state: "pending" | "failed";
   file?: File;
   progress?: number;
-  invalid?: boolean;
+  invalid?: AttachmentIssue;
+  recover?: RecoverCaption;
 };
 
 // Several receipt notifications may arrive before a history refresh completes.
@@ -107,7 +112,7 @@ export function useChat(socket?: ConversationSocket, scope?: ConversationScope, 
     networkMode: "always",
     gcTime: 0,
     scope: { id: `chat:${conversationId}` },
-    mutationFn: async ({ input, tab, file, signal }: { input: ChatSend; tab: string; file?: File; signal: AbortSignal }) => {
+    mutationFn: async ({ input, tab, file, signal }: Submission) => {
       signal.throwIfAborted();
       const client = socket?.current;
       if (!client?.connected || client.id !== tab) throw new Error("Chat disconnected");
@@ -121,9 +126,14 @@ export function useChat(socket?: ConversationSocket, scope?: ConversationScope, 
         reply.message.conversationId !== input.conversationId) throw new Error("Send failed");
       return reply.message;
     },
-    onError: (error, { input }) => {
+    onError: (error, { input, recover, signal }) => {
+      const invalid = error instanceof InvalidAttachment ? error.issue : undefined;
+      if (invalid && !signal.aborted && recover?.(invalid)) {
+        setOutbox((current) => current.filter((item) => item.id !== input.clientId));
+        return;
+      }
       setOutbox((current) => current.map((item) => item.id === input.clientId
-        ? { ...item, state: "failed", invalid: error instanceof InvalidAttachment }
+        ? { ...item, state: "failed", invalid, file: invalid ? undefined : item.file }
         : item));
     },
     onSuccess: (message) => {
@@ -137,17 +147,17 @@ export function useChat(socket?: ConversationSocket, scope?: ConversationScope, 
     },
   });
 
-  function send(text: string, clientId: string = crypto.randomUUID(), file?: File) {
+  function send(text: string, clientId: string = crypto.randomUUID(), file?: File, recover?: RecoverCaption) {
     const tab = socket?.current?.id;
     const signal = authority.current;
     if (!scope || !tab || !signal || signal.aborted) return false;
-    const pending: Unsent = { id: clientId, text, file, from: "self", state: "pending" };
+    const pending: Unsent = { id: clientId, text, file, recover, from: "self", state: "pending" };
     setOutbox((current) => [...current.filter((item) => item.id !== clientId), pending]);
-    mutate({ input: { ...scope, text, clientId }, tab, file, signal });
+    mutate({ input: { ...scope, text, clientId }, tab, file, signal, recover });
     return true;
   }
 
-  const open: OpenPhoto = async (messageId, attachment, signal) => {
+  const open: OpenMedia = async (messageId, attachment, signal) => {
     const client = socket?.current;
     const tab = client?.id;
     if (!scope || !client?.connected || !tab) throw new Error("No active Conversation");

@@ -5,6 +5,7 @@ import { AuthorizeConversationService } from "../../matchmaking/services/authori
 import { ChatNotifications } from "../chat-notifications.js";
 import { AttachmentStorage } from "../attachment-storage.js";
 import { photoType } from "../photo.js";
+import { videoType } from "../video.js";
 import { ChatRepository } from "../chat.repository.js";
 
 @Injectable()
@@ -18,7 +19,7 @@ export class SendMessageService {
 
   async execute(actor: MatchActor, command: ChatSend, file?: Buffer): Promise<ChatSendReply> {
     if (!await this.authorize.execute(actor, command)) return { ok: false, reason: "stale" };
-    const type = file && await photoType(file);
+    const type = file && (await photoType(file) ?? await videoType(file));
     if (file && !type) return { ok: false, reason: "invalid" };
     const attachment = file && type ? await this.storage.store(command.conversationId, type, file) : undefined;
     const allowed = !attachment || await this.authorize.execute(actor, command);
