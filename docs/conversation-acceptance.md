@@ -29,6 +29,8 @@ export PLAYWRIGHT_REDIS_URL="$REDIS_URL"
 nub run db:migrate
 ```
 
+If the recording template was already running before an update, [recreate the template and Egress together](local-recording.md#run-the-checks) while the recorder is idle. The template server loads the recorder script when it starts.
+
 The browser suite runs exact presence counts, desktop and then mobile. Each test that can open a call [takes a session lock](../apps/api/test/recorded-call.ts) on the local PostgreSQL server. After both browser contexts close, the fixture waits for the API to finalize recording attempts and for Egress to idle. Avoid running separate suites or [recorder-only checks](local-recording.md) against the same media services at the same time. Independent databases have independent locks. A recorder that stays busy for 35 seconds fails the test. One stale entry in the local service remained in `STARTING` for more than 55 minutes after its room disappeared. The fixture excludes only starting entries with no matching room and no update in the five minutes preceding the check. It leaves unrelated jobs alone.
 
 The browser screenshots go to `$OLLU_EVIDENCE_DIR`. Downloaded private objects and additional Playwright artifacts go under `apps/web/test-results/`. The phone check writes to the `phone/` subdirectory. Copy results to a private location before starting another browser suite. The local media volume retains stored objects across restarts.
@@ -78,12 +80,23 @@ The following examples use two Guests per row. Each pair of values is in Guest o
 | Voice mobile | 460 / 460 | 3,280 / 3,420 | 0 / 0 | Audio only |
 | Voice after manual retry on desktop | 460 / 460 | 2,620 / 2,560 | 100 / 100 | Audio only |
 | Voice after manual retry on mobile | 480 / 460 | 3,000 / 2,800 | 0 / 0 | Audio only |
+| Video on desktop | 460 / 460 | 4,220 / 4,040 | 0 / 0 | 13 / 12, then 122 |
+| Video before interruption on desktop | 480 / 480 | 6,840 / 6,960 | 0 / 0 | 12 / 13, then 137 |
+| Video after recovery on desktop | 460 / 480 | 5,760 / 5,820 | 20 / 20 | 13 / 13, then 108 |
+| Video on mobile | 460 / 480 | 3,980 / 4,060 | 0 / 0 | 13 / 14, then 120 |
+| Video before interruption on mobile | 460 / 480 | 7,620 / 7,420 | 0 / 0 | 12 / 14, then 142 |
+| Video after recovery on mobile | 480 / 480 | 5,380 / 5,320 | 0 / 0 | 12 / 13, then 99 |
+| Video over HTTPS on emulated phones | 440 / 420 | 4,380 / 4,380 | 0 / 0 | 13 / 13, then 132 |
 
 The two Voice files after Next contained 48 kHz Opus audio. Withheld startup produced no test tones. In the deliberate mute checks the recorder captured none of the muted microphone's 2,400 Hz signal. Muting playback still left 560 ms on desktop and 580 ms on mobile of the remote 3,000 Hz signal in the file.
+
+The Video files used 30 fps H.264 and 44.1 kHz AAC. In the camera-switch recordings, the recorder saw front, black, front, rear and front again. The 2,400 Hz tone sent while the camera was off lasted 700 ms on desktop and 440 ms on mobile. Four additional mobile startup and recovery runs produced six segments with 12–14 opening frames per camera, 97–138 paired red and blue frames and no interior audio gap longer than 40 ms. Output counts include repeated frames during playout.
 
 ## Trusted HTTPS on emulated phones
 
 Run `nub run test:phone` after `nub run test:browser`. The [phone runner](../scripts/test-phone.mjs) creates a one-day loopback certificate and an isolated Chromium trust store. It chooses three temporary TLS ports on 127.0.0.1 and proxies HTTPS and WSS to the app on 3410, the API and Socket.IO on 3411 and LiveKit on 17880. The [phone configuration](../apps/web/playwright.phone.config.ts) sets `WEB_ORIGIN`, `NEXT_PUBLIC_API_URL` and `LIVEKIT_URL` for these endpoints. Chromium uses a temporary HOME and NSS trust database. Node uses `NODE_EXTRA_CA_CERTS` for the child processes only. The [test](../apps/web/test/phone.ts) checks TLS issuer, secure contexts, touch, received WebSocket frames and the absence of insecure HTTP and WebSocket requests in both Guests. It checks two-way motion, audio, chat, the full latest message after rotation, track release on Next and private recording. The local CA and browser profile are removed at exit. System trust is unchanged.
+
+On Linux with Chromium 161.0.8219.4, both contexts observed secure traffic to all four endpoints. The phone recording contained 256 frames. Eight samples showed both moving bars with no unexpected overlays.
 
 This covers emulated Chromium on loopback. A [physical phone](local-recording.md#connections-and-phones), mobile OS permission prompts, hardware devices, a trusted LAN certificate, roaming and TURN remain unverified. Marker windows and sampled pixels cannot establish sample-accurate capture, natural speech quality or the absence of every possible overlay. The readiness heartbeat checks subscription startup and liveness. A completed file alone cannot prove uninterrupted playback.
 
