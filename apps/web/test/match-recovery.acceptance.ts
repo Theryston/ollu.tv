@@ -1,3 +1,4 @@
+import { callTest } from "./call-test";
 import { expect, test, type Page } from "@playwright/test";
 import { enter } from "./match-helpers";
 
@@ -240,7 +241,7 @@ test("an unavailable automatic search can be retried manually without a retry lo
   }
 });
 
-test("canceling an automatic search still returns home if the server rejects it", async ({
+callTest("canceling an automatic search still returns home if the server rejects it", async ({
   page, browser, baseURL,
 }) => {
   const peer = await browser.newPage();

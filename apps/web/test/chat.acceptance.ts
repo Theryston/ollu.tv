@@ -1,3 +1,4 @@
+import { callTest } from "./call-test";
 import { expect, test, type Page } from "@playwright/test";
 import type { Mode } from "@ollu/contracts";
 import { enter } from "./match-helpers";
@@ -139,7 +140,7 @@ test("a pending send can fail and retry once without losing the next draft", asy
 });
 
 for (const mode of ["voice", "video"] as const) {
-  test(`${mode} chat works during device setup, including on a landscape phone`, async ({
+  callTest(`${mode} chat works during device setup, including on a landscape phone`, async ({
     page, browser, baseURL, isMobile,
   }, info) => {
     const peer = await browser.newPage({ reducedMotion: "reduce", colorScheme: "dark", viewport: { width: 1280, height: 820 } });
@@ -228,7 +229,7 @@ test("a delayed send and an unsent draft cannot cross Next into a fresh Conversa
   }
 });
 
-test("the sender sees saved, delivered and read while the closed chat shows only a count", async ({
+callTest("the sender sees saved, delivered and read while the closed chat shows only a count", async ({
   page, browser, baseURL, isMobile,
 }, info) => {
   const peer = await browser.newPage({ colorScheme: "dark", reducedMotion: "reduce", viewport: { width: 1280, height: 820 } });

@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { callTest as test } from "./call-test";
+import { expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { downloadRecording, recordingFor } from "../../api/test/recorded-call";
 import { toneDurations } from "../../../packages/media-test/inspect";

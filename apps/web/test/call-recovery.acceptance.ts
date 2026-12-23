@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { callTest as test } from "./call-test";
+import { expect, type Page } from "@playwright/test";
 import { downloadRecording, recordingFor } from "../../api/test/recorded-call";
 import { toneDurations } from "../../../packages/media-test/inspect";
 import { elapsed, hears, supplyMicrophone, token } from "./call-helpers";

@@ -1,3 +1,4 @@
+import { callTest } from "./call-test";
 import { execFileSync } from "node:child_process";
 import { truncateSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
@@ -399,7 +400,7 @@ test("a lost display acknowledgment recovers the same photo once and reconnectin
   }
 });
 
-test("collapsing a Voice chat closes the view-once viewer and expanding it cannot restore the photo", async ({
+callTest("collapsing a Voice chat closes the view-once viewer and expanding it cannot restore the photo", async ({
   page, browser, baseURL,
 }) => {
   const wide = { width: 1100, height: 820 };

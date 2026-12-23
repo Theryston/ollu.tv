@@ -27,6 +27,15 @@ export function toneDurations(path: string, frequencies: number[]) {
   return frequencies.map(hz => toneTimes(audio, hz).length * 20);
 }
 
+// Only the uninterrupted synthetic fixtures promise a continuous tone. Gaps
+// during setup, after departure or during a deliberate mute are not measured.
+function largestGap(marker: number[], body: number[]) {
+  const times = [...marker, ...body].sort((a, b) => a - b);
+  let gap = 0;
+  for (let i = 1; i < times.length; i++) gap = Math.max(gap, times[i]! - times[i - 1]! - 20);
+  return gap;
+}
+
 export function inspect(path: string, video: boolean) {
   const streams = execFileSync("ffprobe", [
     "-v", "error", "-show_entries", "stream=codec_name,width,height", "-of", "csv=p=0", path,
@@ -42,6 +51,9 @@ export function inspect(path: string, video: boolean) {
   assert.ok(firstA[0]! < bodyA[0]! && firstB[0]! < bodyB[0]!, "Both tones must start with the marker");
   const durations = [firstA, firstB, bodyA, bodyB].map(times => times.length * 20);
   console.log(`${path} initial and sustained tones in ms: ${durations.join(", ")}`);
+  const gaps = [largestGap(firstA, bodyA), largestGap(firstB, bodyB)];
+  console.log(`Largest interior audio gaps in ms: ${gaps.join(", ")}`);
+  assert.ok(gaps.every(ms => ms <= 500), "Unexpected audio gap in a continuous synthetic signal");
   assert.ok(durations.slice(0, 2).every(ms => ms >= 360), "Missing onset of a 400 ms marker");
   assert.ok(durations.slice(2).every(ms => ms >= 1500), "Missing sustained audio");
 

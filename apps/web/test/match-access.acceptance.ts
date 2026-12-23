@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { callTest as test } from "./call-test";
+import { expect } from "@playwright/test";
 import { revokeBrowserGuest } from "../../api/test/revoke-browser-guest";
 import { enter, holdAcknowledgments } from "./match-helpers";
 

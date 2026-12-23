@@ -1,3 +1,4 @@
+import { callTest } from "./call-test";
 import { expect, test, type Page } from "@playwright/test";
 import { countrySelector } from "./country-selector";
 import { start, visit } from "./match-helpers";
@@ -160,7 +161,7 @@ test("the camera follows illustrative activity while a visitor is only browsing"
   }
 });
 
-test("selecting online land restarts the search before 20 seconds and while waiting for someone new", async ({
+callTest("selecting online land restarts the search before 20 seconds and while waiting for someone new", async ({
   page, browser, baseURL, isMobile,
 }) => {
   test.setTimeout(60_000);

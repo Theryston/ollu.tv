@@ -5,6 +5,7 @@
   "scripts": {
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "test": "node --test inspect.test.ts",
     "test:media": "node --test test.ts"
   },
   "devDependencies": {

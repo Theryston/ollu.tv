@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { countryRoomSchema, countryRoomSuggestionSchema } from "@ollu/contracts";
 import { iso31661Alpha2ToAlpha3 } from "iso-3166";
+import { randomUUID } from "node:crypto";
 import type { IncomingMessage, Server } from "node:http";
 import { test, type TestContext } from "node:test";
 import { createApplication } from "../src/application.js";
@@ -19,7 +20,8 @@ async function getSuggestion(
   peer?: string,
 ) {
   for (const [name, value] of Object.entries({
-    DATABASE_URL: "postgresql://ollu:ollu@127.0.0.1:54329/ollu",
+    PRESENCE_NAMESPACE: randomUUID(),
+    DATABASE_URL: process.env.DATABASE_URL ?? "postgresql://ollu:ollu@127.0.0.1:54329/ollu",
     TRUSTED_PROXIES: "",
     CLOUDFLARE_TRUSTED_PROXIES: "",
     IPINFO_TOKEN: "",

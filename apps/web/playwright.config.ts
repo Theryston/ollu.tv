@@ -7,6 +7,8 @@ const apiOrigin = "http://127.0.0.1:3411";
 const dependencies = externalWeb ? [] : ["presence"];
 
 export default defineConfig({
+  // Run independent cases alongside one recorded call at a time.
+  workers: externalWeb ? undefined : 3,
   testDir: "./test",
   testMatch: externalWeb ? "**/*.spec.ts" : ["**/*.spec.ts", "**/*.acceptance.ts"],
   use: {

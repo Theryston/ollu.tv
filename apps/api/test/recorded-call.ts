@@ -1,15 +1,59 @@
-import { EgressClient } from "livekit-server-sdk";
+import { EgressClient, EgressStatus } from "livekit-server-sdk";
 import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { writeFile } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import { Client } from "pg";
 
-export async function recordingFor(first: string, second: string) {
+function localDatabase() {
   const database = new URL(process.env.PLAYWRIGHT_DATABASE_URL ?? "postgresql://ollu:ollu@127.0.0.1:54329/ollu");
   assert.ok(!process.env.PLAYWRIGHT_BASE_URL && ["127.0.0.1", "localhost"].includes(database.hostname)
     && database.pathname === "/ollu" && !database.search);
-  const client = new Client({ connectionString: database.href });
+  return new Client({ connectionString: database.href });
+}
+
+function recorder() {
+  return new EgressClient("ws://127.0.0.1:17880", "ollulocal", "synthetic-ollu-livekit-only-development");
+}
+
+async function waitForIdle(client: Client, startedAt: Date) {
+  const egress = recorder();
+  const deadline = Date.now() + 35_000;
+  for (;;) {
+    const pending = await client.query(`
+      SELECT 1 FROM call_recordings WHERE created_at >= $1
+        AND status IN ('preparing', 'active', 'finalizing') AND deleted_at IS NULL LIMIT 1`, [startedAt]);
+    const jobs = (await egress.listEgress({ active: true })).filter(({ status }) =>
+      [EgressStatus.EGRESS_STARTING, EgressStatus.EGRESS_ACTIVE, EgressStatus.EGRESS_ENDING].includes(status));
+    if (!pending.rowCount && !jobs.length) return;
+    assert.ok(Date.now() < deadline, `Recorder still busy: ${jobs.length} Egress jobs, pending attempts: ${!!pending.rowCount}`);
+    await delay(250);
+  }
+}
+
+// This session lock serializes Playwright workers against their shared local
+// recorder. Do not stop unrelated jobs or retire attempts on the API's behalf.
+export async function withRecorder(run: () => Promise<void>) {
+  const client = localDatabase();
+  await client.connect();
+  try {
+    await client.query("SET lock_timeout = '240s'");
+    await client.query("SELECT pg_advisory_lock(hashtext('ollu-playwright-recorder'))");
+    const startedAt = new Date();
+    await waitForIdle(client, startedAt);
+    try {
+      await run();
+    } finally {
+      await waitForIdle(client, startedAt);
+    }
+  } finally {
+    await client.end();
+  }
+}
+
+export async function recordingFor(first: string, second: string) {
+  const client = localDatabase();
   await client.connect();
   try {
     const result = await client.query<{
@@ -52,6 +96,5 @@ export async function downloadRecording(key: string, path: string) {
 export async function stopRecording(first: string, second: string) {
   const [call] = await recordingFor(first, second);
   assert.ok(call && call.status === "active" && call.egress_id);
-  const egress = new EgressClient("ws://127.0.0.1:17880", "ollulocal", "synthetic-ollu-livekit-only-development");
-  await egress.stopEgress(call.egress_id);
+  await recorder().stopEgress(call.egress_id);
 }

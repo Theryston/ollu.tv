@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { callTest as test } from "./call-test";
+import { expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { downloadRecording, recordingFor, stopRecording } from "../../api/test/recorded-call";
 import { inspect } from "../../../packages/media-test/inspect";
@@ -61,9 +62,9 @@ test("Video shows both live cameras and records the opening picture and sound of
       await page.getByRole("button", { name: "Show chat" }).click();
       await peer.getByRole("button", { name: "Mostrar chat" }).click();
     }
-    await page.getByRole("textbox").fill("Only in the chat");
+    await page.getByRole("textbox").fill("Only in the chat window");
     await page.getByRole("button", { name: "Send", exact: true }).click();
-    await expect(peer.getByRole("listitem")).toContainText("Only in the chat");
+    await expect(peer.getByRole("listitem")).toContainText("Only in the chat window");
     await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(peer.getByText("Gravando", { exact: true })).toBeVisible();
     for (const guest of [page, peer]) expect(await guest.evaluate(() => window.frontCamera)).toBe(true);
@@ -77,6 +78,12 @@ test("Video shows both live cameras and records the opening picture and sound of
     if (shots) {
       await page.screenshot({ path: `${shots}/video-${info.project.name}.png` });
       await peer.screenshot({ path: `${shots}/video-dark-${info.project.name}.png` });
+    }
+    if (isMobile) {
+      for (const guest of [page, peer]) {
+        await guest.setViewportSize({ width: 720, height: 320 });
+        await expect(guest.getByText("Only in the chat window", { exact: true })).toBeInViewport({ ratio: 1 });
+      }
     }
     await page.getByRole("button", { name: "Next", exact: true }).click();
     for (const guest of [page, peer]) {

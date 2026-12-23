@@ -1,3 +1,4 @@
+import { callTest } from "./call-test";
 import { expect, test, type Page } from "@playwright/test";
 import { holdAcknowledgments, start, visit } from "./match-helpers";
 import { measureMotion } from "./measure-motion";
@@ -214,7 +215,7 @@ test("a country-only match names the territory without inventing a city", async 
   }
 });
 
-test("adaptive detail preserves the matched city, total and controls through the switch to 2D", async ({
+callTest("adaptive detail preserves the matched city, total and controls through the switch to 2D", async ({
   page, browser, baseURL, isMobile,
 }) => {
   const mode = isMobile ? "voice" : "text";

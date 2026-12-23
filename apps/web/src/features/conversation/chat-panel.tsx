@@ -136,13 +136,13 @@ export function ChatPanel({ editable, messages, place, send, open, markRead }: C
 
   return (
     <section className="grid min-h-0 min-w-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] rounded-xl border border-border bg-card" aria-label={t("chat")}>
-      <header className="flex min-h-11 items-center gap-2 border-b border-divider pr-2 pl-4 lg:min-h-15 lg:pr-3 lg:pl-5">
+      <header className="flex min-h-11 items-center gap-2 [@media(max-height:400px)]:min-h-8 border-b border-divider pr-2 pl-4 lg:min-h-15 lg:pr-3 lg:pl-5">
         <MessageSquareMore aria-hidden size={19} className="text-primary" />
         <h4 className="text-base font-semibold tracking-tight">{t("chat")}</h4>
         {place && <span className="mr-2 ml-auto truncate text-sm font-medium text-muted-foreground" title={place}>{place}</span>}
       </header>
       <div className="flex flex-col-reverse overflow-y-auto overscroll-contain px-3 outline-offset-[-3px] outline-ring [container-type:size] focus-visible:outline-2 lg:px-5" tabIndex={empty ? undefined : 0}>
-        <div className={cn("flex min-h-full shrink-0 flex-col", empty ? "py-1" : "py-3 lg:py-5")}>
+        <div className={cn("flex min-h-full shrink-0 flex-col", empty ? "py-1" : "py-3 lg:py-5 [@media(max-height:400px)]:py-1")}>
           {(empty || place) && <ConversationStart />}
           {!empty && (
             <div className="mt-auto">

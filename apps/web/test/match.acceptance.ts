@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { callTest as test } from "./call-test";
+import { expect } from "@playwright/test";
 import { enter, holdAcknowledgments } from "./match-helpers";
 
 test("confirming an exit from the logo leaves Video and automatically requeues the partner", async ({
