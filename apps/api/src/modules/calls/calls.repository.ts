@@ -1,11 +1,11 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { conversations } from "../conversations/conversations.schema.js";
 import type { Database } from "../database/database.module.js";
 import { visibleRecords } from "../database/record-visibility.js";
-import type { Binding, Progress, Pulse } from "./call-runtime.js";
+import { retryMs, type Binding, type Progress, type Pulse } from "./call-runtime.js";
 import { callRecordings as records } from "./calls.schema.js";
 
 export type Recording = typeof records.$inferSelect;
@@ -28,11 +28,13 @@ export class CallsRepository {
         .for("update");
       if (active?.mode !== "voice" && active?.mode !== "video") return;
       const current = await tx.query.callRecordings.findFirst({
-        where: and(eq(records.conversationId, conversationId), isNull(records.retiredAt), visibleRecords(records)),
+        where: and(eq(records.conversationId, conversationId), visibleRecords(records)),
+        orderBy: desc(records.id),
       });
-      if (current) return current;
+      if (current && !current.retiredAt) return current;
       const [saved] = await tx.insert(records).values({
         conversationId,
+        retryUntil: current?.retryUntil ?? new Date(Date.now() + retryMs),
         runtime: {
           actor, scope, peerTab, namespace, mode: active.mode, identities: [randomUUID(), randomUUID()], progress: {},
         },

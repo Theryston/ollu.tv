@@ -18,3 +18,4 @@ export type CallRuntime = Binding & {
 };
 
 export const approvalMs = 1_500;
+export const retryMs = 30_000;

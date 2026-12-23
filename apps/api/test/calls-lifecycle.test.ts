@@ -34,6 +34,13 @@ test("only one recording can claim a Conversation and late finalization stays wi
     const other = await claim(next.id);
     assert.ok(saved && other);
     assert.notEqual(saved.objectKey, other.objectKey);
+    assert.ok(saved.retryUntil && saved.retryUntil.getTime() > Date.now() + 29_000);
+    const failed = await calls.finish(other.id, "failed");
+    assert.ok(failed?.retryUntil);
+    const retry = await claim(next.id);
+    assert.ok(retry && retry.id !== failed.id);
+    assert.deepEqual(retry.retryUntil, failed.retryUntil);
+    assert.notEqual(retry.objectKey, failed.objectKey);
     assert.equal((await claim(open.id))?.id, saved.id);
     await history.record({ ...open, endedAt: new Date(), endReason: "next" });
     assert.equal(await claim(open.id), undefined);
@@ -50,7 +57,7 @@ test("only one recording can claim a Conversation and late finalization stays wi
     assert.ok(restored && restored.updatedAt > archived.updatedAt);
     assert.equal(await calls.restore(saved.id), undefined);
     assert.deepEqual(await calls.list(open.id), [{ ...finalized, updatedAt: restored.updatedAt }]);
-    assert.deepEqual(await calls.list(next.id), [other]);
+    assert.deepEqual(await calls.list(next.id), [failed, retry]);
     throw rollback;
   }), (error) => error === rollback);
 });
