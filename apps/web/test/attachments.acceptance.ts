@@ -396,6 +396,41 @@ test("closing after the API authorizes a first frame but before display permits 
   }
 });
 
+test("losing both outgoing display confirmations cannot reopen a photo after tab transfer", async ({
+  page, context, browser, baseURL,
+}) => {
+  const sender = await browser.newPage({ reducedMotion: "reduce", viewport: page.viewportSize() });
+  try {
+    await meet(sender, page, baseURL!);
+    await sender.locator('input[type="file"]').setInputFiles(await photo(sender));
+    await sender.getByRole("checkbox", { name: "View once" }).click();
+    await sender.getByRole("button", { name: "Send", exact: true }).click();
+    let downloads = 0;
+    let dropped = 0;
+    context.on("response", response => {
+      if (response.url().endsWith("/chat/attachments/open") && response.ok()) downloads++;
+    });
+    await page.route("**/chat/attachments/finish", async route => {
+      if (!route.request().postData()?.includes('"action":"display"')) return route.continue();
+      dropped++;
+      await route.abort("connectionreset");
+    });
+    const open = { name: "Abrir foto uma vez" };
+    await page.getByRole("button", open).click();
+    await expect(page.getByRole("dialog").getByRole("img")).toBeVisible();
+    await expect.poll(() => dropped).toBe(2);
+    await page.keyboard.press("Escape");
+    const tab = await context.newPage();
+    await tab.goto("/pt-br");
+    await tab.getByRole("button", { name: "Assumir controle" }).click();
+    await expect(tab.getByText(/Foto · Já aberta/)).toBeVisible();
+    await expect(tab.getByRole("button", open)).toHaveCount(0);
+    expect(downloads).toBe(1);
+  } finally {
+    await sender.close();
+  }
+});
+
 test("a lost display acknowledgment recovers the same photo once and reconnecting never reopens it", async ({
   page, browser, baseURL,
 }) => {

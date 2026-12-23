@@ -4,10 +4,11 @@ import type {
   AcknowledgeMessages, ChatAttachment, ChatHistory, ChatSend, FinishOpening, OpenAttachment, ReserveAttachment,
 } from "@ollu/contracts";
 import { and, eq, exists, gt, inArray, isNotNull, isNull, lte, max, ne, or, sql } from "drizzle-orm";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { conversations } from "../conversations/conversations.schema.js";
 import type { Database } from "../database/database.module.js";
 import { visibleRecords } from "../database/record-visibility.js";
+import { openingController } from "./attachment-metadata.js";
 import { messages, pendingAttachments as pending } from "./chat.schema.js";
 
 export type Attachment = {
@@ -16,11 +17,6 @@ export type Attachment = {
   attachmentBytes: number;
   attachmentDigest: string;
 };
-
-// A confirmation can be retried by this controller without keeping a raw tab or Match command id in history.
-function openingController({ tab, pairId }: ReserveAttachment) {
-  return createHash("sha256").update(`${tab}:${pairId}`).digest("hex");
-}
 
 @Injectable()
 export class ChatRepository {

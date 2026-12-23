@@ -22,7 +22,8 @@ export class ReadChatService {
       ok: true, more: rows.length > batch,
       messages: rows.slice(0, batch).map((row) => ({
         id: row.id, conversationId: row.conversationId, sequence: row.sequence, receipt: row.receipt,
-        text: row.text, createdAt: row.createdAt.toISOString(), ...attachmentMetadata(row, actor.id),
+        text: row.text, createdAt: row.createdAt.toISOString(),
+        ...attachmentMetadata(row, actor.id, { tab: actor.tab, pairId: input.pairId }),
         ...(row.senderId === actor.id ? { from: "self" as const, clientId: row.clientId } : { from: "partner" as const }),
       })),
     };
