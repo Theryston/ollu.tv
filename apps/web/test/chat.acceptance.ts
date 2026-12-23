@@ -320,7 +320,7 @@ test("a read receipt lost during interruption is sent again after recovering con
     await peer.getByRole("textbox").fill("Read after recovery");
     await peer.getByRole("button", { name: "Enviar", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Reconnecting" })).toBeVisible();
-    await expect(page.getByRole("textbox")).toBeEnabled({ timeout: 10_000 });
+    await expect(page.getByRole("heading", { name: "Match found" })).toBeVisible({ timeout: 10_000 });
     await expect(page.getByRole("listitem")).toContainText("Read after recovery");
     await expect(peer.getByRole("img", { name: "Mensagem lida" })).toBeVisible();
   } finally {

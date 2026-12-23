@@ -389,7 +389,7 @@ test("a lost display acknowledgment recovers the same photo once and reconnectin
     await expect(peer.getByRole("heading", { name: "Reconectando" })).toBeVisible();
     await expect(viewer).toHaveCount(0);
     await peer.context().setOffline(false);
-    await expect(peer.getByRole("textbox")).toBeEnabled({ timeout: 12_000 });
+    await expect(peer.getByRole("heading", { name: "Encontramos alguém" })).toBeVisible({ timeout: 12_000 });
     await expect(peer.getByText(/Foto · Já aberta/)).toBeVisible();
     await expect(viewer).toHaveCount(0);
     await expect(open).toHaveCount(0);

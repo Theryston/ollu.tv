@@ -6,7 +6,7 @@ import { enter } from "./match-helpers";
 import { hears, supplyMicrophone, token } from "./call-helpers";
 
 test("Voice holds transmission through a 30-second outage and both Guests can retry the same call once", async ({
-  page, browser, baseURL, isMobile,
+  page, browser, baseURL, isMobile, context,
 }, info) => {
   test.setTimeout(115_000);
   const peer = await browser.newPage({ viewport: page.viewportSize(), colorScheme: "dark", reducedMotion: "reduce" });
@@ -40,6 +40,17 @@ test("Voice holds transmission through a 30-second outage and both Guests can re
     await expect(retry).toBeVisible({ timeout: 35_000 });
     expect(Date.now() - initial!.created_at.getTime()).toBeGreaterThanOrEqual(29_900);
     await expect(again).toBeVisible();
+    // Reclaiming the Match must not renew the expired recorder deadline or
+    // authorize a replacement room until one of the Guests explicitly retries.
+    await context.setOffline(true);
+    await expect(page.getByRole("heading", { name: "Reconnecting" })).toBeVisible();
+    await expect(peer.getByRole("heading", { name: "Reconectando" })).toBeVisible();
+    await expect(retry).toHaveCount(0);
+    await expect(again).toHaveCount(0);
+    await context.setOffline(false);
+    await expect(retry).toBeVisible({ timeout: 10_000 });
+    await expect(again).toBeVisible();
+    await expect(peer.getByRole("listitem")).toContainText("Chat during startup");
     await release();
     const shots = process.env.OLLU_EVIDENCE_DIR;
     if (shots) {

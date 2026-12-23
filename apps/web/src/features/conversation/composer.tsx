@@ -15,7 +15,7 @@ import { AttachmentMedia } from "./attachment-viewer";
 const formats = [...photoTypes, ...videoTypes];
 const emojis = ["👋", "😊", "😂", "🥰", "😎", "😮", "😢", "🤔", "😅", "🤣", "👍", "🙌", "❤️", "🔥", "✨"];
 
-export function Composer({ send }: { send?: SendChat }) {
+export function Composer({ editable, send }: { editable: boolean; send?: SendChat }) {
   const t = useTranslations("conversation");
   const input = useRef<HTMLTextAreaElement>(null);
   const cursor = useRef<number | null>(null);
@@ -118,7 +118,7 @@ export function Composer({ send }: { send?: SendChat }) {
           aria-label={t("attach")} onClick={() => picker.current?.click()}>
           <Paperclip aria-hidden className="size-[19px]" />
         </Button>
-        <Textarea ref={input} rows={1} disabled={!send} value={draft}
+        <Textarea ref={input} rows={1} disabled={!editable} value={draft}
           className="max-h-[min(24dvh,96px)] min-h-10 w-0 min-w-0 flex-1 resize-none border-0 px-1 text-foreground shadow-none dark:bg-transparent"
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
@@ -131,7 +131,7 @@ export function Composer({ send }: { send?: SendChat }) {
           aria-invalid={tooLong} aria-describedby={tooLong ? hint : undefined} />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button type="button" size="icon" variant="ghost" disabled={!send} aria-label={t("emoji")}>
+            <Button type="button" size="icon" variant="ghost" disabled={!editable} aria-label={t("emoji")}>
               <Smile aria-hidden className="size-[19px]" />
             </Button>
           </DropdownMenuTrigger>

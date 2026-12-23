@@ -130,7 +130,7 @@ function ConversationStart() {
   );
 }
 
-export function ChatPanel({ messages, place, send, open, markRead }: ChatProps) {
+export function ChatPanel({ editable, messages, place, send, open, markRead }: ChatProps & { editable: boolean }) {
   const t = useTranslations("conversation");
   const empty = messages.length === 0;
 
@@ -154,7 +154,7 @@ export function ChatPanel({ messages, place, send, open, markRead }: ChatProps) 
           )}
         </div>
       </div>
-      <Composer send={send} />
+      <Composer editable={editable} send={send} />
     </section>
   );
 }
