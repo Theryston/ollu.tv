@@ -7,11 +7,18 @@ import type { Database } from "../database/database.module.js";
 import { visibleRecords } from "../database/record-visibility.js";
 import { messages } from "./chat.schema.js";
 
+export type Attachment = {
+  attachmentKey: string;
+  attachmentType: string;
+  attachmentBytes: number;
+  attachmentDigest: string;
+};
+
 @Injectable()
 export class ChatRepository {
   constructor(@InjectDrizzle() private readonly db: Database) {}
 
-  save(senderId: string, { conversationId, clientId, text }: ChatSend) {
+  save(senderId: string, { conversationId, clientId, text }: ChatSend, attachment?: Attachment) {
     return this.db.transaction(async (tx) => {
       // Serialize writes for one Conversation, including its closing transition.
       const [active] = await tx.select({ id: conversations.id }).from(conversations)
@@ -28,7 +35,7 @@ export class ChatRepository {
       // Never reassign a sequence occupied by an archived record.
       const [tail] = await tx.select({ last: max(messages.sequence) }).from(messages).where(sameConversation);
       const [saved] = await tx.insert(messages).values({
-        conversationId, senderId, clientId, text, sequence: (tail?.last ?? 0) + 1,
+        conversationId, senderId, clientId, text, ...attachment, sequence: (tail?.last ?? 0) + 1,
         createdAt: sql`statement_timestamp()`, updatedAt: sql`statement_timestamp()`,
       }).returning();
       return saved;

@@ -28,10 +28,16 @@ test("archiving one message hides it without reusing its order or changing the n
     await history.record(next);
     const send = { conversationId: open.id, pairId: randomUUID(), text: "Hello", clientId: randomUUID() };
     const other = { ...send, conversationId: next.id };
-    const saved = await chat.save(first.id, send);
+    const attachment = {
+      attachmentKey: "private/photo", attachmentType: "image/png", attachmentBytes: 200,
+      attachmentDigest: "synthetic",
+    };
+    const saved = await chat.save(first.id, send, attachment);
     const unrelated = await chat.save(first.id, other);
     assert.ok(saved && unrelated);
     assert.equal(saved.sequence, 1);
+    assert.equal(saved.attachmentKey, attachment.attachmentKey);
+    assert.equal(unrelated.attachmentKey, null);
     assert.equal(unrelated.sequence, 1);
     const list = () => chat.list({ ...send, after: 0 }, 100);
     assert.deepEqual(await list(), [saved]);

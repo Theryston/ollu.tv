@@ -64,6 +64,13 @@
       "when": 1798030036320,
       "tag": "0008_call-recordings",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798030167119,
+      "tag": "0009_message-attachments",
+      "breakpoints": true
     }
   ]
 }

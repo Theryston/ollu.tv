@@ -10,6 +10,10 @@ export const messages = pgTable("messages", {
   clientId: uuid("client_id").notNull(),
   sequence: integer("sequence").notNull(),
   text: text("text").notNull(),
+  attachmentKey: text("attachment_key"),
+  attachmentType: text("attachment_type"),
+  attachmentBytes: integer("attachment_bytes"),
+  attachmentDigest: text("attachment_digest"),
 }, (table) => [
   unique("message_order").on(table.conversationId, table.sequence),
   unique("message_retry").on(table.conversationId, table.senderId, table.clientId),
