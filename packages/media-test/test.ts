@@ -151,3 +151,33 @@ for (const video of [false, true]) {
     });
   });
 }
+
+test("a frozen camera stops reporting playback while the room, silent audio and other camera stay ready", async () => {
+  await withPeers(async (name, pages, room) => {
+    const { egressId } = await startRecording(name, `proof/${name}.mp4`, true);
+    try {
+      await waitForRecording(egressId, EgressStatus.EGRESS_ACTIVE);
+      await Promise.all(["a", "b"].map(identity => rooms.updateParticipant(name, identity, {
+        permission: { canSubscribe: true, canPublish: true, canPublishSources: [TrackSource.MICROPHONE, TrackSource.CAMERA] },
+      })));
+      const tracks = (await Promise.all(pages.map(page => warmUp(page, true)))).flat();
+      assert.equal(tracks.length, 4);
+      await expect.poll(() => readiness(room, tracks), { timeout: 10_000 }).toBe(204);
+      await delay(1500);
+      assert.equal(await readiness(room, tracks), 204);
+      const stalled = await pages[0]!.evaluate(async () => {
+        const source = window.LivekitClient.Track.Source.Camera;
+        const camera = window.room.localParticipant.getTrackPublication(source);
+        if (!camera?.track?.sender) throw new Error("Missing camera");
+        await camera.track.sender.replaceTrack(null);
+        return camera.trackSid;
+      });
+      await expect.poll(() => readiness(room, [stalled]), { timeout: 4_000 }).toBe(503);
+      assert.equal(await readiness(room, tracks.filter(sid => sid !== stalled)), 204);
+      assert.ok((await rooms.listParticipants(name)).some(peer => peer.tracks.some(track => track.sid === stalled)));
+    } finally {
+      await egress.stopEgress(egressId);
+      await waitForRecording(egressId, EgressStatus.EGRESS_COMPLETE);
+    }
+  });
+});
