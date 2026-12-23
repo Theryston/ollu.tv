@@ -89,3 +89,51 @@ test("keyboard and emoji composition preserve the draft until a valid send", asy
     await peer.close();
   }
 });
+
+test("a pending send can fail and retry once without losing the next draft", async ({
+  page, browser, baseURL,
+}) => {
+  const peer = await browser.newPage({ reducedMotion: "reduce" });
+  const failure = Promise.withResolvers<void>();
+  await page.routeWebSocket((url) => url.pathname === "/socket.io/", (socket) => {
+    const server = socket.connectToServer();
+    let reject = true;
+    socket.onMessage(async (packet) => {
+      if (typeof packet === "string" && packet.includes('"chat:send"')) {
+        if (reject) {
+          reject = false;
+          const ack = /^42(\d+)/.exec(packet)![1];
+          await failure.promise;
+          return socket.send(`43${ack}[{"ok":false,"reason":"unavailable"}]`);
+        }
+        // A transport may deliver an uncertain retry more than once.
+        server.send(packet);
+      }
+      server.send(packet);
+    });
+  });
+  try {
+    await meet(page, peer, baseURL!, "text");
+    const draft = page.getByRole("textbox");
+    await draft.fill("Send this once");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.getByText("Sending…")).toBeVisible();
+    await draft.fill("Still editing");
+    failure.resolve();
+    await expect(page.getByText("Send failed")).toBeVisible();
+    await expect(peer.getByRole("listitem")).toHaveCount(0);
+    await page.getByRole("button", { name: "Retry send" }).click();
+    await expect(page.getByText("Send failed")).toHaveCount(0);
+    await expect(draft).toHaveValue("Still editing");
+    await expect(peer.getByRole("listitem")).toContainText("Send this once");
+    await peer.getByRole("textbox").fill("Received");
+    await peer.getByRole("button", { name: "Enviar" }).click();
+    for (const guest of [page, peer]) {
+      await expect(guest.getByRole("listitem")).toHaveCount(2);
+      await expect(guest.getByRole("listitem")).toContainText(["Send this once", "Received"]);
+    }
+  } finally {
+    failure.resolve();
+    await peer.close();
+  }
+});

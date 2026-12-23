@@ -3,13 +3,21 @@ import {
   type ChatHistory, type ChatMessage, type ChatSend, type ConversationScope,
 } from "@ollu/contracts";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, type RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import type { Socket } from "socket.io-client";
 
 export type ConversationSocket = RefObject<Socket | null>;
 
+export type Unsent = {
+  id: string;
+  from: "self";
+  text: string;
+  state: "pending" | "failed";
+};
+
 export function useChat(socket?: ConversationSocket, scope?: ConversationScope) {
   const { conversationId, pairId } = scope ?? {};
+  const [outbox, setOutbox] = useState<Unsent[]>([]);
   const cache = useQueryClient();
   const queryKey = ["conversation", conversationId, "chat"] as const;
   const history = useQuery(queryOptions({
@@ -64,15 +72,31 @@ export function useChat(socket?: ConversationSocket, scope?: ConversationScope) 
         reply.message.conversationId !== input.conversationId) throw new Error("Send failed");
       return reply.message;
     },
-    onSuccess: () => { void refetch(); },
+    onError: (_, { input }) => {
+      setOutbox((current) => current.map((item) => item.id === input.clientId ? { ...item, state: "failed" } : item));
+    },
+    onSuccess: (message) => {
+      // Never advance the history cursor past an unseen message from the other Guest.
+      cache.setQueryData<ChatMessage[]>(queryKey, (current) =>
+        current && message.sequence === (current.at(-1)?.sequence ?? 0) + 1 ? [...current, message] : current);
+      void refetch().then(({ data }) => {
+        if (data) setOutbox((current) => current.filter((item) =>
+          !data.some((saved) => saved.from === "self" && saved.clientId === item.id)));
+      });
+    },
   });
 
-  function send(text: string) {
+  function send(text: string, clientId: string = crypto.randomUUID()) {
     const tab = socket?.current?.id;
     if (!scope || !tab) return false;
-    mutate({ input: { ...scope, text, clientId: crypto.randomUUID() }, tab });
+    const pending: Unsent = { id: clientId, text, from: "self", state: "pending" };
+    setOutbox((current) => [...current.filter((item) => item.id !== clientId), pending]);
+    mutate({ input: { ...scope, text, clientId }, tab });
     return true;
   }
 
-  return { messages: history.data, send: scope ? send : undefined };
+  // A peer's reply or a history refresh may settle an uncertain send before its acknowledgment.
+  const unsent = outbox.filter((item) =>
+    !history.data.some((message) => message.from === "self" && message.clientId === item.id));
+  return { messages: [...history.data, ...unsent], send: scope ? send : undefined };
 }

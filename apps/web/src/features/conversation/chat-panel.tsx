@@ -1,10 +1,12 @@
 import type { ChatMessage } from "@ollu/contracts";
 import { Check, CheckCheck, MessageSquareMore } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Composer } from "./composer";
+import type { Unsent } from "./use-chat";
 
-export type Message = ChatMessage | {
+export type Message = ChatMessage | Unsent | {
   id: string;
   from: "self" | "partner";
   text: string;
@@ -14,31 +16,45 @@ export type Message = ChatMessage | {
 type ChatProps = {
   messages: readonly Message[];
   place?: string;
-  send?: (text: string) => boolean;
+  send?: (text: string, clientId?: string) => boolean;
 };
 
-function MessageList({ messages }: Pick<ChatProps, "messages">) {
+function MessageList({ messages, send }: ChatProps) {
   const t = useTranslations("conversation");
   const clock = new Intl.DateTimeFormat(useLocale(), { timeStyle: "short" });
   const you = useTranslations("home.origins");
   return (
-    <ol className="grid gap-2.5 lg:gap-3">
+    <ol aria-live="polite" className="grid gap-2.5 lg:gap-3">
       {messages.map((message) => {
         const { id, from, text } = message;
         return (
-        <li key={id} className={cn(
-          "w-fit max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[15px] leading-snug wrap-anywhere lg:max-w-[min(84%,380px)]",
-          from === "self" ? "justify-self-end rounded-br-sm bg-primary text-primary-foreground" :
-            "rounded-bl-sm bg-muted text-foreground",
-        )}>
-          <span className="sr-only">{from === "self" ? you("you") : t("partner")} </span>
-          <span className="whitespace-pre-wrap">{text}</span>
-          <span className="float-right mt-1.5 ml-2.5 flex items-center gap-1 text-[11px] leading-[14px] tabular-nums opacity-80">
-            {"time" in message ? <time>{message.time}</time> :
-              <time dateTime={message.createdAt}>{clock.format(new Date(message.createdAt))}</time>}
-            {from === "self" && ("time" in message ? <CheckCheck aria-hidden size={14} /> : <Check aria-hidden size={14} />)}
-          </span>
-        </li>
+          <li key={id} className={cn(
+            "w-fit max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[15px] leading-snug wrap-anywhere lg:max-w-[min(84%,380px)]",
+            from === "self" ? "justify-self-end rounded-br-sm bg-primary text-primary-foreground" :
+              "rounded-bl-sm bg-muted text-foreground",
+            "state" in message && message.state === "failed" && "border border-destructive bg-card text-foreground",
+          )}>
+            <span className="sr-only">{from === "self" ? you("you") : t("partner")} </span>
+            <span className="whitespace-pre-wrap">{text}</span>
+            {"state" in message ? (
+              message.state === "pending" ? (
+                <span className="ml-2 text-xs">{t("sending")}</span>
+              ) : (
+                <div className="mt-1 flex flex-wrap items-center gap-1 text-sm text-destructive">
+                  <span>{t("sendFailed")}</span>
+                  <Button variant="link" className="min-h-11 px-1" disabled={!send} onClick={() => send?.(text, id)}>
+                    {t("retrySend")}
+                  </Button>
+                </div>
+              )
+            ) : (
+              <span className="float-right mt-1.5 ml-2.5 flex items-center gap-1 text-[11px] leading-[14px] tabular-nums opacity-80">
+                {"time" in message ? <time>{message.time}</time> :
+                  <time dateTime={message.createdAt}>{clock.format(new Date(message.createdAt))}</time>}
+                {from === "self" && ("time" in message ? <CheckCheck aria-hidden size={14} /> : <Check aria-hidden size={14} />)}
+              </span>
+            )}
+          </li>
         );
       })}
     </ol>
@@ -79,7 +95,7 @@ export function ChatPanel({ messages, place, send }: ChatProps) {
               <p className="mb-5 flex items-center gap-3 text-center text-xs font-medium text-muted-foreground before:h-px before:flex-1 before:bg-divider after:h-px after:flex-1 after:bg-divider">
                 {t("today")}
               </p>
-              <MessageList messages={messages} />
+              <MessageList messages={messages} send={send} />
             </div>
           )}
         </div>
