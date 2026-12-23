@@ -100,7 +100,10 @@ test("a Conversation accepts only its current controller while both Guests still
   const scope = { conversationId: pair.conversationId, pairId: pair.pairId };
   const owner = actor(guest.socket.id!);
   const observer = actor(otherTab.socket.id!);
-  const allowed = { conversationId: pair.conversationId, mode: "voice", peerId: partnerId, peerTab: peer.socket.id };
+  const allowed = {
+    conversationId: pair.conversationId, mode: "voice", peerId: partnerId,
+    peerTab: peer.socket.id, peerPairId: (await peer.wait("matched")).pairId,
+  };
   assert.deepEqual(await authorize.execute(owner, scope), allowed);
   assert.equal(await authorize.execute(observer, scope), undefined);
   assert.equal(await authorize.execute({ ...owner, id: randomUUID() }, scope), undefined);

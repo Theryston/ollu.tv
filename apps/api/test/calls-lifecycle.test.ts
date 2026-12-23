@@ -28,7 +28,7 @@ test("only one recording can claim a Conversation and late finalization stays wi
     await history.record(next);
     const claim = (conversationId: string) => calls.claim({
       namespace: randomUUID(), actor: { id: first.id, tab: "a" },
-      scope: { conversationId, pairId: randomUUID() }, peerTab: "b",
+      scope: { conversationId, pairId: randomUUID() }, peerTab: "b", peerPairId: randomUUID(),
     });
     const saved = await claim(open.id);
     const other = await claim(next.id);

@@ -5,7 +5,8 @@ import { isDisabled, setDisabled } from "./call-preferences";
 import { Camera } from "./camera";
 import { Microphone } from "./microphone";
 
-export type CallView = Pick<CallState, "phase" | "elapsedMs" | "remoteMicrophoneState" | "remoteCameraState"> & {
+export type CallView = Pick<CallState, "phase" | "remoteMicrophoneState" | "remoteCameraState"> & {
+  elapsedMs?: number;
   microphoneState?: MicrophoneState;
   cameraState?: CameraState;
   toggleCamera?: () => void;
@@ -36,7 +37,7 @@ export class CallSession {
   private approved = false;
   private poll?: number;
   private expiry?: number;
-  private view: CallView = { phase: "preparing", elapsedMs: 0 };
+  private view: CallView = { phase: "preparing" };
 
   constructor(
     private readonly socket: Socket,

@@ -1,7 +1,7 @@
 import { transitions } from "./search.js";
 import { remember } from "./recent-partners.js";
 
-export const peerTab = transitions + `
+export const peerController = transitions + `
 local id, tab, pairId, conversationId, peerId = unpack(ARGV)
 local function active(state)
   return state and state.status == "matched" and not state.recoverUntil and leaseEnd(state) > now
@@ -9,7 +9,7 @@ local function active(state)
 end
 local state, peer = load(id), load(peerId)
 if active(state) and state.tab == tab and state.pairId == pairId and state.peer == peerId
-  and active(peer) and peer.peer == id then return peer.tab end
+  and active(peer) and peer.peer == id then return {peer.tab, peer.pairId} end
 `;
 
 export const acknowledge = transitions + remember + `

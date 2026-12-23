@@ -1,7 +1,13 @@
 import type { CallSync, ConversationScope } from "@ollu/contracts";
 import type { MatchActor } from "../matchmaking/match-actor.js";
 
-export type Binding = { namespace: string; actor: MatchActor; scope: ConversationScope; peerTab: string };
+export type Binding = {
+  namespace: string;
+  actor: MatchActor;
+  scope: ConversationScope;
+  peerTab: string;
+  peerPairId: string;
+};
 export type Pulse = NonNullable<CallSync["participant"]> & { at: number };
 export type Progress = {
   granted?: boolean;

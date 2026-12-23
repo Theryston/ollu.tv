@@ -5,7 +5,7 @@ import type { ConversationSocket } from "./use-chat";
 
 export function useCall(socket?: ConversationSocket, scope?: ConversationScope, video = false, reconnecting = false): CallView | undefined {
   const { conversationId, pairId } = reconnecting ? {} : scope ?? {};
-  const [view, setView] = useState<CallView>({ phase: "preparing", elapsedMs: 0 });
+  const [view, setView] = useState<CallView>({ phase: "preparing" });
   useEffect(() => {
     const client = socket?.current;
     if (!conversationId || !pairId || !client?.connected) return;
@@ -19,7 +19,10 @@ export function useCall(socket?: ConversationSocket, scope?: ConversationScope, 
         // A failed poll before the new room opens has no fresh duration.
         // The component is keyed by the stable Conversation ID.
         session = new CallSession(client, { conversationId, pairId }, next => {
-          setView(previous => ({ ...next, elapsedMs: Math.max(previous.elapsedMs, next.elapsedMs) }));
+          setView(previous => ({
+            ...next,
+            elapsedMs: next.elapsedMs === undefined ? previous.elapsedMs : Math.max(previous.elapsedMs ?? 0, next.elapsedMs),
+          }));
         }, video, () => {
           retry = window.setTimeout(start, 750);
         });

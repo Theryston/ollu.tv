@@ -61,8 +61,9 @@ export class AdvanceCallService {
   }
 
   private async authorized(call: Recording) {
-    const { actor, scope, peerTab } = call.runtime!;
-    return (await this.authorize.execute(actor, scope))?.peerTab === peerTab;
+    const { actor, scope, peerTab, peerPairId } = call.runtime!;
+    const access = await this.authorize.execute(actor, scope);
+    return access?.peerTab === peerTab && access.peerPairId === peerPairId;
   }
 
   private async record(call: Recording, tracks: string[] | undefined) {

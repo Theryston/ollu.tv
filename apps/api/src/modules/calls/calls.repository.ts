@@ -20,7 +20,7 @@ export class CallsRepository {
     });
   }
 
-  claim({ actor, scope, peerTab, namespace }: Binding, retryAttemptId?: string) {
+  claim({ actor, scope, peerTab, peerPairId, namespace }: Binding, retryAttemptId?: string) {
     const { conversationId } = scope;
     return this.db.transaction(async (tx) => {
       const [active] = await tx.select().from(conversations)
@@ -42,7 +42,7 @@ export class CallsRepository {
         elapsedMs: current?.elapsedMs ?? 0,
         retryUntil: !expired && current?.retryUntil ? current.retryUntil : new Date(Date.now() + retryMs),
         runtime: {
-          actor, scope, peerTab, namespace, mode: active.mode, recovering: !!current,
+          actor, scope, peerTab, peerPairId, namespace, mode: active.mode, recovering: !!current,
           identities: [randomUUID(), randomUUID()], progress: {},
         },
         objectKey: `recordings/${conversationId}/${randomUUID()}.${active.mode === "video" ? "mp4" : "ogg"}`,

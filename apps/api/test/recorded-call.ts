@@ -14,9 +14,9 @@ export async function recordingFor(first: string, second: string) {
   try {
     const result = await client.query<{
       id: string; egress_id: string; status: string; object_key: string;
-      elapsed_ms: string; room_sid: string | null; conversation_id: string; created_at: Date;
+      elapsed_ms: string; room_sid: string | null; conversation_id: string; created_at: Date; retired_at: Date | null;
     }>(`
-      SELECT r.id, r.egress_id, r.status, r.object_key, r.elapsed_ms, r.room_sid, r.conversation_id, r.created_at
+      SELECT r.id, r.egress_id, r.status, r.object_key, r.elapsed_ms, r.room_sid, r.conversation_id, r.created_at, r.retired_at
       FROM call_recordings r
       JOIN conversations c ON c.id = r.conversation_id
       JOIN users a ON a.id = c.first_guest_id

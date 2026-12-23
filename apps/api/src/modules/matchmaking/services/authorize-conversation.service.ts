@@ -24,7 +24,7 @@ export class AuthorizeConversationService {
     ]);
     if (!allowed || !peerAllowed) return;
     // Resolve both active controllers together after checking durable access.
-    const peerTab = await this.matches.peerTab(actor, scope, peerId);
-    if (peerTab) return { conversationId: conversation.id, mode, peerId, peerTab };
+    const controller = await this.matches.peerController(actor, scope, peerId);
+    if (controller) return { conversationId: conversation.id, mode, peerId, ...controller };
   }
 }
