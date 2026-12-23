@@ -1,7 +1,10 @@
 import { callReplySchema, type CallState, type CallSync, type ConversationScope } from "@ollu/contracts";
-import { Room, RoomEvent, Track, type RemoteTrack } from "livekit-client";
+import { LogLevel, Room, RoomEvent, setLogLevel, Track, type RemoteTrack } from "livekit-client";
 import type { Socket } from "socket.io-client";
 import { Microphone } from "./microphone";
+
+// Room teardown logs include private connection details. Surface a localized status instead.
+setLogLevel(LogLevel.silent);
 
 export type CallView = Pick<CallState, "phase" | "elapsedMs"> & { resumeSound?: () => void };
 
@@ -81,7 +84,7 @@ export class CallSession {
     }
     const sentAt = performance.now();
     try {
-      const reply = callReplySchema.parse(await this.socket.timeout(2_000).emitWithAck("call:sync", command));
+      const reply = callReplySchema.parse(await this.socket.timeout(this.approved ? 2_000 : 6_000).emitWithAck("call:sync", command));
       if (this.stopped) return;
       if (!reply.ok || this.socket.id !== this.tab || (this.attemptId && reply.attemptId !== this.attemptId) ||
         reply.phase === "interrupted" || (this.approved && !reply.publish)) return this.interrupt();

@@ -95,13 +95,15 @@ test("Next starts a fresh search and both recent partners can wait or cancel", a
 });
 
 for (const [mode, country] of [["voice", "AT"], ["video", "SK"]] as const) {
-  test(`a domestic ${mode} match requests neither microphone nor camera`, async ({ page, browser, baseURL }) => {
+  test(`a domestic ${mode} match handles declined permissions without camera access`, async ({ page, browser, baseURL }) => {
+    test.setTimeout(65_000);
     const peer = await browser.newPage();
     try {
       for (const guest of [page, peer]) {
         await guest.addInitScript(() => {
-          navigator.mediaDevices.getUserMedia = async () => {
-            sessionStorage.setItem("media-requested", "yes");
+          navigator.mediaDevices.getUserMedia = async (constraints) => {
+            if (constraints?.video) sessionStorage.setItem("camera-requested", "yes");
+            if (constraints?.audio) sessionStorage.setItem("microphone-requested", "yes");
             throw new DOMException("Permission denied", "NotAllowedError");
           };
         });
@@ -118,7 +120,11 @@ for (const [mode, country] of [["voice", "AT"], ["video", "SK"]] as const) {
         const camera = guest.getByRole("button", { name: /^(Turn off camera|Desligar câmera)$/ });
         if (mode === "video") await expect(camera).toBeDisabled();
         else await expect(camera).toHaveCount(0);
-        expect(await guest.evaluate(() => sessionStorage.getItem("media-requested"))).toBeNull();
+        if (mode === "voice") {
+          await expect.poll(() => guest.evaluate(() => sessionStorage.getItem("microphone-requested"))).toBe("yes");
+          await expect(guest.getByText(/^(Recording|Gravando)$/)).toBeVisible({ timeout: 25_000 });
+        }
+        expect(await guest.evaluate(() => sessionStorage.getItem("camera-requested"))).toBeNull();
       }
       await page.getByRole("button", { name: "Leave", exact: true }).click();
       await expect(peer.getByRole("heading", { name: "Buscando" })).toBeVisible();

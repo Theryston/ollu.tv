@@ -1,61 +1,8 @@
-import { expect, test, type Page } from "@playwright/test";
-import { downloadRecording, recordingFor } from "../../api/test/recorded-call";
+import { expect, test } from "@playwright/test";
+import { downloadRecording, recordingFor, stopRecording } from "../../api/test/recorded-call";
 import { inspect } from "../../../packages/media-test/inspect";
 import { enter, holdAcknowledgments } from "./match-helpers";
-
-declare global {
-  interface Window {
-    syntheticMic?: MediaStreamTrack;
-    cameraRequested?: boolean;
-  }
-}
-
-async function supplyMicrophone(page: Page, first: boolean) {
-  await page.addInitScript((first) => {
-    navigator.mediaDevices.getUserMedia = async (constraints) => {
-      if (constraints?.video) window.cameraRequested = true;
-      const context = new AudioContext();
-      const destination = context.createMediaStreamDestination();
-      const tone = context.createOscillator();
-      const volume = context.createGain();
-      volume.gain.value = 0.25;
-      tone.connect(volume).connect(destination);
-      window.syntheticMic = destination.stream.getAudioTracks()[0];
-      // Start the 400 ms marker when this source actually enters WebRTC.
-      const replace = RTCRtpSender.prototype.replaceTrack;
-      RTCRtpSender.prototype.replaceTrack = async function (track) {
-        await replace.call(this, track);
-        if (track === window.syntheticMic) {
-          tone.frequency.value = first ? 1200 : 1600;
-          tone.frequency.setValueAtTime(first ? 440 : 880, context.currentTime + 0.4);
-          tone.start();
-        }
-      };
-      return destination.stream;
-    };
-  }, first);
-}
-
-async function hears(page: Page, target: number) {
-  return page.evaluate(async target => {
-    const audio = document.querySelector("audio");
-    if (!audio || audio.muted || audio.paused || !(audio.srcObject instanceof MediaStream)) return false;
-    const context = new AudioContext();
-    const analyser = context.createAnalyser();
-    context.createMediaStreamSource(audio.srcObject).connect(analyser);
-    await new Promise(resolve => setTimeout(resolve, 150));
-    const spectrum = new Float32Array(analyser.frequencyBinCount);
-    analyser.getFloatFrequencyData(spectrum);
-    const peak = Math.max(...spectrum);
-    const hz = spectrum.indexOf(peak) * context.sampleRate / analyser.fftSize;
-    await context.close();
-    return peak > -50 && Math.abs(hz - target) < 30;
-  }, target);
-}
-
-async function token(page: Page) {
-  return (await page.context().cookies()).find(cookie => cookie.name === "ollu.guest")!.value;
-}
+import { hears, supplyMicrophone, token } from "./call-helpers";
 
 test("Voice waits for recording, plays both microphones and archives both opening signals after Next", async ({
   page, browser, baseURL,
@@ -102,6 +49,48 @@ test("Voice waits for recording, plays both microphones and archives both openin
     const path = info.outputPath("Voice.ogg");
     await downloadRecording(file!.object_key, path);
     inspect(path, false);
+  } finally {
+    await peer.close();
+  }
+});
+
+test("an unanswered microphone permits listening and a recording interruption stops both Guests", async ({
+  page, browser, baseURL, isMobile,
+}, info) => {
+  test.setTimeout(90_000);
+  const peer = await browser.newPage({ viewport: page.viewportSize(), colorScheme: "dark", reducedMotion: "reduce" });
+  try {
+    await supplyMicrophone(page, true, true);
+    await supplyMicrophone(peer, false);
+    await Promise.all([
+      enter(page, baseURL!, "en", "EE", "LV", "voice"),
+      enter(peer, baseURL!, "pt-br", "LV", "EE", "voice"),
+    ]);
+    await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect.poll(() => hears(page, 880)).toBe(true);
+    expect(await hears(peer, 440)).toBe(false);
+    await page.evaluate(() => window.allowMicrophone!());
+    await expect.poll(() => hears(peer, 440), { timeout: 8_000 }).toBe(true);
+    const first = await token(page);
+    const second = await token(peer);
+    await stopRecording(first, second);
+    await expect(page.getByText("Recording paused", { exact: true })).toBeVisible({ timeout: 3_000 });
+    await expect(peer.getByText("Gravação pausada", { exact: true })).toBeVisible();
+    const timer = await page.getByRole("timer").innerText();
+    for (const guest of [page, peer]) {
+      await expect(guest.locator("audio")).toHaveCount(0);
+      expect(await guest.evaluate(() => window.syntheticMic?.readyState)).toBe("ended");
+      if (isMobile) await guest.getByRole("button", { name: /Show chat|Mostrar chat/ }).click();
+    }
+    await page.getByRole("textbox").fill("Can we still chat?");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(peer.getByRole("listitem")).toContainText("Can we still chat?");
+    await expect.poll(async () => (await recordingFor(first, second))[0]?.status,
+      { timeout: 20_000 }).toBe("incomplete");
+    await expect(page.getByRole("timer")).toHaveText(timer);
+    const shots = process.env.OLLU_EVIDENCE_DIR;
+    if (shots) await peer.screenshot({ path: `${shots}/interrupted-${info.project.name}.png` });
+    await page.getByRole("button", { name: "Leave", exact: true }).click();
   } finally {
     await peer.close();
   }

@@ -1,3 +1,4 @@
+import { EgressClient } from "livekit-server-sdk";
 import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -11,8 +12,8 @@ export async function recordingFor(first: string, second: string) {
   const client = new Client({ connectionString: database.href });
   await client.connect();
   try {
-    const result = await client.query<{ id: string; status: string; object_key: string; elapsed_ms: string }>(`
-      SELECT r.id, r.status, r.object_key, r.elapsed_ms
+    const result = await client.query<{ id: string; egress_id: string; status: string; object_key: string; elapsed_ms: string }>(`
+      SELECT r.id, r.egress_id, r.status, r.object_key, r.elapsed_ms
       FROM call_recordings r
       JOIN conversations c ON c.id = r.conversation_id
       JOIN users a ON a.id = c.first_guest_id
@@ -43,4 +44,11 @@ export async function downloadRecording(key: string, path: string) {
   } finally {
     client.destroy();
   }
+}
+
+export async function stopRecording(first: string, second: string) {
+  const [call] = await recordingFor(first, second);
+  assert.ok(call && call.status === "active" && call.egress_id);
+  const egress = new EgressClient("ws://127.0.0.1:17880", "ollulocal", "synthetic-ollu-livekit-only-development");
+  await egress.stopEgress(call.egress_id);
 }

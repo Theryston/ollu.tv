@@ -5,8 +5,8 @@ import { approvalMs, type Pulse } from "../call-runtime.js";
 import { CallsRepository, type Recording } from "../calls.repository.js";
 import { LiveKit } from "../livekit.js";
 
-function live(pulse: Pulse | undefined, peer: ParticipantInfo | undefined) {
-  return pulse?.connected && Date.now() - pulse.at < 3_000 && peer?.state === ParticipantInfo_State.ACTIVE;
+function live(pulse: Pulse | undefined, peer: ParticipantInfo | undefined, timeout: number) {
+  return pulse?.connected && Date.now() - pulse.at < timeout && peer?.state === ParticipantInfo_State.ACTIVE;
 }
 
 function sources(pulse: Pulse, peer: ParticipantInfo) {
@@ -39,7 +39,8 @@ export class AdvanceCallService {
       const peers = await this.provider.rooms.listParticipants(call.id);
       const a = peers.find(peer => peer.identity === identities[0]);
       const b = peers.find(peer => peer.identity === identities[1]);
-      if (!live(first, a) || !live(second, b)) {
+      const timeout = runtime.progress.granted ? 3_000 : 6_000;
+      if (!live(first, a, timeout) || !live(second, b, timeout)) {
         if (call.egressId) return this.retire(call, true);
         return this.calls.advance(call, {}, {});
       }
