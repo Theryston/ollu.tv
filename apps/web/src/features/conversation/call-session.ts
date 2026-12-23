@@ -1,4 +1,5 @@
-import { callReplySchema, type CameraState, type CallState, type CallSync, type ConversationScope, type MicrophoneState } from "@ollu/contracts";
+import { readCallReply } from "./call-reply";
+import type { CameraState, CallState, CallSync, ConversationScope, MicrophoneState } from "@ollu/contracts";
 import { Room, RoomEvent, Track, type RemoteTrack } from "livekit-client";
 import type { Socket } from "socket.io-client";
 import { isDisabled, setDisabled } from "./call-preferences";
@@ -163,11 +164,11 @@ export class CallSession {
     }
     const sentAt = performance.now();
     try {
-      const reply = callReplySchema.parse(await this.socket.timeout(this.approved ? 2_000 : 6_000).emitWithAck("call:sync", command));
+      const input: unknown = await this.socket.timeout(this.approved ? 2_000 : 6_000).emitWithAck("call:sync", command);
       if (this.stopped) return;
+      const reply = readCallReply(input, this.tab, this.socket.id, this.attemptId);
       if (!reply.ok && reply.reason !== "unavailable") return this.pause();
-      if (!reply.ok || this.socket.id !== this.tab || (this.attemptId && reply.attemptId !== this.attemptId) ||
-        (this.approved && !reply.publish)) return this.interrupt();
+      if (!reply.ok || (this.approved && !reply.publish)) return this.interrupt();
       if (!reply.retryAllowed || reply.attemptId !== this.retryAttemptId) this.retryAttemptId = undefined;
       if (reply.connection && !this.attemptId) {
         this.attemptId = reply.attemptId;

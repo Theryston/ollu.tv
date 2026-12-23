@@ -1,3 +1,4 @@
+import { readCallReply } from "../src/features/conversation/call-reply.ts";
 import assert from "node:assert/strict";
 import { randomUUIDv7 } from "node:crypto";
 import { test } from "node:test";
@@ -54,4 +55,16 @@ test("a controller switch cancels the old tab's history response", async () => {
   delayed.resolve({ ok: true, messages: [message], more: false });
   await assert.rejects(pending);
   assert.deepEqual(cache.getQueryData(queryKey), []);
+});
+
+test("a malformed or superseded call response never releases media", () => {
+  const attempt = randomUUIDv7();
+  const ready = {
+    ok: true, attemptId: attempt, phase: "recording", elapsedMs: 1500,
+    publish: true, validForMs: 750, released: ["TR_audio"],
+  };
+  assert.deepEqual(readCallReply(ready, "tab", "tab", attempt), ready);
+  assert.throws(() => readCallReply({ ...ready, validForMs: "750" }, "tab", "tab", attempt));
+  assert.throws(() => readCallReply(ready, "tab", "new-tab", attempt));
+  assert.throws(() => readCallReply(ready, "tab", "tab", randomUUIDv7()));
 });
