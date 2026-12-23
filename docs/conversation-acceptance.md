@@ -44,6 +44,14 @@ The browser screenshots go to `$OLLU_EVIDENCE_DIR`. Downloaded private objects a
 | [Recorder failure](../apps/web/test/recording-recovery.acceptance.ts) and [Video interruption](../apps/web/test/video.acceptance.ts) | Withhold readiness for one room. Chat works while the call waits. After 30 seconds, recovering the Match and handing control to another tab still require manual retry. A real mid-call Egress stop releases capture, pauses elapsed time and preserves the original Conversation across separate recording segments. |
 | [Match recovery](../apps/web/test/call-recovery.acceptance.ts), [tab transfer](../apps/web/test/transfer.acceptance.ts) and [access loss](../apps/web/test/match-access.acceptance.ts) | Reconnect within 15 seconds and separately let the deadline expire. Retain history and the editable draft without replaying it. Verify one controller at a time, old room retirement, rejected stale uploads, capture release and [automatic Search, rejection and cancellation](../apps/web/test/match-recovery.acceptance.ts). Search recovery has its own 30-second window. |
 
+## Synthetic evidence
+
+| Interaction | Desktop, 1440 × 900 | Touch emulation, 320 × 720 |
+| --- | --- | --- |
+| Text, English light theme | [View-once disclosure](conversation-acceptance/text-desktop.png) | [View-once disclosure](conversation-acceptance/text-mobile.png) |
+| Voice, Brazilian Portuguese dark theme | [Recorder paused and chat open](conversation-acceptance/voice-desktop.png) | [Recorder paused and chat open](conversation-acceptance/voice-mobile.png) |
+| Video | [Two cameras with chat](conversation-acceptance/video-desktop.png) | [Reconnecting](conversation-acceptance/reconnecting-mobile.png) and [resumed](conversation-acceptance/resumed-mobile.png) |
+
 ## Recording inspection
 
 The [download helper](../apps/api/test/recorded-call.ts) selects recent recordings for the two synthetic identities, checks anonymous HTTP 403 on the exact object and downloads it with the authenticated local S3 client. The [inspector](../packages/media-test/inspect.ts) decodes audio into 20 ms windows. Each continuous source starts with a 400 ms marker at 1,200 or 1,600 Hz and then plays 440 or 880 Hz. The checks require at least 360 ms of each opening and 1,500 ms of each sustained tone. They also report the largest missing interval between detected windows for each continuous sender and fail above 500 ms. Intentional silence has separate checks.
