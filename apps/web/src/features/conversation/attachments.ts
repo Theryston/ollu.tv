@@ -2,7 +2,7 @@ import {
   chatSendReplySchema, finishOpeningReplySchema, reservedOpeningSchema,
   type ChatAttachment, type FinishOpening, type OpenAttachment, type ReserveAttachment, type UploadAttachment,
 } from "@ollu/contracts";
-import { baseUrl, requestJson } from "@/lib/api";
+import { ApiError, baseUrl, requestJson } from "@/lib/api";
 
 type LoadedMedia = { file: Blob; display?: () => Promise<void>; release?: () => Promise<void> };
 export type OpenMedia = (id: string, attachment: ChatAttachment, signal: AbortSignal) => Promise<LoadedMedia>;
@@ -41,7 +41,14 @@ export async function fetchAttachment(
   }
   async function display() {
     signal.throwIfAborted();
-    await finish("display");
+    try {
+      await finish("display");
+    } catch (error) {
+      // The response may have been lost after commit. Retry only the same confirmation, never the file.
+      signal.throwIfAborted();
+      if (error instanceof ApiError && error.status >= 400 && error.status < 500) throw error;
+      await finish("display");
+    }
     signal.removeEventListener("abort", release);
     signal.throwIfAborted();
     onDisplayed();
