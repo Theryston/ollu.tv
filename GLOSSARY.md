@@ -60,7 +60,11 @@ A person who uses Ollu.tv with a **Guest Identity**, without signing in to an **
 
 **Guest Identity**
 
-An identifier assigned by Ollu.tv that links a **Guest** to their 18+ confirmation, recent matches, conversations, reports, and moderation decisions.
+A server-issued UUID that links a **Guest** to their 18+ confirmation, recent Matches, Conversations, Reports, Bans and Appeals. Each visitor profile in the dashboard represents one Guest Identity. Different identities can share a browser fingerprint.
+
+**Browser key**
+
+A server-issued value kept in the browser’s local storage. If the Guest cookie is missing, the server can recognize the same **Guest Identity** using this key together with a matching fingerprint.
 
 **Account**
 
@@ -68,7 +72,7 @@ An identity reserved for administrative access. An **Administrator** signs in wi
 
 **Administrator**
 
-A person with an **Account** authorized to review **Reports** and issue or lift **Bans**.
+A person with an **Account** authorized to review **Reports**, **Appeals** and **Conversation History**, and to issue or lift **Bans**.
 
 ## Moderation
 

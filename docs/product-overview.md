@@ -1,6 +1,6 @@
 # Ollu.tv product overview
 
-This overview describes the first public release. The [local build](../README.md#local-development) supports chat and recorded calls with synthetic Guests and media. Guests can report Conversations in every Mode and Administrators can review Conversation History and manage Bans. The [roadmap](roadmap.md) tracks what remains before release.
+This overview describes the first public release. The [local build](../README.md#local-development) supports chat and recorded calls with synthetic Guests and media. Guests can report Conversations in every Mode and appeal active Bans. Administrators can review visitor profiles, Conversation History, Reports and Appeals and manage Bans. The [roadmap](roadmap.md) tracks what remains before release.
 
 ## User experience
 
@@ -16,7 +16,9 @@ The country menu and globe support all 249 ISO 3166-1 countries and territories.
 
 ## Matchmaking
 
-The first time a Guest chooses **Start chatting**, they confirm they are 18 or older. The server saves the declaration once per Guest Identity and checks it in every Mode. If the Guest dismisses the prompt or the server cannot save the declaration, they stay on the homepage. **Safety** keeps the history and recording disclosure available independently. Guests with an unknown Origin can browse and request a fresh estimate through **Try again**.
+Each time a Guest chooses **Start chatting**, the server checks access before the globe expands. A banned Guest stays on the homepage and can [appeal the Ban](#appealing-a-ban). A Guest without a saved age confirmation must confirm they are 18 or older. The server saves the declaration once per Guest Identity and checks it in every Mode. If the Guest dismisses the prompt or the server cannot save the declaration, they stay on the homepage. **Safety** explains history, recording and same-browser recognition.
+
+An unknown Origin prevents matching. Guests can browse and request a fresh estimate through **Try again**. Choosing a destination leaves the Origin unchanged. On a direct local development connection, **Set test location** opens [the simulator](../README.md#simulate-presence-locally) so the developer can choose an Origin for that connection.
 
 Starting expands the [same globe](matchmaking-globe.md) and enters the [shared queue](adr/0001-matchmaking-by-country-room.md#queue-order) with the accepted Country Room and Mode. The online count includes the viewer and compatible Guests, including those outside the queue. Routes preview city activity until the server reserves a pair. The service never widens the choices automatically.
 
@@ -57,7 +59,7 @@ Taking control in another tab preserves the same Conversation, history and accum
 
 ## Moderation
 
-The local build supports Reports, audited history review and manual Bans. Automatic escalation remains part of [Stage 5](roadmap.md#5-moderation-and-review).
+The local build supports Reports, audited history review, manual Bans and Appeals. Automatic escalation remains part of [Stage 5](roadmap.md#5-moderation-and-review).
 
 ### Reporting a Conversation
 
@@ -78,7 +80,28 @@ If the saved Report concerns the active Conversation, end that Match, return the
 
 Only Administrators have Accounts. They sign in with an email address and password. The server verifies that the signed-in Account has Administrator privileges before granting access to `/admin` or its API.
 
-The installation operator manages individual Accounts through a [local command](../README.md#administrator-access). [Administrator sessions](adr/0004-guest-identity-and-abuse-signals.md#administrator-access) use a five-minute access JWT and a single-use refresh cookie. The dashboard opens the visitor directory. A profile links to that Guest’s Conversations, Reports and Ban history. The queue shows the reason, optional comment, submission time, internal references to the Conversation and both Guest Identities, and any abuse signals flagged for review. Queue access alone exposes no messages, attachments or recordings.
+The installation operator manages individual Accounts through a [local command](../README.md#administrator-access). [Administrator sessions](adr/0004-guest-identity-and-abuse-signals.md#administrator-access) use a five-minute access JWT and a single-use refresh token in separate HttpOnly cookies. Sessions expire after 30 minutes of inactivity or 12 hours total. A password reset or Account deactivation revokes all sessions for that Account immediately.
+
+The dashboard opens **Visitors**. Its header links to three separate pages. Each detail page has its own URL, and sign-in returns the Administrator to the requested page.
+
+| Page | What the Administrator can review |
+| --- | --- |
+| **Visitors** | Search and filter Guest Identities. Open a profile to see age confirmation, Ban status and expiry, Conversations, Reports sent and received, and a link to Ban history and actions. |
+| **Reports** | Review the reason, comment, submission time, both participants, Conversation reference and possible shared signals. Open the Report to follow links to either profile or the Conversation. |
+| **Appeals** | Review pending requests for active Bans, oldest first. Select a request to open the affected visitor’s profile. |
+
+Opening a queue does not retrieve private messages, attachments or recordings. Opening the Conversation starts an audited review.
+
+### Visitor filters
+
+Search by all or part of the Guest UUID and filter by Ban status. **Advanced filters** groups the remaining criteria. The list URL preserves applied filters across reloads. Administrators can remove a single criterion or clear the filters together.
+
+- **Conversations.** Choose Text, any call, Voice or Video. Calls require positive elapsed time. A duration threshold requires more than the selected number of minutes in one call, excluding setup and pauses. Reconnection carries elapsed time forward. Text has no call duration.
+- **Media sent.** Choose any media, View-once Media, photos or videos. Only media sent by the visitor counts.
+- **Location.** Match the visitor’s country or exact city name, ignoring case, using the saved Conversation snapshot. A missing snapshot cannot satisfy a location filter.
+- **Moderation and entry.** Filter by Reports sent or received and by whether the Guest confirmed their age.
+
+Mode, call duration, media and location must match the same Conversation. For example, a visitor who sent a photo in Text and later made a video call without sending media does not match **Video** plus **Photos**. Report and age filters apply to the visitor across Conversations.
 
 ### Review and decisions
 
@@ -86,13 +109,17 @@ An authorized Administrator must be able to review messages, recordings and labe
 
 An Administrator can act on the first Report or directly from a visitor profile. A manual Ban applies across all Country Rooms and Modes until a chosen date and time or indefinitely. Each decision records the Guest Identity, Administrator, timestamp, reason and applicable expiry. An Early Unban restores access and retains the Ban for escalation. A Ban Reversal corrects a mistake and excludes the Ban from escalation.
 
-When a banned Guest chooses **Start chatting**, a dialog shows the expiry in their local time or states that the Ban is indefinite. In either case they can submit one Appeal with an optional note of up to 600 characters. Administrators see requests for active Bans oldest first and can open each visitor profile to review Conversation History and manage the Ban. Expiry, Early Unban or Ban Reversal removes the request from the queue. Access resumes on the next check after expiry or removal.
-
 The planned [automatic Ban policy](adr/0003-progressive-bans-with-review.md) requires three new valid Reports from distinct people against the same participant within 30 days for each automatic Ban. The first lasts 24 hours, the second seven days and the third indefinitely.
+
+### Appealing a Ban
+
+The homepage dialog shows the local expiry date and time or an indefinite Ban. A Guest can choose **Appeal ban**, optionally add up to 600 characters and choose **Send appeal**. The dialog shows a receipt after submission. [One Appeal per active Ban](adr/0003-progressive-bans-with-review.md#appeals) is allowed, including after identity recovery. The Ban remains in force during review. Expiry, Early Unban or Ban Reversal removes the request from the queue. Access resumes on the next successful check.
 
 ## Guest identity
 
-The backend issues a guest identifier to track the session, conversation history, and moderation status. A valid cookie preserves the Guest Identity even if the fingerprint changes. If the cookie is lost, the same browser can recover the identity with a matching local key and fingerprint for up to 30 days since the last observation. At Search start, the [abuse checks](adr/0004-guest-identity-and-abuse-signals.md) use free FingerprintJS to flag possible returns under a new identity. A missing signal allows entry. Temporary IP limits apply separately to identity creation, Search starts and failed Administrator sign-ins. Fingerprints can match across browsers and IP addresses can be shared. If it is unclear whether reports came from distinct people, the case goes to review before an automatic ban takes effect. History and bans are tied to the identity issued by the service. [FingerprintJS](https://github.com/fingerprintjs/fingerprintjs) · [FingerprintJS license](https://github.com/fingerprintjs/fingerprintjs/blob/master/docs/licensing.md) · [IP address sharing, RFC 6269](https://datatracker.ietf.org/doc/html/rfc6269)
+One visitor profile represents one server-issued Guest Identity. A valid cookie preserves that identity across fingerprint changes. After cookie loss, [same-browser recovery](adr/0004-guest-identity-and-abuse-signals.md#same-browser-recovery) requires both a server-issued key in local storage and a matching fingerprint within 30 days. Clearing all site data removes the key. Separate browsers with identical fingerprints can have separate profiles.
+
+At Search start and on **Next**, [abuse checks](adr/0004-guest-identity-and-abuse-signals.md#fingerprint-signals) flag possible repeat abuse and overlapping reporters. A missing signal allows entry. A shared signal alone cannot merge profiles or transfer a Ban. Uncertain reporter independence requires review before automatic escalation. Temporary IP limits apply separately to new Guest Identities, Search starts and failed Administrator sign-ins. [FingerprintJS](https://github.com/fingerprintjs/fingerprintjs) · [FingerprintJS license](https://github.com/fingerprintjs/fingerprintjs/blob/master/docs/licensing.md) · [IP address sharing, RFC 6269](https://datatracker.ietf.org/doc/html/rfc6269)
 
 ## Distribution and data
 
@@ -102,7 +129,7 @@ Locally, PostgreSQL stores Conversation History and private references to files 
 
 ## Before testing with real participants
 
-Review notice, access, retention and deletion for saved Reports, review logs, Ban decisions, Conversation location snapshots and [Search signals](../README.md#search-signals). Expiring a signal after 30 days leaves the Report and Conversation in PostgreSQL.
+Review notice, access, retention and deletion for saved Reports, Appeal notes, review logs, Ban decisions, Conversation location snapshots, local browser keys, recognition bindings and [Search signals](../README.md#search-signals). Review collection at session opening, including before the first Search. Expiring Redis data after 30 days leaves historical records in PostgreSQL.
 
 Review how the service estimates origin from IP addresses, including any transfers to location providers. Guests can see city and country totals from the first person in a group. Even a single visitor's estimated city may be visible. Review the notice, the precision of public markers and the lifetime of temporary location data before enabling this feature for real participants.
 
@@ -117,10 +144,10 @@ All work areas are part of the first public release. The [roadmap](roadmap.md) s
 | Work area | Expected outcome |
 | --- | --- |
 | Foundation and interface | A locally runnable monorepo, responsive web application, backend, Brazilian Portuguese and English interface, and independent language and country selection. |
-| Identity and entry | Guests join without registration. One age confirmation covers all three modes. Only Administrators sign in with an email address and password. Guests can submit Reports and Administrators can see the queue. |
+| Identity and entry | Guests join without registration and can recover the same identity after cookie loss on a recognized browser. One age confirmation covers all three Modes. Only Administrators sign in with an email address and password. Guests can submit Reports and Administrators can see the queue. |
 | Matchmaking and chat | Queues that respect reciprocal country choices and mode, one-to-one conversations, a Next button, shared chat, and regular or view-once photos and videos. |
 | Voice, video, and recording | Calls with chat, complete audio and video as applicable to the mode, compressed HD video recordings, and upload to S3. |
-| Moderation and review | Conversation History review, access logs and progressive global Bans linked to Guest Identities, with reversal and early unbanning. |
+| Moderation and review | Visitor filters, audited Conversation History, Appeals and global Bans with reversal and early unbanning. Automatic escalation remains planned. |
 | Installation and launch | Reproducible self-hosting, queues and recording under concurrent use, privacy and age assurance validation, and preparation for the first public release. |
 
 The local build uses PostgreSQL for Guest Identity and age confirmation, and Redis for live presence and matchmaking. Hosting for the official instance remains an open design decision.

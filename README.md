@@ -1,6 +1,6 @@
 # Ollu.tv
 
-Ollu.tv connects people for conversations in [Country Rooms](docs/adr/0001-matchmaking-by-country-room.md). The local build supports chat in Text, Voice and Video, with recorded calls in Voice and Video. Guests can [report a Conversation](#report-a-conversation) in any Mode. Administrators can [review Reports and Conversation History and manage Bans](#administrator-access). See the [product overview](docs/product-overview.md) and [roadmap](docs/roadmap.md) for release plans.
+Ollu.tv connects people for conversations in [Country Rooms](docs/adr/0001-matchmaking-by-country-room.md). The local build supports chat in Text, Voice and Video, with recorded calls in Voice and Video. Guests can [report a Conversation](#report-a-conversation) in any Mode and appeal an active Ban. Administrators can [find visitors, review Reports, Appeals and Conversation History, and manage Bans](#administrator-access). See the [product overview](docs/product-overview.md) and [roadmap](docs/roadmap.md) for release plans.
 
 ## Local development
 
@@ -88,12 +88,29 @@ Open [the local dashboard](http://127.0.0.1:3000/admin) and sign in. The web ser
 
 The dashboard opens **Visitors** at `/admin/visitors`. Signed-out visitors go to `/admin/login`. Sign in to return to the requested page. Use **Refresh** for current data. Keep screenshots, comments and media private.
 
-1. Search by all or part of a Guest ID or filter by Ban status. Use **Advanced filters** to narrow by conversation mode, call time, media sent (including view-once), city, country, Reports or age confirmation. Location, media and duration must match the same Conversation. City matches the saved visitor location exactly, ignoring case. Call time must exceed the selected minutes, excluding setup and pauses. Remove individual filters above the list or clear them together. Each profile at `/admin/visitors/[id]` lists Conversations and Reports sent and received.
-2. Alternatively, open **Reports** at `/admin/reports`. Each Report at `/admin/reports/[id]` links to the reporter, reported Guest and Conversation. Review the reason, comment, submission time and any shared signals before acting.
-3. Open `/admin/conversations/[id]` to review messages and available recordings. Each history request and each separate attachment or recording request creates an access log entry. Reviewing labeled View-once Media leaves the recipient's opening intact.
-4. From the affected profile choose **Manage bans** at `/admin/visitors/[id]/bans`. Select a future date and time in the displayed time zone or **Forever**, enter a reason and choose **Ban visitor**. A timed Ban expires automatically. To restore access now, choose **Remove ban** for an Early Unban or **Reverse ban** to correct a mistake. Enter a reason for either decision. If another Administrator has acted, refresh and review the latest decision first.
+### Review a visitor
 
-To verify with synthetic Guests, choose **Start chatting** in the affected browser. The dialog shows the local expiry or an indefinite Ban. Choose **Appeal ban**, optionally enter a note and choose **Send appeal**. Open **Appeals** at `/admin/appeals` as an Administrator and select the visitor to review their history and manage the Ban. After removal or expiry, try again with the same Guest Identity. Automatic escalation remains [planned](docs/roadmap.md#5-moderation-and-review).
+Use the header to choose a starting point. The routes below omit the language prefix.
+
+| Section | Route | Next step |
+| --- | --- | --- |
+| **Visitors** | `/admin/visitors` | Search by part or all of a Guest ID and filter by Ban status. Open **Advanced filters** for [activity, location, Reports and age confirmation](docs/product-overview.md#visitor-filters). Remove applied filters individually or clear them together. |
+| **Reports** | `/admin/reports` | Open `/admin/reports/[id]` to review the reason, comment, time and shared signals. Follow the links to either participant or their Conversation. |
+| **Appeals** | `/admin/appeals` | Review the oldest requests first. Select a request to open the banned visitor’s profile. |
+
+At `/admin/visitors/[id]`, check the Ban status, Conversations and Reports sent and received. Open `/admin/conversations/[id]` to review messages and available recordings. Each history request and each separate attachment or recording request creates an access log entry. Reviewing labeled View-once Media leaves the recipient's opening intact.
+
+Choose **Manage bans** at `/admin/visitors/[id]/bans`. Select a future date and time in the displayed time zone or **Forever**, enter a reason and choose **Ban visitor**. A timed Ban expires automatically. To restore access now, choose **Remove ban** for an Early Unban or **Reverse ban** to correct a mistake. Enter a reason for either decision. If another Administrator has acted, refresh and review the latest decision first. Automatic escalation remains [planned](docs/roadmap.md#automatic-escalation).
+
+### Verify recognition and Appeals locally
+
+1. Open a synthetic Guest session with local storage and FingerprintJS available. Confirm age and note the Guest ID in **Visitors**. Keep the same web origin throughout the check.
+2. Ban that visitor. In the Guest browser, remove only the `ollu.guest` cookie, keep the `ollu.browser-key` local storage entry and reload. Choose **Start chatting**. The homepage should show the restriction before Search starts.
+3. Choose **Appeal ban**, optionally enter a synthetic note and choose **Send appeal**. Reopen the dialog to check the receipt. In **Appeals**, verify that the request links to the original Guest ID.
+4. Lift the Ban and refresh **Appeals**. The request should leave the queue. The Guest can start again with the original age confirmation.
+5. Clear all site data in the synthetic Guest browser and reload. The new Guest should need a fresh 18+ confirmation. See the [recovery rules](docs/adr/0004-guest-identity-and-abuse-signals.md#same-browser-recovery).
+
+### Reset or disable an Administrator Account
 
 From `apps/api`, reset an active Account’s password to revoke all its sessions immediately. The Administrator must sign in again with the new password.
 
@@ -111,9 +128,9 @@ nub src/admin.ts deactivate reviewer@example.org
 
 ## Search signals
 
-The browser uses free FingerprintJS when opening a Guest session and at Start and Next with vendor monitoring disabled. A blocked, failed or slow collection sends an unavailable signal after at most 1.5 seconds. Keep Socket.IO payload logging off. The API derives an HMAC using a random key shared by workers in the same Redis namespace. Use a separate `PRESENCE_NAMESPACE` for each installation.
+The browser uses free FingerprintJS when opening a Guest session and at Start and Next with vendor monitoring disabled. Collection has a 1.5-second limit. If it fails, the browser omits recognition data at session opening and sends an unavailable signal at Search start or Next. Keep session bodies and Socket.IO payloads out of logs. The API derives an HMAC using a random key shared by workers in the same Redis namespace. Use a separate `PRESENCE_NAMESPACE` for each installation.
 
-Redis 8 expires each derived identifier or unavailable marker independently 30 days after its last observation. Clearing local Redis also clears the key and these signals. The administrative queue uses coincidences only for review. Guest access, age confirmation, history and Bans remain separate.
+Redis 8 expires each derived identifier or unavailable marker independently 30 days after its last observation. Clearing local Redis also clears the installation key, recognition bindings and Search signals. A valid Guest cookie still resolves through PostgreSQL. Matching Search signals flag cases for review without merging visitor profiles or moving Bans.
 
 ## Temporary IP limits
 

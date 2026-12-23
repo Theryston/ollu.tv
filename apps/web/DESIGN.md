@@ -90,6 +90,26 @@ In Voice and Video, show elapsed call time without a recording badge or status l
 
 In Video, keep the self view inside the other person's frame. Snap it to the nearest corner after dragging and keep that corner when the frame resizes. Support taps and arrow keys. Move the timer and location out of its way.
 
+## Entry and moderation dialogs
+
+On **Start chatting**, keep the homepage visible while the server checks access. Show an active Ban before the age prompt or globe expansion. State the local end date and time or indefinite duration. Use one primary action, **Appeal ban**, followed by a secondary **Back to homepage**. When the note field is open, **Send appeal** becomes primary. After submission, replace the form with a receipt. Keep the return action secondary. Apply the same hierarchy in both themes and at 320 px.
+
+For an unknown Origin, show retry guidance near Start. When the development simulator is available, **Set test location** opens **My location**. Explain recognition and how to clear the browser key in **Safety**.
+
+The [Report dialog](../../docs/product-overview.md#reporting-a-conversation) starts with a Conversation picker. Keep call controls accessible and show that the call continues. During Search, explain the lost queue position and offer to resume after closing. Preserve the chosen Conversation and comment through interruptions and failed submissions.
+
+## Administrator dashboard
+
+Use a separate sign-in page. After sign-in, keep the wordmark, **Visitors**, **Reports**, **Appeals**, theme, language and sign-out in a shared header. Mark the current section. On compact screens, move navigation to a second row and keep its text labels visible.
+
+Open the visitor directory by default. Keep ID search and Ban status visible. Group [advanced filters](../../docs/product-overview.md#visitor-filters) in a scrollable dialog with reset and apply actions. Show the applied count on the trigger and individually removable filters above the results. Disable the call duration field for Text.
+
+Give visitor profiles, Report details, Conversation History and Ban management separate URLs. Link an Appeal directly to the visitor profile. Show Ban status and expiry on the profile. Warn Administrators about logged access before opening private history. Keep the reason and expiry controls on the Ban management page.
+
+## Loading states
+
+Use [skeletons](src/components/ui/skeleton.tsx) shaped like the pending content for dashboard lists, statistics, detail pages, reports, chat and media. Preserve button size during entry and form submissions. Keep a localized status available to screen readers and respect reduced motion. Show explicit empty, failure and retry states once the request settles. Preserve the globe and matchmaking animations and meaningful progress indicators such as upload percentages.
+
 ## Interaction patterns
 
 | Pattern | Guidance |
@@ -97,7 +117,7 @@ In Video, keep the self view inside the other person's frame. Snap it to the nea
 | Primary action | Pair the theme's primary color and primary foreground for the next step. Keep the label visible when adding an icon. |
 | Country Room | Use a compact shadcn/ui Select with a visible label, localized country names sorted by Interface Language, and two-letter codes in monospace. Offer only active countries. Keep a saved or suggested country visible with **0 online** if it becomes inactive. Disable the menu when there are no choices. |
 | Mode | Use a single-choice radio group with a visible label, keyboard navigation and a clear selected state. Changing Mode preserves the Country Room. |
-| Entry confirmation | On the first Start for a Guest Identity, show the selected Country Room and Mode, the 18+ check and the recording disclosure. Preserve selections on dismissal. Skip the prompt in every Mode once the server confirms the declaration. Keep the disclosure in Safety. See the [age assurance scope](../../docs/product-overview.md#before-testing-with-real-participants) and [recording ADR](../../docs/adr/0002-conversation-history-for-moderation.md). |
+| Entry confirmation | After access is granted, show the selected Country Room and Mode, the 18+ check and the recording disclosure. Preserve selections on dismissal. Skip the prompt in every Mode once the server confirms the declaration. Keep the disclosure in **Safety**. See the [age assurance scope](../../docs/product-overview.md#before-testing-with-real-participants) and [recording ADR](../../docs/adr/0002-conversation-history-for-moderation.md). |
 | Feedback | Put validation and retry feedback next to the affected control or action. Use a short state label and make the next available action clear. |
 | Dialogs | Give each dialog a heading and an explicit way to close it. Move focus into the dialog when it opens and return it to the trigger when it closes. |
 
@@ -123,5 +143,3 @@ node apps/web/scripts/generate-earth.mjs /path/to/ne_50m_admin_0_map_units.geojs
 Both projections use the same approximate city markers. Keep one [country point](src/features/home/globe/country-points.json) per country for country-only estimates and activity beyond the city limit. These references never serve as arc destinations. The coordinates are longitude and latitude pairs sampled inside Natural Earth map units, using the same 1:50m data and [1:10m v5.1.1](https://naturalearth.s3.amazonaws.com/10m_cultural/ne_10m_admin_0_map_units.zip) for small territories and boundary checks.
 
 The globe targets [30 fps during movement](../../docs/globe-performance.md). Draw up to 192 markers plus the viewer, or 96 plus the viewer below 470 px of map width. If visible camera movement falls below the target for 1.2 seconds, reduce pixel density, remove point glow and keep up to 12 cities in the selected country and one marker per other country. A second slow interval switches to Canvas 2D. Preserve the viewer's marker, location and group totals, camera and controls throughout.
-
-Use these foundations for subsequent screens. The detailed layouts for Administrator sign-in and moderation are open.

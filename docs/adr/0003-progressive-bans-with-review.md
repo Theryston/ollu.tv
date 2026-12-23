@@ -4,7 +4,20 @@
 
 An Administrator can act on the first Report or select a Guest directly. A manual Ban ends at a chosen future date and time or lasts indefinitely. The service records the decision and changes access in one transaction. Each entry preserves the Guest Identity, Administrator, reason, timestamp and applicable expiry. A stale decision cannot override a later one.
 
-A Ban applies across all Country Rooms and Modes. A Guest who chooses **Start chatting** sees the local expiry or an indefinite duration. The Guest may submit one Appeal per active Ban from this dialog. The server binds the request to the Guest Identity and the current Ban. Administrators review the visitor profile from the Appeals queue. Only requests for active Bans appear there. A timed Ban expires without administrative intervention. A Ban Reversal corrects an error and removes the Ban from the escalation count. An Early Unban restores access while retaining the Ban in that count.
+A Ban applies across all Country Rooms and Modes, including ongoing matchmaking. A timed Ban expires automatically. Administrators can end a Ban immediately in two ways. Both require a reason and preserve the decision history.
+
+| Action | Meaning | Effect on planned escalation |
+| --- | --- | --- |
+| **Remove ban** (Early Unban) | Restore access early | Keep the Ban in the count |
+| **Reverse ban** (Ban Reversal) | Correct a mistake | Exclude the Ban from the count |
+
+## Appeals
+
+On desktop and mobile, check access on **Start chatting** before entering Search. A banned Guest stays on the homepage and sees the local expiry date and time or an indefinite duration. The dialog accepts an Appeal directly, with an optional note of up to 600 characters.
+
+The server verifies the Guest Identity and current Ban on submission. Concurrent submissions and retries produce one request per Ban. Reject a stale request if the Ban ended or changed. Show the existing receipt on subsequent visits. Submitting an Appeal leaves the Ban in effect.
+
+Administrators open **Appeals** to see active Bans with requests, oldest request first. Each row links to the visitor profile, where the Administrator can inspect Reports, review [Conversation History](0002-conversation-history-for-moderation.md) and manage the Ban. Expiry, Early Unban or Ban Reversal removes the request from the queue. A new Ban allows a new Appeal.
 
 ## Planned automatic escalation
 
