@@ -19,8 +19,8 @@ export class ReadChatService {
     if (!await this.authorize.execute(actor, input)) return { ok: false, reason: "stale" };
     return {
       ok: true, more: rows.length > batch,
-      messages: rows.slice(0, batch).map(({ id, conversationId, sequence, senderId, clientId, text, createdAt, attachmentType, attachmentBytes }) => ({
-        id, conversationId, sequence, text, createdAt: createdAt.toISOString(),
+      messages: rows.slice(0, batch).map(({ id, conversationId, sequence, receipt, senderId, clientId, text, createdAt, attachmentType, attachmentBytes }) => ({
+        id, conversationId, sequence, receipt, text, createdAt: createdAt.toISOString(),
         ...(attachmentType && attachmentBytes ? { attachment: { type: attachmentType, bytes: attachmentBytes } } : {}),
         ...(senderId === actor.id ? { from: "self" as const, clientId } : { from: "partner" as const }),
       })),

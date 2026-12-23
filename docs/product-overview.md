@@ -35,6 +35,8 @@ A real confirmed Match starts one private Conversation linked to both Guest Iden
 
 Text keeps the chat open. Voice and Video start with chat closed on phones and open on wider screens. Guests can send up to 2,000 characters, including emojis and line breaks, even while a call is starting. Each message receives its place in Conversation History and a server timestamp before the sender sees a check. A retry uses the original message identifier and stays in that Conversation.
 
+One check means the server saved the message. Two checks mean the recipient's controlling tab received it. The checks become highlighted when the message is visible in the open chat with that tab in the foreground. Reading a message leaves its attachment unopened. With the chat closed, only the unread count appears on the chat button. New messages do not play a sound or open the panel.
+
 ## Moderation
 
 Each report appears in the dashboard with the conversation history, including messages. Reporting an active conversation ends the match. Participants can report their last conversation for up to ten minutes after it ends. The administrator can open any conversation in an account or guest's history and review its messages and any recording. The system automatically logs who accessed each conversation and when. The official instance starts with one administrator, who intends to consult conversation history only in serious cases.

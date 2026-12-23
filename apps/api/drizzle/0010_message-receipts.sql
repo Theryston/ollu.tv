@@ -1,0 +1,1 @@
+ALTER TABLE "messages" ADD COLUMN "receipt" text DEFAULT 'saved' NOT NULL;

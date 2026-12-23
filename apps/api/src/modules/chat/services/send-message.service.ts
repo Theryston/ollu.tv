@@ -32,10 +32,10 @@ export class SendMessageService {
     if (saved.text !== command.text || saved.attachmentDigest !== (attachment?.attachmentDigest ?? null)) {
       return { ok: false, reason: "invalid" };
     }
-    const { id, conversationId, sequence, clientId, text, createdAt } = saved;
+    const { id, conversationId, sequence, receipt, clientId, text, createdAt } = saved;
     await this.notifications.changed(active.peerTab, conversationId);
     return { ok: true, message: {
-      id, conversationId, sequence, clientId, text, createdAt: createdAt.toISOString(), from: "self",
+      id, conversationId, sequence, receipt, clientId, text, createdAt: createdAt.toISOString(), from: "self",
       ...(attachment ? { attachment: { type: attachment.attachmentType, bytes: attachment.attachmentBytes } } : {}),
     } };
   }

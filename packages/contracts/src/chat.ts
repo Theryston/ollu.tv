@@ -33,10 +33,14 @@ export type UploadAttachment = z.infer<typeof uploadAttachmentSchema>;
 export const openAttachmentSchema = conversationScopeSchema.extend({ tab, messageId: z.uuidv7() });
 export type OpenAttachment = z.infer<typeof openAttachmentSchema>;
 
+const receipt = z.enum(["saved", "delivered", "read"]);
+export type ChatReceipt = z.infer<typeof receipt>;
+
 const message = z.strictObject({
   id: z.uuidv7(),
   conversationId: z.uuidv7(),
   sequence: z.int().positive(),
+  receipt,
   createdAt: z.iso.datetime(),
   text: caption,
   attachment: attachment.optional(),
@@ -47,11 +51,23 @@ export const chatMessageSchema = z.discriminatedUnion("from", [
 ]);
 export type ChatMessage = z.infer<typeof chatMessageSchema>;
 
-export const chatChangedSchema = conversationScopeSchema.pick({ conversationId: true });
+export const chatChangedSchema = conversationScopeSchema.pick({ conversationId: true }).extend({
+  after: z.int().nonnegative().optional(),
+});
+export const receiptBatchSize = 100;
+export const acknowledgeMessagesSchema = conversationScopeSchema.extend({
+  ids: z.array(z.uuidv7()).min(1).max(receiptBatchSize),
+  receipt: receipt.exclude(["saved"]),
+});
+export type AcknowledgeMessages = z.infer<typeof acknowledgeMessagesSchema>;
 export const chatHistorySchema = conversationScopeSchema.extend({ after: z.int().nonnegative() });
 export type ChatHistory = z.infer<typeof chatHistorySchema>;
 
 const failure = z.strictObject({ ok: z.literal(false), reason: z.enum(["invalid", "stale", "unavailable"]) });
+export const acknowledgeMessagesReplySchema = z.discriminatedUnion("ok", [
+  z.strictObject({ ok: z.literal(true) }), failure,
+]);
+export type AcknowledgeMessagesReply = z.infer<typeof acknowledgeMessagesReplySchema>;
 export const chatSendReplySchema = z.discriminatedUnion("ok", [
   z.strictObject({ ok: z.literal(true), message: ownMessage }), failure,
 ]);

@@ -7,12 +7,16 @@ import { MatchmakingModule } from "../matchmaking/matchmaking.module.js";
 import { ChatNotifications } from "./chat-notifications.js";
 import { ChatGateway } from "./chat.gateway.js";
 import { ChatRepository } from "./chat.repository.js";
+import { AcknowledgeMessagesService } from "./services/acknowledge-messages.service.js";
 import { ReadChatService } from "./services/read-chat.service.js";
 import { SendMessageService } from "./services/send-message.service.js";
 
 @Module({
   imports: [MatchmakingModule, GuestsModule],
   controllers: [AttachmentsController],
-  providers: [AttachmentStorage, OpenAttachmentService, ChatNotifications, ChatGateway, ChatRepository, ReadChatService, SendMessageService],
+  providers: [
+    AttachmentStorage, OpenAttachmentService, ChatNotifications, ChatGateway, ChatRepository,
+    AcknowledgeMessagesService, ReadChatService, SendMessageService,
+  ],
 })
 export class ChatModule {}
