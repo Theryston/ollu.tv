@@ -4,3 +4,4 @@ export * from "./origin.ts";
 export * from "./presence.ts";
 export * from "./matchmaking.ts";
 export * from "./conversation.ts";
+export * from "./chat.ts";

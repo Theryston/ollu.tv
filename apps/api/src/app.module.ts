@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "./config/config.module.js";
+import { ChatModule } from "./modules/chat/chat.module.js";
 import { ConversationsModule } from "./modules/conversations/conversations.module.js";
 import { CountryRoomModule } from "./modules/country-room/country-room.module.js";
 import { DatabaseModule } from "./modules/database/database.module.js";
@@ -8,6 +9,6 @@ import { MatchmakingModule } from "./modules/matchmaking/matchmaking.module.js";
 import { PresenceModule } from "./modules/presence/presence.module.js";
 
 @Module({
-  imports: [ConfigModule, DatabaseModule, ConversationsModule, CountryRoomModule, HealthModule, MatchmakingModule, PresenceModule],
+  imports: [ConfigModule, DatabaseModule, ConversationsModule, CountryRoomModule, HealthModule, MatchmakingModule, PresenceModule, ChatModule],
 })
 export class AppModule {}
