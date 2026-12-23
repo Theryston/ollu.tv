@@ -44,18 +44,21 @@ The [local Conversation milestone](https://github.com/Theryston/ollu.tv/issues/3
 - [x] Preserve the editable draft during Match recovery and restore missed messages in order.
 - [x] Show saved, delivered and read receipts and a silent unread count when chat is closed.
 - [x] Save messages and attachments in [Conversation History](adr/0002-conversation-history-for-moderation.md).
-- [x] Support regular photos and videos.
-- [x] Support view-once photos and videos that the recipient can open only once.
+- [x] Show regular photos and play videos directly in [chat](product-overview.md#chat).
+- [x] Give recipients one opening for View-once Media, with a blurred preview and confirmation before closing.
+- [x] Support fullscreen playback in chat and in the View-once dialog. Keep the same video open when leaving fullscreen.
 - [x] End the Conversation on **Next**, **Leave**, recovery expiry or loss of access.
 
 ## 4. Voice, video, and recording
 
 - [x] Connect matched Guests through self-hosted LiveKit and Egress with chat available during setup.
-- [x] Support receive-only participation, independent microphone and playback controls, camera switching and a movable self view.
+- [x] Support receive-only participation, camera switching and a movable self view.
+- [x] Let Guests mute input and playback independently and switch microphones and speakers where the browser supports it.
 - [x] Wait for recorder readiness before transmitting device audio or video.
 - [x] Record both Guests' transmitted audio in Voice and a side-by-side 720p picture with audio in Video. Store files in private S3-compatible storage.
 - [x] Pause media and call time during [recording interruptions](product-overview.md#calls-and-recovery). Retry automatically for 30 seconds, then offer manual retry.
 - [x] Resume calls after Match recovery or tab transfer with the same history, elapsed time and media choices.
+- [x] Verify two-way Voice and Video with synthetic media on [Android over USB](conversation-acceptance.md#android-over-usb).
 - [ ] Exercise calls over [trusted HTTPS on a physical phone](local-recording.md#connections-and-phones) using synthetic media.
 
 ## 5. Moderation and review

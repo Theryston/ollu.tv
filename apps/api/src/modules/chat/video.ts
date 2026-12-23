@@ -1,59 +1,85 @@
-import { videoDurationLimit, videoLimit } from "@ollu/contracts";
+import { videoContainer, videoDurationLimit, videoLimit } from "@ollu/contracts";
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import sharp from "sharp";
 import { z } from "zod";
+import { attachmentPreview } from "./attachment-preview.js";
 
 const run = promisify(execFile);
 export class VideoTooLong extends Error {}
 
 const metadata = z.object({
-  format: z.object({ duration: z.coerce.number().positive().optional() }),
+  format: z.object({ duration: z.coerce.number().nonnegative().optional() }),
   streams: z.array(z.object({
-    codec_name: z.string(),
+    index: z.int().nonnegative(),
+    codec_name: z.string().optional(),
     codec_type: z.string(),
-    disposition: z.object({ attached_pic: z.literal(0) }),
+    pix_fmt: z.string().optional(),
+    disposition: z.object({ attached_pic: z.number() }),
   })),
 });
 
-function container(data: Buffer) {
-  if (data.length < 12 || data.length > videoLimit) return;
-  if (data.readUint32BE(0) === 0x1a45dfa3 && data.subarray(0, 64).includes("webm")) {
-    return { type: "video/webm", demuxer: "webm", codecs: ["vp8", "vp9"] } as const;
-  }
-  if (data.toString("latin1", 4, 8) === "ftyp" && /^(isom|iso[2-9]|mp4[12]|avc1|M4V )$/.test(data.toString("latin1", 8, 12))) {
-    return { type: "video/mp4", demuxer: "mov", codecs: ["h264"] } as const;
-  }
-}
-
-export async function videoType(data: Buffer) {
-  const media = container(data);
-  if (!media) return;
+// Only allow standalone binary containers. Never let FFmpeg autodetect a
+// playlist, external reference or still image masquerading as a video.
+export async function inspectVideo(data: Buffer, viewOnce: boolean) {
+  if (data.length > videoLimit) return;
+  const formatHint = videoContainer(data);
+  if (!formatHint) return;
+  const demuxer = formatHint === "webm" ? "matroska" : formatHint === "mp4" ? "mov" : formatHint;
   // MP4 indexes can follow the media, so both tools need a private, seekable file.
   const directory = await mkdtemp(join(tmpdir(), "ollu-attachment-"));
   try {
     const file = join(directory, "upload");
     await writeFile(file, data);
-    const input = ["-v", "error", "-protocol_whitelist", "file", "-f", media.demuxer, "-i", file];
+    const input = ["-v", "error", "-protocol_whitelist", "file", "-f", demuxer, "-i", file];
     const probe = await run("ffprobe", [
-      ...input, "-of", "json", "-show_entries", "format=duration:stream=codec_name,codec_type:stream_disposition=attached_pic",
+      ...input, "-of", "json", "-show_entries",
+      "format=duration:stream=index,codec_name,codec_type,pix_fmt:stream_disposition=attached_pic",
     ], { timeout: 10_000 });
     const { streams: tracks, format } = metadata.parse(JSON.parse(probe.stdout));
-    const videos = tracks.filter((track) => track.codec_type === "video");
-    if (probe.stderr || videos.length !== 1 || !media.codecs.some((codec) => codec === videos[0]?.codec_name)) return;
+    const video = tracks.find(track => track.codec_type === "video" && !track.disposition.attached_pic);
+    if (probe.stderr || !video?.codec_name) return;
     if (format.duration && format.duration > videoDurationLimit) throw new VideoTooLong();
-    // Streamed WebM may omit duration. Also check the actual decoded timeline.
+
+    const audio = tracks.find(track => track.codec_type === "audio");
+    const webm = demuxer === "matroska" && data.subarray(0, 64).includes("webm") &&
+      ["vp8", "vp9"].includes(video.codec_name) && (!audio || audio.codec_name === "opus" || audio.codec_name === "vorbis");
+    const mp4 = demuxer === "mov" && data.toString("latin1", 4, 8) === "ftyp" &&
+      data.toString("latin1", 8, 12) !== "qt  " && video.codec_name === "h264" && (!audio || audio.codec_name === "aac");
+    const convert = !(webm || mp4) || video.pix_fmt !== "yuv420p" || tracks.length !== (audio ? 2 : 1);
+    const output = join(directory, "video.mp4");
+    const frame = join(directory, "preview.rgb");
+    const streams = ["-map", `0:${video.index}`, "-map", "0:a:0?"];
+    // Decode the full source timeline even when a preview or conversion has its
+    // own output limit. Streamed WebM can omit its duration entirely.
     const decode = await run("ffmpeg", [
-      "-nostdin", "-xerror", "-threads", "2", "-err_detect", "explode", ...input,
-      "-map", "0:v:0", "-map", "0:a?", "-progress", "pipe:1", "-f", "null", "-",
-    ], { timeout: 60_000 });
+      "-nostdin", "-xerror", "-threads", "2", ...input,
+      ...streams, "-progress", "pipe:1", "-f", "null", "-",
+      ...convert ? [
+        ...streams, "-map_metadata", "-1", "-map_chapters", "-1",
+        "-vf", "scale='min(1280,iw)':'min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+        "-c:v", "libx264", "-preset", "veryfast", "-threads", "2", "-pix_fmt", "yuv420p", "-fpsmax", "30",
+        "-crf", "21", "-maxrate", "5M", "-bufsize", "5M", "-c:a", "aac", "-b:a", "128k", "-ac", "2",
+        "-fs", String(videoLimit), "-movflags", "+faststart", output,
+      ] : [],
+      ...viewOnce ? [
+        "-map", `0:${video.index}`, "-frames:v", "1", "-vf", "scale=4:4:flags=area",
+        "-threads", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", frame,
+      ] : [],
+    ], { timeout: convert ? 100_000 : 60_000 });
     if (decode.stderr || !/^frame=[1-9]/m.test(decode.stdout)) return;
     const elapsed = Number([...decode.stdout.matchAll(/^out_time_us=(\d+)$/gm)].at(-1)?.[1]);
     if (!elapsed) return;
     if (elapsed > videoDurationLimit * 1_000_000) throw new VideoTooLong();
-    return media.type;
+    const preview = viewOnce
+      ? await attachmentPreview(sharp(await readFile(frame), { raw: { width: 4, height: 4, channels: 3 } }))
+      : undefined;
+    if (!convert) return { type: webm ? "video/webm" : "video/mp4", data, preview } as const;
+    const converted = await readFile(output);
+    if (converted.length && converted.length < videoLimit) return { type: "video/mp4", data: converted, preview } as const;
   } catch (error) {
     if (error instanceof VideoTooLong) throw error;
     if (error instanceof Error && "code" in error && error.code === "ENOENT") throw error;

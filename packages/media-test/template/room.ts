@@ -6,6 +6,7 @@ const params = new URLSearchParams(location.search);
 const videos = document.querySelectorAll("video");
 const slots: string[] = [];
 const players = new Map<string, { progress: Playout; sample?: () => Promise<void> }>();
+let report: (() => void) | undefined;
 
 room.on(RoomEvent.TrackSubscribed, async (track, publication, participant) => {
   const sid = publication.trackSid;
@@ -22,7 +23,7 @@ room.on(RoomEvent.TrackSubscribed, async (track, publication, participant) => {
       if (audio.paused || audio.ended || audio.muted || audio.error) return;
       stats?.forEach((entry: RTCInboundRtpStreamStats) => {
         if (entry.type === "inbound-rtp" && entry.packetsReceived) {
-          progress.advance(performance.now(), audio.currentTime, entry.packetsReceived);
+          if (progress.advance(performance.now(), audio.currentTime, entry.packetsReceived)) report?.();
         }
       });
     };
@@ -39,7 +40,7 @@ room.on(RoomEvent.TrackSubscribed, async (track, publication, participant) => {
     players.set(sid, { progress });
     const check: VideoFrameRequestCallback = (_, frame) => {
       if (publication.track !== track || players.get(sid)?.progress !== progress) return;
-      progress.advance(performance.now(), frame.mediaTime);
+      if (progress.advance(performance.now(), frame.mediaTime)) report?.();
       video.requestVideoFrameCallback(check);
     };
     video.requestVideoFrameCallback(check);
@@ -57,18 +58,24 @@ room.on(RoomEvent.TrackUnsubscribed, (track, publication) => {
 await room.connect(params.get("url")!, params.get("token")!);
 const sid = await room.getSid();
 console.log("START_RECORDING");
-const timer = window.setInterval(() => {
+report = () => {
   const query = new URLSearchParams({ room: sid });
-  for (const [sid, { progress, sample }] of players) {
-    void sample?.().catch(() => {});
+  for (const [sid, { progress }] of players) {
     if (progress.ready(performance.now())) query.append("track", sid);
   }
   void fetch(`/playing?${query}`, { method: "POST" }).catch(finish);
+};
+const timer = window.setInterval(() => {
+  for (const { sample } of players.values()) void sample?.().catch(() => {});
+  report?.();
 }, 250);
 
 const finish = () => {
+  if (!report) return;
+  report = undefined;
   window.clearInterval(timer);
   console.log("END_RECORDING");
 };
 room.on(RoomEvent.Disconnected, finish);
 room.on(RoomEvent.Reconnecting, finish);
+report();

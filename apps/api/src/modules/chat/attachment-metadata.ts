@@ -21,7 +21,10 @@ export function attachmentMetadata(
     // must never offer an opening it cannot claim, even before expiry.
     const unavailable = row.openingPrepared && (!row.openingExpiresAt || row.openingExpiresAt.getTime() <= Date.now() ||
       (controller && row.openingTab !== openingController(controller)));
-    if (row.senderId !== viewerId && (row.openedAt || unavailable)) attachment.opened = true;
+    if (row.senderId !== viewerId) {
+      if (row.openedAt || unavailable) attachment.opened = true;
+      else if (row.attachmentPreview) attachment.preview = row.attachmentPreview;
+    }
   }
   return { attachment };
 }

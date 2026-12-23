@@ -1,4 +1,4 @@
-import { chatTextLimit, chatTextSchema, photoLimit, photoTypes, videoDurationLimit, videoLimit, videoTypes } from "@ollu/contracts";
+import { chatTextLimit, chatTextSchema, videoDurationLimit } from "@ollu/contracts";
 import { Paperclip, SendHorizontal, Smile, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState } from "react";
@@ -10,9 +10,9 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import type { AttachmentIssue } from "./attachments";
 import type { SendChat } from "./use-chat";
-import { AttachmentMedia } from "./attachment-viewer";
+import { AttachmentMedia } from "./attachment-media";
+import { prepareAttachment, type PreparedAttachment } from "./prepare-attachment";
 
-const formats = [...photoTypes, ...videoTypes];
 const emojis = ["👋", "😊", "😂", "🥰", "😎", "😮", "😢", "🤔", "😅", "🤣", "👍", "🙌", "❤️", "🔥", "✨"];
 
 export function Composer({ editable, send }: { editable: boolean; send?: SendChat }) {
@@ -23,28 +23,34 @@ export function Composer({ editable, send }: { editable: boolean; send?: SendCha
   const [draft, setDraft] = useState("");
   const selection = useRef(0);
   const picker = useRef<HTMLInputElement>(null);
-  const disclosure = useId();
   const [viewOnce, setViewOnce] = useState(false);
-  const [attachment, setAttachment] = useState<File>();
+  const [preparing, setPreparing] = useState(false);
+  const [prepared, setPrepared] = useState<PreparedAttachment>();
+  const attachment = prepared?.file;
   const video = attachment?.type.startsWith("video/");
   const [loaded, setLoaded] = useState(false);
   const [issue, setIssue] = useState<AttachmentIssue | "oneAttachment" | "largePhoto">();
   const tooLong = [...draft].length > chatTextLimit;
-  const ready = !!send && (!attachment || loaded) && (attachment && !draft.trim() && !tooLong || chatTextSchema.safeParse(draft).success);
+  const ready = !!send && !preparing && (!attachment || loaded) && (attachment && !draft.trim() && !tooLong || chatTextSchema.safeParse(draft).success);
 
   function select(files: FileList | null) {
     setViewOnce(false);
     setLoaded(false);
     setIssue(undefined);
-    setAttachment(undefined);
+    setPrepared(undefined);
+    setPreparing(false);
     if (!files?.length) return;
-    selection.current++;
+    const version = ++selection.current;
     if (files.length > 1) return setIssue("oneAttachment");
     const file = files.item(0);
-    if (!file || !file.size || !formats.some((mime) => mime === file.type)) return setIssue("invalidAttachment");
-    if (file.type.startsWith("image/") && file.size > photoLimit) return setIssue("largePhoto");
-    if (file.size > videoLimit) return setIssue("largeVideo");
-    setAttachment(file);
+    if (!file) return setIssue("invalidAttachment");
+    setPreparing(true);
+    void prepareAttachment(file).catch(() => "invalidAttachment" as const).then(result => {
+      if (selection.current !== version) return;
+      setPreparing(false);
+      if (typeof result === "string") setIssue(result);
+      else setPrepared(result);
+    });
   }
 
   function insert(emoji: string) {
@@ -56,7 +62,7 @@ export function Composer({ editable, send }: { editable: boolean; send?: SendCha
   }
 
   return (
-    <form className="mx-2 mb-2 flex min-h-0 flex-col lg:mx-4 lg:mb-4" onSubmit={(event) => {
+    <form className="mx-2 mb-2 flex min-h-0 flex-col group-data-keyboard/room:mb-1 lg:mx-4 lg:mb-4" onSubmit={(event) => {
       event.preventDefault();
       const version = selection.current;
       const recover = (reason: AttachmentIssue) => {
@@ -70,47 +76,46 @@ export function Composer({ editable, send }: { editable: boolean; send?: SendCha
       if (ready && send(draft.trim() ? draft : "", undefined, media, attachment ? recover : undefined)) {
         select(null);
         setDraft("");
-        input.current?.focus();
+        input.current?.focus({ preventScroll: true });
       }
     }}>
-      <input hidden type="file" ref={picker} accept={formats.join(",")} disabled={!send}
+      <input hidden type="file" ref={picker} accept="image/*,video/*" disabled={!send}
         onChange={(event) => {
           select(event.currentTarget.files);
           event.currentTarget.value = "";
         }} />
       {issue && <p role="alert" className="mb-1 text-sm text-destructive">{t(issue)}</p>}
+      {preparing && <p role="status" className="mb-1 text-sm text-muted-foreground">{t("preparingAttachment")}</p>}
       {attachment && (
         <div className="mb-2 flex min-h-0 min-w-0 flex-wrap items-center gap-x-2 overflow-y-auto overscroll-contain rounded-lg border bg-muted p-1.5">
+          {prepared.noPreview ? <p role="status" className="flex-1 text-sm">{t("convertVideo")}</p> :
           <AttachmentMedia file={attachment} alt={t(video ? "previewVideo" : "previewPhoto")}
             className="h-[clamp(60px,12dvh,112px)] max-w-[55%] rounded-md object-contain"
             onLoad={(seconds) => {
               if (seconds !== undefined && Number.isFinite(seconds) && seconds > videoDurationLimit) {
-                setAttachment(undefined);
+                setPrepared(undefined);
                 setIssue("longVideo");
               } else setLoaded(true);
             }}
-            onError={() => { setAttachment(undefined); setIssue("invalidAttachment"); }} />
-          <span className="text-sm font-medium">{t(video ? "video" : "photo")}</span>
+            onError={() => {
+              if (prepared.canConvert) {
+                setPrepared({ ...prepared, noPreview: true });
+                setLoaded(true);
+              } else {
+                setPrepared(undefined);
+                setIssue("invalidAttachment");
+              }
+            }} />}
+          {!prepared.noPreview && <span className="text-sm font-medium">{t(video ? "video" : "photo")}</span>}
           <Button type="button" size="icon" className="ml-auto size-11" variant="ghost"
-            aria-label={t(video ? "removeVideo" : "removePhoto")} onClick={() => { select(null); input.current?.focus(); }}>
+            aria-label={t(video ? "removeVideo" : "removePhoto")} onClick={() => { select(null); input.current?.focus({ preventScroll: true }); }}>
             <X aria-hidden />
           </Button>
           <label className="flex min-h-11 w-full cursor-pointer items-center gap-2 px-1 text-sm font-medium">
             <Checkbox className="size-5" disabled={!send} checked={viewOnce}
-              aria-describedby={viewOnce ? disclosure : undefined}
-              onCheckedChange={(checked) => {
-                setViewOnce(checked === true);
-                if (checked) requestAnimationFrame(() => {
-                  document.getElementById(disclosure)?.scrollIntoView({ block: "nearest" });
-                });
-              }} />
+              onCheckedChange={(checked) => setViewOnce(checked === true)} />
             {t("viewOnce")}
           </label>
-          {viewOnce && (
-            <p id={disclosure} role="status" className="px-1 pb-1 text-sm text-muted-foreground">
-              {t("onceDisclosure")}
-            </p>
-          )}
         </div>
       )}
       {tooLong && (
@@ -118,13 +123,13 @@ export function Composer({ editable, send }: { editable: boolean; send?: SendCha
           {t("tooLong", { limit: chatTextLimit })}
         </p>
       )}
-      <div className="flex shrink-0 items-center gap-1 rounded-lg border border-input/65 bg-background p-1 text-muted-foreground lg:p-1.5 [&_button]:size-11">
+      <div className="flex shrink-0 items-center gap-1 rounded-lg border border-input/65 bg-background p-1 text-muted-foreground has-[textarea:focus-visible]:border-input lg:p-1.5 [&_button]:size-11">
         <Button type="button" size="icon" variant="ghost" disabled={!send}
           aria-label={t("attach")} onClick={() => picker.current?.click()}>
           <Paperclip aria-hidden className="size-[19px]" />
         </Button>
         <Textarea ref={input} rows={1} disabled={!editable} value={draft}
-          className="max-h-[min(24dvh,96px)] min-h-10 w-0 min-w-0 flex-1 resize-none border-0 px-1 text-foreground shadow-none dark:bg-transparent"
+          className="max-h-[min(24dvh,96px)] min-h-10 w-0 min-w-0 flex-1 resize-none border-0 px-1 text-foreground shadow-none focus-visible:ring-0 pointer-coarse:text-base dark:bg-transparent"
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing ||
@@ -145,7 +150,7 @@ export function Composer({ editable, send }: { editable: boolean; send?: SendCha
             onCloseAutoFocus={(event) => {
               if (cursor.current === null) return;
               event.preventDefault();
-              input.current?.focus();
+              input.current?.focus({ preventScroll: true });
               input.current?.setSelectionRange(cursor.current, cursor.current);
               cursor.current = null;
             }}>
@@ -156,7 +161,10 @@ export function Composer({ editable, send }: { editable: boolean; send?: SendCha
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-        <Button size="icon" type="submit" disabled={!ready} aria-label={t("send")}>
+        <Button size="icon" type="submit" disabled={!ready} aria-label={t("send")}
+          onMouseDown={(event) => {
+            if (input.current === document.activeElement) event.preventDefault();
+          }}>
           <SendHorizontal aria-hidden className="size-[19px]" />
         </Button>
       </div>

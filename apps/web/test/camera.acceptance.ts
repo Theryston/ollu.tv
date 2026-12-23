@@ -23,7 +23,7 @@ test("Video Guests can retry an unavailable camera without interrupting audio", 
     ]);
     await expect(page.getByText("Your camera is unavailable")).toBeVisible({ timeout: 15_000 });
     await expect(peer.getByText("Câmera da outra pessoa indisponível")).toBeVisible();
-    await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('[data-call-stage][data-call-state="active"]')).toBeVisible({ timeout: 30_000 });
     await expectMotion(page, "blue");
     const shots = process.env.OLLU_EVIDENCE_DIR;
     if (shots) await page.screenshot({ path: `${shots}/retry-${info.project.name}.png` });
@@ -42,7 +42,7 @@ test("Video Guests can retry an unavailable camera without interrupting audio", 
       await expect(tile).toBeInViewport({ ratio: 1 });
       const frame = await page.locator("[data-call-stage]").boundingBox();
       const corner = await tile.boundingBox();
-      const status = await page.getByText("Recording", { exact: true }).boundingBox();
+      const status = await page.getByRole("timer").boundingBox();
       expect(corner!.x + corner!.width).toBeCloseTo(frame!.x + frame!.width - 10, 0);
       expect(corner!.y).toBeCloseTo(frame!.y + 10, 0);
       expect(status!.x + status!.width).toBeLessThan(corner!.x);
@@ -91,7 +91,7 @@ test("Video can turn off, resume and switch cameras in the received and recorded
     ]);
     const first = await token(page);
     const second = await token(peer);
-    await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('[data-call-stage][data-call-state="active"]')).toBeVisible({ timeout: 30_000 });
     await Promise.all([expectMotion(page, "blue"), expectMotion(peer, "red")]);
     // Keep reading the actual remote track after the UI hides it.
     const received = await peer.locator("[data-call-stage] > video").evaluateHandle(async (view: HTMLVideoElement) => {
@@ -194,7 +194,7 @@ test("Video remembers the camera, microphone and sound with new partners until r
     async function enterVideoPartner() {
       await supplyVideo(peer, false);
       await enter(peer, baseURL!, "pt-br", "IE", "LT", "video");
-      await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator('[data-call-stage][data-call-state="active"]')).toBeVisible({ timeout: 30_000 });
       await expectMotion(page, "blue");
     }
   }

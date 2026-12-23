@@ -19,7 +19,7 @@ test("Voice controls change outgoing audio and local sound independently of reco
     ]);
     const first = await token(page);
     const second = await token(peer);
-    await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('[data-call-stage][data-call-state="active"]')).toBeVisible({ timeout: 30_000 });
     await expect.poll(() => hears(peer, 440)).toBe(true);
     await expect.poll(() => hears(page, 880)).toBe(true);
     await expect(peer.getByRole("img", { name: "A outra pessoa está falando" })).toBeVisible();
@@ -79,7 +79,7 @@ test("receive-only Guests can retry, keep their choices through Next, and start 
       enter(page, baseURL!, "en", "FI", "DK", "voice"),
       enter(peer, baseURL!, "pt-br", "DK", "FI", "voice"),
     ]);
-    const recording = page.getByText("Recording", { exact: true });
+    const recording = page.locator('[data-call-stage][data-call-state="active"]');
     await expect(recording).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText("Your microphone is unavailable")).toBeVisible();
     await expect(peer.getByText("Microfone da outra pessoa indisponível")).toBeVisible();
@@ -159,7 +159,7 @@ test("Cancel during an accepted automatic restart restores default controls on t
       enter(page, baseURL!, "en", "CR", "PA", "voice"),
       enter(peer, baseURL!, "en", "PA", "CR", "voice"),
     ]);
-    const active = page.getByText("Recording", { exact: true });
+    const active = page.locator('[data-call-stage][data-call-state="active"]');
     await expect(active).toBeVisible({ timeout: 30_000 });
     await page.getByRole("button", { name: "Mute microphone", exact: true }).click();
     await page.getByRole("button", { name: "Mute sound", exact: true }).click();

@@ -46,7 +46,10 @@ export class ChatRepository {
     return archived;
   }
 
-  save(senderId: string, { conversationId, clientId, text }: ChatSend, attachment?: Attachment & { viewOnce?: boolean }) {
+  save(
+    senderId: string, { conversationId, clientId, text }: ChatSend,
+    attachment?: Attachment & { viewOnce?: boolean; attachmentPreview?: string },
+  ) {
     return this.db.transaction(async (tx) => {
       // Serialize writes for one Conversation, including its closing transition.
       const [active] = await tx.select({ id: conversations.id }).from(conversations)

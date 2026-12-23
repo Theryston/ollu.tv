@@ -5,4 +5,5 @@ export * from "./presence.ts";
 export * from "./matchmaking.ts";
 export * from "./conversation.ts";
 export * from "./chat.ts";
+export * from "./video-container.ts";
 export * from "./calls.ts";

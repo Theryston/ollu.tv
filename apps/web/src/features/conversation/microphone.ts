@@ -1,6 +1,6 @@
 import type { MicrophoneState } from "@ollu/contracts";
 import { Track, type LocalParticipant, type LocalTrackPublication } from "livekit-client";
-import { isDisabled, setDisabled } from "./call-preferences";
+import { isDisabled, preferredAudioDevice, setDisabled, setPreferredAudioDevice } from "./call-preferences";
 
 // Only a silent sender may reach the recorder before its track SID is acknowledged.
 export class Microphone {
@@ -13,10 +13,16 @@ export class Microphone {
   private publication?: LocalTrackPublication;
   private stopped = false;
   private replacing = false;
+  private deviceId = preferredAudioDevice("audioinput");
+  private switchFailed = false;
+
+  get device() {
+    return { id: this.deviceId, label: this.input?.label, failed: this.switchFailed };
+  }
 
   get state(): MicrophoneState {
     if (this.muted) return "muted";
-    if (this.pending) return "pending";
+    if (this.pending && !this.input) return "pending";
     if (!this.input) return "unavailable";
     return this.publication?.track?.mediaStreamTrack === this.input ? "live" : "pending";
   }
@@ -26,7 +32,14 @@ export class Microphone {
   }
 
   get prepared() {
-    return this.muted || !this.input || !!this.sid;
+    // A restored tab can require a gesture. Let both Guests join in the meantime.
+    return this.muted || !this.input || !!this.sid || !!this.resumeAudio;
+  }
+
+  get resumeAudio() {
+    const context = this.context;
+    if (!this.input || this.sid || context?.state !== "suspended") return;
+    return () => { void context.resume().catch(() => {}); };
   }
 
   toggle() {
@@ -36,6 +49,7 @@ export class Microphone {
     if (this.muted) {
       this.generation++;
       this.pending = false;
+      this.switchFailed = false;
       // An enabled flag can reopen audio buffered during mute. End this
       // capture now and acquire a fresh source only on explicit unmute.
       this.input?.stop();
@@ -45,23 +59,46 @@ export class Microphone {
     }
   }
 
-  async request() {
-    if (this.stopped || this.muted) return;
+  async request(selection?: string) {
+    if (this.stopped) return;
+    this.switchFailed = false;
+    const id = selection ?? this.deviceId;
+    if (this.muted || (this.input && id === this.deviceId)) {
+      if (selection !== undefined) {
+        this.generation++;
+        this.pending = false;
+        this.deviceId = id;
+        setPreferredAudioDevice("audioinput", id);
+      }
+      return;
+    }
     const generation = ++this.generation;
     this.pending = true;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      // Capture one voice at a stable level. Keep echo cancellation for speakerphone
+      // use, without attenuating sustained sounds or pumping the gain between words.
+      const audio = {
+        ...(id && { deviceId: { exact: id } }),
+        channelCount: 1, sampleRate: 48_000, echoCancellation: true,
+        autoGainControl: false, noiseSuppression: false, voiceIsolation: false,
+      };
+      const stream = await navigator.mediaDevices.getUserMedia({ audio, video: false });
       if (this.stopped || generation !== this.generation) {
         stream.getTracks().forEach(track => track.stop());
         return;
       }
       const [input] = stream.getAudioTracks();
+      if (!input) throw new Error("No microphone track");
+      // Keep the working microphone if opening a different one failed.
+      this.input?.stop();
       this.input = input;
-      input?.addEventListener("ended", () => {
+      this.deviceId = id;
+      if (selection !== undefined) setPreferredAudioDevice("audioinput", id);
+      input.addEventListener("ended", () => {
         if (this.input === input) this.input = undefined;
       }, { once: true });
     } catch {
-      // Permission denial and missing hardware both leave the Guest receive-only.
+      if (generation === this.generation) this.switchFailed = selection !== undefined;
     } finally {
       if (generation === this.generation) this.pending = false;
     }
@@ -83,7 +120,9 @@ export class Microphone {
       const [silence] = destination.stream.getAudioTracks();
       if (!silence) throw new Error("No silent audio track");
       this.silence = silence;
-      this.publication = await participant.publishTrack(silence, { source: Track.Source.Microphone, dtx: false });
+      this.publication = await participant.publishTrack(silence, {
+        source: Track.Source.Microphone, forceStereo: false, dtx: false, red: true,
+      });
       if (this.stopped) this.publication.track?.stop();
     }
     // Keep the acknowledged SID and playout clock alive with silent RTP

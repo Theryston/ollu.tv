@@ -131,7 +131,7 @@ for (const [mode, country] of [["voice", "AT"], ["video", "SK"]] as const) {
           await expect(guest.getByText(/^(Your camera is unavailable|Sua câmera está indisponível)$/)).toBeVisible();
         } else await expect(camera).toHaveCount(0);
         await expect.poll(() => guest.evaluate(() => sessionStorage.getItem("microphone-requested"))).toBe("yes");
-        await expect(guest.getByText(/^(Recording|Gravando)$/)).toBeVisible({ timeout: 30_000 });
+        await expect(guest.locator('[data-call-stage][data-call-state="active"]')).toBeVisible({ timeout: 30_000 });
         expect(await guest.evaluate(() => sessionStorage.getItem("camera-requested"))).toBe(mode === "video" ? "yes" : null);
         if (mode === "video") {
           await expect(guest.getByText(/^(Partner's camera is unavailable|Câmera da outra pessoa indisponível)$/)).toBeVisible();

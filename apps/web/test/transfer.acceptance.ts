@@ -150,7 +150,7 @@ for (const mode of ["voice", "video"] as const) {
       const first = await token(page);
       const second = await token(peer);
       const recordings = () => recordingFor(first, second);
-      const recording = page.getByText("Recording", { exact: true });
+      const recording = page.locator('[data-call-stage][data-call-state="active"]');
       await expect(recording).toBeVisible({ timeout: 30_000 });
       await expect.poll(() => hears(page, 880)).toBe(true);
       await expect.poll(() => hears(peer, 440)).toBe(true);
@@ -215,7 +215,7 @@ for (const mode of ["voice", "video"] as const) {
       expect((await context.request.fetch(delayed)).status()).toBe(403);
       releaseUpload.resolve();
       await expect.poll(() => elapsed(tab)).toBeGreaterThanOrEqual(before);
-      await expect(tab.getByText("Gravando", { exact: true })).toBeVisible({ timeout: 30_000 });
+      await expect(tab.locator('[data-call-stage][data-call-state="active"]')).toBeVisible({ timeout: 30_000 });
       expect(await elapsed(tab)).toBeLessThanOrEqual(before + 2);
       await expect(tab.getByRole("button", { name: "Ativar microfone" })).toBeEnabled();
       expect(await tab.evaluate(() => !!(window.cameraRequested || window.allowMicrophone || window.syntheticMic))).toBe(false);

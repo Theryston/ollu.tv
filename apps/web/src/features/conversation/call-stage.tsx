@@ -1,4 +1,4 @@
-import { AudioLines, MapPin, VideoOff } from "lucide-react";
+import { AudioLines, LoaderCircle, MapPin, VideoOff } from "lucide-react";
 import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -73,17 +73,24 @@ type StageProps = {
   mode: "voice" | "video";
   place: string;
   samples: boolean;
+  reconnecting: boolean;
   call?: CallView;
 };
 
-export function CallStage({ mode, place, samples, call }: StageProps) {
+export function CallStage({ mode, place, samples, call, reconnecting }: StageProps) {
   const t = useTranslations("conversation");
+  const waitingForCamera = !call?.remoteCameraState || call.remoteCameraState === "live" ||
+    (call.remoteCameraState === "pending" && call.phase !== "recording");
+  const connecting = call && !call.retry && (mode === "video"
+    ? !call.remoteVideo && waitingForCamera
+    : call.phase !== "recording");
   const seconds = Math.floor((call?.elapsedMs ?? 0) / 1_000);
   const duration = call?.elapsedMs === undefined ? "--:--"
     : [Math.floor(seconds / 60), seconds % 60].map(value => String(value).padStart(2, "0")).join(":");
 
   return (
-    <div data-call-stage className="relative z-10 isolate grid min-h-0 min-w-0 place-items-center overflow-hidden rounded-xl bg-radial-[at_50%_46%] from-[#3b583f] via-[#17332d] to-[#101716] text-white [container-type:size]">
+    <div data-call-stage data-call-state={call?.phase === "recording" ? "active" : call?.phase}
+      className="relative z-10 isolate grid min-h-0 min-w-0 place-items-center overflow-hidden rounded-xl bg-radial-[at_50%_46%] from-[#3b583f] via-[#17332d] to-[#101716] text-white [container-type:size]">
       <div aria-hidden className="absolute inset-0 -z-10 bg-[radial-gradient(circle,#d8ffcb50_0.8px,transparent_1px)] bg-size-[18px_18px] mask-radial-from-15% mask-radial-to-75%" />
       {mode === "video" ? (
         <VideoFrame
@@ -98,7 +105,7 @@ export function CallStage({ mode, place, samples, call }: StageProps) {
               <LiveVideo track={call.remoteVideo} />
               <div aria-hidden className="absolute inset-0 bg-linear-to-t from-black/55 to-transparent to-35%" />
             </>
-          ) : call?.retry ? null : (
+          ) : call?.retry || connecting ? null : (
             <div className="grid justify-items-center gap-3 text-[15px] font-medium">
               <VideoOff aria-hidden size={40} />
               <span role="status">{t(call?.remoteCameraState === "unavailable" ? "remoteCameraUnavailable"
@@ -111,22 +118,25 @@ export function CallStage({ mode, place, samples, call }: StageProps) {
               ? <LiveVideo track={call.localVideo} self />
               : <VideoOff aria-hidden size={24} />}
         />
-      ) : <VoiceOrb audio={call?.remoteAudio} paused={!!call?.retry} />}
+      ) : <VoiceOrb audio={call?.remoteAudio} paused={!!call?.retry || !!connecting} />}
+      {connecting && (
+        <div className="absolute top-[46%] grid -translate-y-1/2 justify-items-center gap-2 text-sm font-medium">
+          <LoaderCircle aria-hidden className="size-6 text-[#c8f983] motion-safe:animate-spin" />
+          {!reconnecting && <span role="status" className="[@container(height<240px)]:sr-only">{t("connectingCall")}</span>}
+        </div>
+      )}
       <div data-enter className="absolute top-(--gap) left-(--gap) flex max-w-[56%] items-center gap-1.5 rounded-md bg-black/60 px-2 py-1.5 @max-[300px]:gap-1 @max-[300px]:px-1 text-xs font-medium tabular-nums backdrop-blur-md peer-data-[side=left]:right-(--gap) peer-data-[side=left]:left-auto lg:gap-2 lg:px-3 lg:text-sm">
         <AudioLines aria-hidden size={17} className="shrink-0 text-[#c8f983] @max-[300px]:hidden" />
         <span role="timer">{samples ? "02:18" : duration}</span>
-        {call && (
-          <span role="status" className="flex min-w-0 items-center gap-1.5 border-l border-white/30 pl-2 @max-[300px]:gap-1 @max-[300px]:pl-1">
-            <span aria-hidden className={cn("size-2 shrink-0 rounded-full", call.phase === "recording" ? "bg-red-400" : "bg-white/70")} />
-            {t(call.phase)}
-          </span>
-        )}
       </div>
       {call?.retry && (
         <Button className="absolute top-[46%] h-11 -translate-y-1/2" onClick={call.retry}>{t("retryCall")}</Button>
       )}
-      {call?.resumeSound && (
-        <Button className="absolute bottom-(--gap) h-11" onClick={call.resumeSound}>{t("resumeSound")}</Button>
+      {(call?.resumeSound || call?.resumeMicrophone) && (
+        <Button className="absolute bottom-(--gap) z-10 h-11" onClick={() => {
+          call.resumeMicrophone?.();
+          call.resumeSound?.();
+        }}>{t(call.resumeMicrophone ? "resumeAudio" : "resumeSound")}</Button>
       )}
       <div data-enter className={cn("absolute flex items-center gap-1.5 font-semibold tracking-tight text-shadow-md",
         mode === "video"

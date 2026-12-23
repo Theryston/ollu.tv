@@ -50,7 +50,7 @@ test("Video shows both live cameras and records the opening picture and sound of
       expect(await guest.evaluate(() => !!window.syntheticMic || !!window.cameraRequested)).toBe(false);
     }
     replies.shift()!();
-    await expect(page.getByText("Preparing recording", { exact: true })).toBeVisible();
+    await expect(page.locator('[data-call-stage][data-call-state="preparing"]')).toBeVisible();
     await expect(page.getByRole("timer")).toHaveText("00:00");
     await expect(page.locator("[data-call-stage] button video")).toBeVisible();
     await expect(page.locator("[data-call-stage] > video")).toHaveCount(0);
@@ -65,8 +65,10 @@ test("Video shows both live cameras and records the opening picture and sound of
     await page.getByRole("textbox").fill("Only in the chat window");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(peer.getByRole("listitem")).toContainText("Only in the chat window");
-    await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
-    await expect(peer.getByText("Gravando", { exact: true })).toBeVisible();
+    await expect(page.locator('[data-call-stage][data-call-state="active"]')).toBeVisible({ timeout: 30_000 });
+    await expect(peer.locator('[data-call-stage][data-call-state="active"]')).toBeVisible();
+    await expect(page.locator("[data-call-stage]")).not.toContainText(/recording/i);
+    await expect(peer.locator("[data-call-stage]")).not.toContainText(/gravação|gravando/i);
     for (const guest of [page, peer]) expect(await guest.evaluate(() => window.frontCamera)).toBe(true);
     await Promise.all([
       expectMotion(page, "blue"), expectMotion(page, "red", true),
@@ -116,7 +118,7 @@ test("Video carries available devices independently and releases late permission
       enter(page, baseURL!, "en", "HU", "RO", "video"),
       enter(peer, baseURL!, "pt-br", "RO", "HU", "video"),
     ]);
-    await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('[data-call-stage][data-call-state="active"]')).toBeVisible({ timeout: 30_000 });
     await expect(peer.getByText("Aguardando a câmera da outra pessoa", { exact: true })).toBeVisible();
     await expectMotion(page, "blue");
     await expect.poll(() => hears(peer, 440)).toBe(true);
@@ -149,7 +151,7 @@ test("Video retires a late camera on recorder failure and restores the same call
       enter(page, baseURL!, "en", "BE", "NL", "video"),
       enter(peer, baseURL!, "pt-br", "NL", "BE", "video"),
     ]);
-    await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('[data-call-stage][data-call-state="active"]')).toBeVisible({ timeout: 30_000 });
     await expectMotion(page, "blue");
     await expect(peer.getByText("Aguardando a câmera da outra pessoa", { exact: true })).toBeVisible();
     await page.evaluate(() => window.allowCamera!());
@@ -167,7 +169,7 @@ test("Video retires a late camera on recorder failure and restores the same call
     await expect(page.getByText("Camera off", { exact: true })).toBeVisible();
     const before = await elapsed(page);
     await stopRecording(first, second);
-    await expect(page.getByText("Recording paused", { exact: true })).toBeVisible({ timeout: 3_000 });
+    await expect(page.locator('[data-call-stage][data-call-state="interrupted"]')).toBeVisible({ timeout: 3_000 });
     const paused = await elapsed(page);
     expect(paused).toBeGreaterThanOrEqual(before);
     expect(paused).toBeLessThanOrEqual(before + 1);
@@ -183,7 +185,7 @@ test("Video retires a late camera on recorder failure and restores the same call
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(peer.getByRole("listitem")).toContainText("Still here during the pause");
     expect(await elapsed(page)).toBe(paused);
-    await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('[data-call-stage][data-call-state="active"]')).toBeVisible({ timeout: 30_000 });
     expect(await elapsed(page)).toBeGreaterThanOrEqual(paused);
     expect(await elapsed(page)).toBeLessThanOrEqual(paused + 1);
     await expect(peer.getByRole("button", { name: "Ligar câmera" })).toBeEnabled();

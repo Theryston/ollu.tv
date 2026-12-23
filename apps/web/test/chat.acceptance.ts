@@ -13,6 +13,60 @@ async function meet(page: Page, peer: Page, baseURL: string, mode: Mode) {
   }
 }
 
+async function sendAboveKeyboard(page: Page, mode: Mode) {
+  const room = page.getByRole("region", { name: "Conversation", exact: true });
+  const box = room.getByRole("textbox");
+  const next = room.getByRole("button", { name: "Next", exact: true });
+  const height = Math.round(page.viewportSize()!.height * 0.55);
+  const offset = 36;
+  await expect(box).toBeFocused();
+  await expect(next).toBeInViewport();
+  // Emulated touch input doesn't open an OS keyboard. Shrink only the visual
+  // viewport, then pan it independently as browsers do to reveal the caret.
+  await page.evaluate((height) => {
+    const viewport = window.visualViewport!;
+    Object.defineProperty(viewport, "height", { configurable: true, value: height });
+    viewport.dispatchEvent(new Event("resize"));
+  }, height);
+  await expect(next).toBeHidden();
+  await page.evaluate((offset) => {
+    const viewport = window.visualViewport!;
+    Object.defineProperty(viewport, "offsetTop", { configurable: true, value: offset });
+    viewport.dispatchEvent(new Event("scroll"));
+  }, offset);
+  await expect.poll(() => room.boundingBox()).toMatchObject({ y: offset, height });
+  const input = (await box.boundingBox())!;
+  const gap = offset + height - input.y - input.height;
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThanOrEqual(16);
+  const shots = process.env.OLLU_EVIDENCE_DIR;
+  if (shots) await room.screenshot({ animations: "disabled", path: `${shots}/keyboard-${mode}.png` });
+  await room.getByRole("button", { name: "Send", exact: true }).tap();
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue("");
+  await expect(room.getByRole("listitem").last()).toBeInViewport({ ratio: 1 });
+  await expect(next).toBeHidden();
+
+  // Android can dismiss the keyboard while leaving the textarea focused.
+  await page.evaluate(() => {
+    const viewport = window.visualViewport!;
+    Reflect.deleteProperty(viewport, "height");
+    Reflect.deleteProperty(viewport, "offsetTop");
+    viewport.dispatchEvent(new Event("resize"));
+  });
+  await expect(next).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => room.boundingBox()).toMatchObject({ y: 0, height: page.viewportSize()!.height });
+  // Chrome hides its bottom toolbar with the keyboard. Let it resize the
+  // layout too, otherwise the reported visual height excludes that toolbar.
+  await expect(page.locator('meta[name="viewport"]')).toHaveAttribute("content", /interactive-widget=resizes-content/);
+  const original = page.viewportSize()!;
+  await page.setViewportSize({ ...original, height });
+  await expect(next).toBeHidden();
+  await expect.poll(async () => Math.round((await room.boundingBox())!.height)).toBe(height);
+  await page.setViewportSize(original);
+  await expect(next).toBeInViewport({ ratio: 1 });
+}
+
 test("failed history refresh keeps the cached chat and draft until a successful retry", async ({
   page, browser, baseURL,
 }) => {
@@ -111,7 +165,9 @@ test("keyboard and emoji composition preserve the draft until a valid send", asy
     await box.press(isMobile ? "Enter" : "Shift+Enter");
     await box.pressSequentially("How are you?");
     await expect(box).toHaveValue("Hi👋!\nHow are you?");
-    if (isMobile) await send.tap();
+    await expect(box).toHaveCSS("outline-style", "none");
+    await expect(box).not.toHaveCSS("box-shadow", /[1-9]px/);
+    if (isMobile) await sendAboveKeyboard(page, "text");
     else await box.press("Enter");
     await expect(peer.getByRole("listitem")).toContainText(/Hi👋!\nHow are you\?/);
 
@@ -200,11 +256,21 @@ for (const mode of ["voice", "video"] as const) {
       await peer.getByRole("button", { name: "Enviar", exact: true }).click();
       if (isMobile) {
         await expect(chat).toHaveCount(0);
-        await toggle.tap();
+        if (mode === "voice") {
+          const phone = page.viewportSize()!;
+          await page.setViewportSize({ width: 820, height: 800 });
+          const input = chat.getByRole("textbox");
+          await input.fill("Tablet draft");
+          await page.setViewportSize({ width: 820, height: 420 });
+          await expect(input).toBeFocused();
+          await expect(input).toHaveValue("Tablet draft");
+          await page.setViewportSize(phone);
+        } else await toggle.tap();
       }
       await expect(chat.getByRole("listitem")).toContainText("Tudo bem?");
       await chat.getByRole("textbox").fill("Great!");
-      await chat.getByRole("button", { name: "Send", exact: true }).click();
+      if (isMobile) await sendAboveKeyboard(page, mode);
+      else await chat.getByRole("button", { name: "Send", exact: true }).click();
       await expect(peer.getByRole("listitem")).toContainText(["Tudo bem?", "Great!"]);
       await expect(page.getByRole("button", { name: "Next", exact: true })).toBeInViewport();
       const shots = process.env.OLLU_EVIDENCE_DIR;

@@ -17,7 +17,10 @@ export class Camera {
   private facing = preferredCamera();
   private multiple = false;
 
-  constructor(private readonly preview: (track?: MediaStreamTrack) => void) {}
+  constructor(
+    private readonly preview: (track?: MediaStreamTrack) => void,
+    private readonly refresh: () => void,
+  ) {}
 
   get sid() {
     return this.publication?.trackSid;
@@ -119,6 +122,7 @@ export class Camera {
       const publication = await participant.publishTrack(output, { source: Track.Source.Camera, simulcast: false });
       if (this.stopped) return publication.track?.stop();
       this.publication = publication;
+      this.refresh();
       return;
     }
 
@@ -130,6 +134,7 @@ export class Camera {
     player.srcObject = new MediaStream([this.input]);
     try {
       await player.play();
+      if (player === this.player) this.paint();
     } catch {
       if (player === this.player) this.releaseInput();
     }
@@ -149,6 +154,7 @@ export class Camera {
     if (canvas.width !== player.videoWidth) canvas.width = player.videoWidth;
     if (canvas.height !== player.videoHeight) canvas.height = player.videoHeight;
     context.drawImage(player, 0, 0);
+    if (!this.live) this.refresh();
     this.live = true;
   };
 

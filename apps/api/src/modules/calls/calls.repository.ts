@@ -65,10 +65,12 @@ export class CallsRepository {
 
   // A short database lease serializes provider calls across API instances. Never
   // hold a transaction open while waiting for LiveKit or object storage.
-  lease(namespace: string) {
+  lease(namespace: string, openingId?: string) {
     return this.db.update(records)
       .set({ leaseUntil: new Date(Date.now() + 10_000) })
       .where(and(visibleRecords(records), sql`${records.runtime}->>'namespace' = ${namespace}`,
+        openingId === undefined ? undefined
+          : and(eq(records.id, openingId), eq(records.status, "preparing"), isNull(records.roomSid)),
         or(isNull(records.leaseUntil), lt(records.leaseUntil, new Date()))))
       .returning();
   }

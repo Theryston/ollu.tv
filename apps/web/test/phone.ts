@@ -45,8 +45,8 @@ callTest("two emulated phones use trusted HTTPS and WSS throughout a recorded Vi
     const first = await token(page);
     const second = await token(peer);
     expect(first !== second).toBe(true);
-    await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
-    await expect(peer.getByText("Gravando", { exact: true })).toBeVisible();
+    await expect(page.locator('[data-call-stage][data-call-state="active"]')).toBeVisible({ timeout: 30_000 });
+    await expect(peer.locator('[data-call-stage][data-call-state="active"]')).toBeVisible();
     await Promise.all([
       expectMotion(page, "blue"), expectMotion(peer, "red"), expectMotion(page, "red", true), expectMotion(peer, "blue", true),
       expect.poll(() => hears(page, 880)).toBe(true), expect.poll(() => hears(peer, 440)).toBe(true),

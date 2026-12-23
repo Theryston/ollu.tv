@@ -25,6 +25,10 @@ export class LiveKit implements OnModuleDestroy {
     this.storage.destroy();
   }
 
+  createRoom(name: string) {
+    return this.rooms.createRoom({ name, maxParticipants: 2, emptyTimeout: 60 });
+  }
+
   async connect(room: string, identity: string) {
     const { url, key, secret } = this.config.livekit;
     const token = new AccessToken(key, secret, { identity, ttl: "30s" });

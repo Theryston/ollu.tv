@@ -2,11 +2,11 @@ import { readCallReply } from "./call-reply";
 import type { CameraState, CallState, CallSync, ConversationScope, MicrophoneState } from "@ollu/contracts";
 import { Room, RoomEvent, Track, type RemoteTrack } from "livekit-client";
 import type { Socket } from "socket.io-client";
-import { isDisabled, setDisabled } from "./call-preferences";
 import { Camera } from "./camera";
 import { Microphone } from "./microphone";
+import { Speaker, type AudioDeviceChoice, type SpeakerView } from "./speaker";
 
-export type CallView = Pick<CallState, "phase" | "remoteMicrophoneState" | "remoteCameraState"> & {
+export type CallView = Pick<CallState, "phase" | "remoteMicrophoneState" | "remoteCameraState"> & Partial<SpeakerView> & {
   elapsedMs?: number;
   microphoneState?: MicrophoneState;
   cameraState?: CameraState;
@@ -14,10 +14,8 @@ export type CallView = Pick<CallState, "phase" | "remoteMicrophoneState" | "remo
   switchCamera?: () => void;
   alternativeCamera?: "user" | "environment";
   toggleMicrophone?: () => void;
-  toggleSound?: () => void;
-  soundMuted?: boolean;
-  remoteAudio?: MediaStreamTrack;
-  resumeSound?: () => void;
+  resumeMicrophone?: () => void;
+  microphone?: AudioDeviceChoice;
   retry?: () => void;
   localVideo?: MediaStreamTrack;
   remoteVideo?: MediaStreamTrack;
@@ -29,14 +27,14 @@ export class CallSession {
   private readonly camera?: Camera;
   private remoteCamera?: RemoteTrack;
   private readonly tab;
-  private readonly playback = new Map<RemoteTrack, HTMLMediaElement>();
-  private soundMuted = isDisabled("sound");
+  private readonly speaker = new Speaker(view => this.update(view));
   private attemptId?: string;
   private retryAttemptId?: string;
   private connected = false;
   private stopped = false;
   private approved = false;
   private poll?: number;
+  private changed = false;
   private expiry?: number;
   private view: CallView = { phase: "preparing" };
 
@@ -48,7 +46,7 @@ export class CallSession {
     private readonly restart: () => void,
   ) {
     this.tab = socket.id;
-    if (video) this.camera = new Camera(localVideo => this.update({ localVideo }));
+    if (video) this.camera = new Camera(localVideo => this.update({ localVideo }), this.refresh);
   }
 
   start() {
@@ -68,10 +66,10 @@ export class CallSession {
 
   private requestDevices() {
     void this.microphone.request();
+    this.speaker.start();
     this.update({
       microphoneState: this.microphone.state, toggleMicrophone: this.toggleMicrophone,
       toggleCamera: this.camera && this.toggleCamera, switchCamera: this.camera && this.switchCamera,
-      soundMuted: this.soundMuted, toggleSound: this.toggleSound,
     });
     void this.camera?.request();
   }
@@ -91,37 +89,15 @@ export class CallSession {
     this.update({ microphoneState: this.microphone.state });
   };
 
+  private selectMicrophone = async (id: string) => {
+    await this.microphone.request(id);
+    this.update({ microphoneState: this.microphone.state });
+  };
+
   private subscribe = (track: RemoteTrack) => {
     if (this.camera && !this.stopped && track.source === Track.Source.Camera) this.remoteCamera = track;
     if (this.stopped || track.kind !== Track.Kind.Audio) return;
-    // Own playback locally. The SDK unmutes its attached elements when
-    // a background page returns, independently of the Guest's choice.
-    const element = new Audio();
-    element.muted = this.soundMuted;
-    element.srcObject = new MediaStream([track.mediaStreamTrack]);
-    this.playback.set(track, element);
-    document.body.append(element);
-    this.update({ remoteAudio: track.mediaStreamTrack });
-    if (!this.soundMuted) this.resumeSound();
-  };
-
-  private resumeSound = () => {
-    if (this.stopped || this.soundMuted) return;
-    this.update({ resumeSound: undefined });
-    for (const [track, element] of this.playback) {
-      void element.play().catch(() => {
-        if (this.playback.has(track) && !this.soundMuted) this.update({ resumeSound: this.resumeSound });
-      });
-    }
-  };
-
-  private toggleSound = () => {
-    if (this.stopped) return;
-    this.soundMuted = !this.soundMuted;
-    setDisabled("sound", this.soundMuted);
-    for (const element of this.playback.values()) element.muted = this.soundMuted;
-    this.update({ soundMuted: this.soundMuted, resumeSound: undefined });
-    if (!this.soundMuted) this.resumeSound();
+    this.speaker.attach(track.mediaStreamTrack);
   };
 
   private detach = (track: RemoteTrack) => {
@@ -130,18 +106,14 @@ export class CallSession {
       this.update({ remoteVideo: undefined });
       return;
     }
-    const element = this.playback.get(track);
-    if (!element) return;
-    element.pause();
-    element.srcObject = null;
-    element.remove();
-    this.playback.delete(track);
-    if (this.view.remoteAudio === track.mediaStreamTrack) this.update({ remoteAudio: undefined, resumeSound: undefined });
+    this.speaker.detach(track.mediaStreamTrack);
   };
 
   private update(change: Partial<CallView>) {
     if (this.stopped) return;
     this.view = { ...this.view, ...change };
+    this.view.resumeMicrophone = this.microphone.resumeAudio;
+    if (this.view.toggleMicrophone) this.view.microphone = { ...this.microphone.device, select: this.selectMicrophone };
     this.render(this.view);
   }
 
@@ -149,9 +121,25 @@ export class CallSession {
     await this.room.connect(url, token);
     if (this.stopped) return this.room.disconnect();
     this.connected = true;
+    this.refresh();
+  }
+
+  // Send setup milestones promptly. Coalesce simultaneous changes and never
+  // overlap acknowledgments, even if a camera frame arrives during a poll.
+  private refresh = () => {
+    if (this.stopped) return;
+    this.changed = true;
+    if (this.poll !== undefined) this.schedule(0);
+  };
+
+  private schedule(delay: number) {
+    window.clearTimeout(this.poll);
+    this.poll = window.setTimeout(() => void this.sync(), this.changed ? 0 : delay);
   }
 
   private async sync() {
+    this.poll = undefined;
+    this.changed = false;
     if (this.stopped || !this.socket.connected || this.socket.id !== this.tab) return this.interrupt();
     const command: CallSync = { ...this.scope, retryAttemptId: this.retryAttemptId };
     if (this.attemptId) {
@@ -188,7 +176,9 @@ export class CallSession {
         }
         if (remaining > 0) {
           const released = this.approved ? reply.released : [];
-          void this.microphone.publish(this.room.localParticipant, released).catch(this.interrupt);
+          void this.microphone.publish(this.room.localParticipant, released).then(() => {
+            if (this.microphone.sid !== command.participant?.microphone) this.refresh();
+          }).catch(this.interrupt);
           void this.camera?.publish(this.room.localParticipant, released).catch(this.interrupt);
         }
       }
@@ -206,7 +196,7 @@ export class CallSession {
         remoteVideo: reply.remoteCameraState === "live" && camera?.sid && !camera.isMuted && reply.released.includes(camera.sid)
           ? camera.mediaStreamTrack : undefined,
       });
-      this.poll = window.setTimeout(() => void this.sync(), reply.retryAllowed ? 750 : 250);
+      this.schedule(reply.retryAllowed ? 750 : this.attemptId ? 250 : 100);
     } catch {
       this.interrupt();
     }
@@ -231,7 +221,7 @@ export class CallSession {
     this.socket.off("disconnect", this.interrupt);
     this.microphone.stop();
     this.camera?.stop();
-    for (const track of this.playback.keys()) this.detach(track);
+    this.speaker.stop();
     void this.room.disconnect();
   }
 }

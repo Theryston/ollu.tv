@@ -41,7 +41,8 @@ test("archiving one message hides it without reusing its order or changing the n
     const namespace = randomUUID();
     const failed = await chat.stageAttachment(namespace, open.id);
     const staged = await chat.stageAttachment(namespace, open.id);
-    const media = { ...attachment, attachmentKey: staged.objectKey };
+    const preview = "data:image/webp;base64,UklGRjgAAABXRUJQVlA4ICwAAACwAQCdASoEAAQAA8BgJaACdLoABDAAAP7pIh/5sD9vPt55C/7gzPq6/wAAAA==";
+    const media = { ...attachment, attachmentKey: staged.objectKey, attachmentPreview: preview };
     // Simulate a storage write followed by a rejected SQL insert.
     await assert.rejects(chat.save(first.id, { ...send, text: "\0" }, { ...media, attachmentKey: failed.objectKey }));
     const [discard] = await chat.claimDiscards(namespace, failed.objectKey);
@@ -58,7 +59,9 @@ test("archiving one message hides it without reusing its order or changing the n
     assert.ok(saved && unrelated);
     assert.equal(saved.sequence, 1);
     assert.equal(saved.attachmentKey, staged.objectKey);
+    assert.equal(saved.attachmentPreview, preview);
     assert.equal(unrelated.attachmentKey, null);
+    assert.equal(unrelated.attachmentPreview, null);
     assert.equal(unrelated.sequence, 1);
     const list = () => chat.list({ ...send, after: 0 }, 100);
     assert.deepEqual(await list(), [saved]);
@@ -92,6 +95,7 @@ test("archiving one message hides it without reusing its order or changing the n
     assert.equal(await chat.finishOpening(first.id, { ...access, ...attempt, action: "display" }), undefined);
     const [expiredDownload] = await list();
     assert.ok(expiredDownload && !attachmentMetadata(expiredDownload, second.id).attachment?.opened);
+    assert.equal(attachmentMetadata(expiredDownload, second.id).attachment?.preview, preview);
     const retry = await chat.reserve(first.id, access);
     assert.ok(retry && retry.openingId !== attempt.openingId);
     assert.equal(await chat.serve(first.id, { ...access, ...attempt }), undefined);
@@ -107,6 +111,9 @@ test("archiving one message hides it without reusing its order or changing the n
     // controller must not be able to fetch it after the deadline.
     const shown = { ...access, tab: "new-controller", ...transferred };
     assert.ok(await chat.finishOpening(first.id, { ...shown, action: "prepare" }));
+    const [prepared] = await list();
+    assert.ok(prepared);
+    assert.equal(attachmentMetadata(prepared, second.id, access).attachment?.preview, undefined);
     await tx.update(messages).set({ openingExpiresAt: new Date(0) }).where(eq(messages.id, saved.id));
     assert.equal(await chat.reserve(first.id, access), undefined);
     assert.equal(await chat.reserve(first.id, shown), undefined);
@@ -115,6 +122,7 @@ test("archiving one message hides it without reusing its order or changing the n
     const [pending] = await list();
     assert.ok(pending && pending.updatedAt > read.updatedAt && pending.viewOnce && !pending.openedAt);
     assert.equal(attachmentMetadata(pending, second.id).attachment?.opened, true);
+    assert.equal(attachmentMetadata(pending, second.id).attachment?.preview, undefined);
     assert.equal(attachmentMetadata(pending, first.id).attachment?.opened, undefined);
     await history.record({ ...open, endedAt: new Date(), endReason: "next" });
     assert.equal(await chat.save(first.id, { ...send, clientId: randomUUID() }), undefined);
@@ -132,6 +140,8 @@ test("archiving one message hides it without reusing its order or changing the n
       ...attachment, attachmentKey: stagedOnce.objectKey,
     });
     assert.ok(once);
+    // Older View-once Media has no stored preview and can still be opened.
+    assert.deepEqual(attachmentMetadata(once, second.id).attachment, { type: "image/png", bytes: 200, viewOnce: true });
     const recipient = { ...access, conversationId: next.id, messageId: once.id };
     const opening = await chat.reserve(first.id, recipient);
     assert.ok(opening);

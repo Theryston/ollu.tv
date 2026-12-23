@@ -33,7 +33,7 @@ async function photo(page: Page) {
   return { name: "photo.png", mimeType: "image/png", buffer: Buffer.from(data, "base64") };
 }
 
-test("a Guest can remove a photo before sharing and the partner can open it again", async ({
+test("a Guest can remove a draft photo and both Guests see the shared photo in chat", async ({
   page, browser, baseURL,
 }, info) => {
   const peer = await browser.newPage({ reducedMotion: "reduce", colorScheme: "dark", viewport: page.viewportSize() });
@@ -59,26 +59,68 @@ test("a Guest can remove a photo before sharing and the partner can open it agai
     if (shots) await page.screenshot({ animations: "disabled", path: `${shots}/preview-${info.project.name}.png` });
     await send.click();
     await expect(preview).toHaveCount(0);
-    for (const guest of [page, peer]) {
-      await expect(guest.getByRole("listitem")).toContainText("Sunrise");
+    for (const [guest, name] of [[page, "Photo"], [peer, "Foto"]] as const) {
+      const message = guest.getByRole("listitem");
+      await expect(message).toContainText("Sunrise");
+      const image = message.getByRole("img", { name, exact: true });
+      await expect(image).toHaveJSProperty("naturalWidth", 320);
+      await expect(image).toBeInViewport();
+      await expect(message.getByRole("button")).toHaveCount(0);
+      await image.click();
+      await expect(guest.getByRole("dialog")).toHaveCount(0);
       expect(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
-    const open = peer.getByRole("button", { name: "Abrir foto" });
-    for (let attempt = 0; attempt < 2; attempt++) {
-      await open.press("Enter");
-      const viewer = peer.getByRole("dialog");
-      await expect(viewer.getByRole("img")).toHaveJSProperty("naturalWidth", 320);
-      if (shots) await peer.screenshot({ path: `${shots}/viewer-${info.project.name}.png` });
-      await peer.keyboard.press("Escape");
-      await expect(viewer).toHaveCount(0);
-      await expect(open).toBeFocused();
-    }
+    if (shots) await peer.screenshot({ path: `${shots}/inline-photo-${info.project.name}.png` });
   } finally {
     await peer.close();
   }
 });
 
-test("unsupported and oversized photos keep the draft, an interrupted 10 MB send retries once", async ({
+test("browser images are rasterized locally and QuickTime files work without a MIME hint", async ({
+  page, browser, baseURL,
+}) => {
+  const peer = await browser.newPage({ reducedMotion: "reduce", viewport: page.viewportSize() });
+  try {
+    await meet(page, peer, baseURL!);
+    const file = page.locator('input[type="file"]');
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    await file.setInputFiles({
+      name: "drawing.svg", mimeType: "image/svg+xml",
+      buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="85" height="70"><circle cx="30" cy="30" r="24"/></svg>'),
+    });
+    await expect(page.getByRole("img", { name: "Photo preview" })).toHaveJSProperty("naturalWidth", 85);
+    await send.click();
+    const photo = peer.getByRole("listitem").getByRole("img", { name: "Foto", exact: true });
+    await expect(photo).toHaveJSProperty("naturalWidth", 85);
+    expect(await photo.evaluate(async (image: HTMLImageElement) => (await fetch(image.src)).headers.get("content-type"))).toBe("image/png");
+
+    const clip = execFileSync("ffmpeg", [
+      "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=144x96:rate=10", "-t", "1",
+      "-c:v", "libx264", "-threads", "1", "-movflags", "frag_keyframe+empty_moov", "-f", "mov", "pipe:1",
+    ]);
+    await file.setInputFiles({ name: "clip", mimeType: "application/octet-stream", buffer: clip });
+    await expect(page.getByLabel("Video preview")).toHaveJSProperty("videoWidth", 144);
+    await send.click();
+    const player = peer.getByRole("listitem").locator("video");
+    await expect(player).toHaveJSProperty("videoWidth", 144, { timeout: 15_000 });
+    await peer.getByRole("button", { name: "Reproduzir vídeo" }).click();
+    await expect.poll(() => player.evaluate((node: HTMLVideoElement) => node.currentTime)).toBeGreaterThan(0.1);
+
+    // Even without a MIME hint or a local decoder, a transport stream can
+    // be sent for conversion and played in the recipient's timeline.
+    const transport = execFileSync("ffmpeg", [
+      "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x96:rate=25", "-t", "1",
+      "-c:v", "mpeg2video", "-threads", "1", "-f", "mpegts", "pipe:1",
+    ]);
+    await file.setInputFiles({ name: "capture", mimeType: "application/octet-stream", buffer: transport });
+    await send.click();
+    await expect(player.nth(1)).toHaveJSProperty("videoWidth", 160, { timeout: 15_000 });
+  } finally {
+    await peer.close();
+  }
+});
+
+test("invalid photos keep the draft and a 10 MB photo can retry both upload and inline download", async ({
   page, browser, baseURL,
 }) => {
   test.setTimeout(60_000);
@@ -95,7 +137,7 @@ test("unsupported and oversized photos keep the draft, an interrupted 10 MB send
     const box = page.getByRole("textbox");
     await box.fill("Keep my caption");
     await file.setInputFiles({ ...photoFile, buffer: Buffer.from("not a photo") });
-    await expect(page.getByText(/Choose a valid JPEG/)).toBeVisible();
+    await expect(page.getByText(/Choose a different photo or video/)).toBeVisible();
     const exact = Buffer.alloc(10 * 1024 * 1024);
     photoFile.buffer.copy(exact);
     await file.setInputFiles({ ...photoFile, buffer: Buffer.concat([exact, Buffer.from([0])]) });
@@ -108,14 +150,21 @@ test("unsupported and oversized photos keep the draft, an interrupted 10 MB send
     await expect(peer.getByRole("listitem")).toHaveCount(0);
     fail.resolve();
     await expect(page.getByText("Send failed")).toBeVisible();
+    await peer.route("**/chat/attachments/open", route => route.abort());
     await page.getByRole("button", { name: "Retry send" }).click();
-    for (const guest of [page, peer]) {
-      await expect(guest.getByRole("button", { name: /Open photo|Abrir foto/ })).toBeVisible({ timeout: 15_000 });
-      await expect(guest.getByRole("listitem")).toHaveCount(1);
-      await expect(guest.getByRole("listitem")).toContainText("Keep my caption");
+    const received = peer.getByRole("listitem");
+    await expect(received.getByRole("alert")).toContainText("Não foi possível carregar esta foto", { timeout: 15_000 });
+    await expect(received).toContainText("Keep my caption");
+    await expect(peer.getByRole("dialog")).toHaveCount(0);
+    await peer.unroute("**/chat/attachments/open");
+    await received.getByRole("button", { name: "Tentar novamente" }).press("Enter");
+    for (const [guest, name] of [[page, "Photo"], [peer, "Foto"]] as const) {
+      const message = guest.getByRole("listitem");
+      await expect(message).toHaveCount(1);
+      await expect(message).toContainText("Keep my caption");
+      await expect(message.getByRole("img", { name, exact: true })).toHaveJSProperty("naturalWidth", 320, { timeout: 15_000 });
+      await expect(message.getByRole("alert")).toHaveCount(0);
     }
-    await peer.getByRole("button", { name: "Abrir foto" }).click();
-    await expect(peer.getByRole("dialog").getByRole("img")).toHaveJSProperty("naturalWidth", 320);
   } finally {
     fail.resolve();
     await peer.close();
@@ -128,6 +177,29 @@ function video(path: string, seconds: number) {
     "-c:v", "libvpx", "-threads", "1", "-deadline", "realtime", "-y", path,
   ]);
   return path;
+}
+
+async function fullscreenRoundTrip(frame: Locator, english: boolean, leave: "button" | "escape" | "browser", screenshot?: string) {
+  const page = frame.page();
+  const enter = page.getByRole("button", { name: english ? "Enter fullscreen" : "Entrar em tela cheia", exact: true });
+  const exit = page.getByRole("button", { name: english ? "Exit fullscreen" : "Sair da tela cheia", exact: true });
+  const original = await frame.evaluateHandle(node => node);
+  const width = await frame.evaluate(node => node.clientWidth);
+  await expect(enter).toBeInViewport({ ratio: 1 });
+  await enter.click();
+  await expect(exit).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => frame.evaluate(node => node.clientWidth / innerWidth)).toBeGreaterThan(0.95);
+  await expect(frame).toHaveJSProperty("controls", false);
+  if (screenshot) await page.screenshot({ path: screenshot, animations: "disabled" });
+  if (leave === "browser") {
+    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+    await page.evaluate(() => document.exitFullscreen());
+  } else if (leave === "escape") await page.keyboard.press("Escape");
+  else await exit.click();
+  await expect(enter).toBeInViewport({ ratio: 1 });
+  await expect(frame).toHaveJSProperty("clientWidth", width);
+  expect(await frame.evaluate((node, before) => node === before, original)).toBe(true);
+  await original.dispose();
 }
 
 test("a Guest can remove, retry and replay a video without sharing it with the next partner", async ({
@@ -161,28 +233,49 @@ test("a Guest can remove, retry and replay a video without sharing it with the n
     await expect(page.getByRole("progressbar", { name: "Video" })).toBeVisible();
     interrupted.resolve();
     await page.getByRole("button", { name: "Retry send" }).click();
-    const open = peer.getByRole("button", { name: "Abrir vídeo" });
-    await expect(open).toBeVisible({ timeout: 15_000 });
     for (const person of [page, peer]) {
-      await expect(person.getByRole("listitem")).toHaveCount(1);
-      await expect(person.getByRole("listitem")).toContainText("Test pattern");
+      const message = person.getByRole("listitem");
+      const player = message.locator("video");
+      await expect(player).toHaveJSProperty("videoWidth", 240, { timeout: 15_000 });
+      await expect(player).toBeInViewport();
+      await expect(player).toHaveJSProperty("controls", false);
+      await expect(player).toHaveJSProperty("playsInline", true);
+      await expect(message).toHaveCount(1);
+      await expect(message).toContainText("Test pattern");
+      await expect(message.getByRole("button", { name: person === page ? "Play video" : "Reproduzir vídeo" })).toBeVisible();
+      await expect(message.getByRole("slider")).toBeVisible();
+      await expect(person.getByRole("dialog")).toHaveCount(0);
       expect(await person.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
-    for (let attempt = 0; attempt < 2; attempt++) {
-      await open.press("Enter");
-      const player = peer.getByRole("dialog").locator("video");
-      await expect(player).toHaveJSProperty("videoWidth", 240);
-      await player.evaluate((element: HTMLVideoElement) => element.play());
-      await expect.poll(() => player.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(0.1);
-      if (shots) await peer.screenshot({ path: `${shots}/video-viewer-${info.project.name}.png` });
-      if (!attempt) {
-        await peer.keyboard.press("Escape");
-        await expect(open).toBeFocused();
-      }
-    }
-    await page.getByRole("button", { name: "Next", exact: true }).click();
+    const player = peer.getByRole("listitem").locator("video");
+    const mute = peer.getByRole("button", { name: "Silenciar vídeo" });
+    await mute.click();
+    await peer.getByRole("slider").press("ArrowRight");
+    await expect(player).toHaveJSProperty("currentTime", 0.1);
+    await fullscreenRoundTrip(player, false, "button", shots && `${shots}/inline-fullscreen-${info.project.name}.png`);
     await expect(peer.getByRole("dialog")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Open video" })).toHaveCount(0);
+    await expect(player).toHaveJSProperty("currentTime", 0.1);
+    await expect(player).toHaveJSProperty("paused", true);
+    await expect(player).toHaveJSProperty("muted", true);
+    await peer.getByRole("slider").press("Home");
+    await peer.getByRole("button", { name: "Ativar som do vídeo" }).click();
+    await expect(player).toHaveJSProperty("muted", false);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await peer.getByRole("button", { name: "Reproduzir vídeo" }).press("Space");
+      await expect(player).toHaveJSProperty("paused", false);
+      await expect.poll(() => player.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(0.1);
+      if (!attempt) await expect(player).toHaveJSProperty("ended", true);
+    }
+    if (shots) await peer.screenshot({ path: `${shots}/inline-video-${info.project.name}.png` });
+    await peer.getByRole("button", { name: "Entrar em tela cheia" }).click();
+    await page.getByRole("textbox").fill("Behind the player");
+    await send.click();
+    const covered = page.getByRole("listitem").filter({ hasText: "Behind the player" });
+    await expect(covered.getByRole("img", { name: "Message delivered" })).toBeVisible();
+    await peer.getByRole("button", { name: "Sair da tela cheia" }).click();
+    await expect(covered.getByRole("img", { name: "Message read" })).toBeVisible();
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    for (const person of [page, peer]) await expect(person.getByRole("listitem").locator("video")).toHaveCount(0);
     const next = await browser.newPage({ reducedMotion: "reduce", viewport: page.viewportSize() });
     try {
       await enter(next, baseURL!, "en", "BE", "NL", "text");
@@ -210,7 +303,7 @@ test("video validation identifies the failed limit and preserves the draft", asy
     const box = page.getByRole("textbox");
     await box.fill("Keep my caption");
     await file.setInputFiles({ name: "broken.webm", mimeType: "video/webm", buffer: Buffer.from("bad data") });
-    await expect(page.getByRole("region", { name: "Chat" }).getByRole("alert")).toContainText("MP4");
+    await expect(page.getByRole("region", { name: "Chat" }).getByRole("alert")).toContainText("Choose a different photo or video");
     const large = video(info.outputPath("large.webm"), 1);
     truncateSync(large, 100 * 1024 * 1024 + 1);
     await file.setInputFiles(large);
@@ -245,7 +338,7 @@ test("view-once selection survives a retry and resets on the next attachment", a
     await expect(once).not.toBeChecked();
     await once.press("Space");
     await expect(once).toBeChecked();
-    await expect(page.getByText(/authorized administrator/)).toBeVisible();
+    await expect(page.getByText(/authorized administrator/)).toHaveCount(0);
     const shots = process.env.OLLU_EVIDENCE_DIR;
     if (shots) await page.screenshot({ path: `${shots}/once-preview-${info.project.name}.png` });
     await page.route("**/chat/attachments", (route) => route.abort(), { times: 1 });
@@ -264,55 +357,162 @@ test("view-once selection survives a retry and resets on the next attachment", a
   }
 });
 
+async function expectBlurredPreview(open: Locator) {
+  const preview = open.locator('span[aria-hidden="true"][style*="data:image/webp;base64,"]');
+  await expect(preview).toBeInViewport();
+  await expect(preview).toHaveCSS("filter", /blur\([1-9][\d.]*px\)/);
+  const size = await preview.evaluate(async element => {
+    const image = new Image();
+    image.src = getComputedStyle(element).backgroundImage.match(/data:image\/webp;base64,[\w+/=]+/)![0];
+    await image.decode();
+    return [image.naturalWidth, image.naturalHeight];
+  });
+  expect(size).toEqual([4, 4]);
+}
+
+async function expectProtectedFrame(frame: Locator) {
+  await expect(frame).toHaveJSProperty("draggable", false);
+  await expect(frame).toHaveCSS("pointer-events", "none");
+  const allowed = await frame.evaluate(element => {
+    const options = { bubbles: true, cancelable: true };
+    const events = [
+      new MouseEvent("contextmenu", options),
+      new DragEvent("dragstart", options),
+      new ClipboardEvent("copy", options),
+      new KeyboardEvent("keydown", { ...options, key: "s", ctrlKey: true }),
+      new KeyboardEvent("keydown", { ...options, key: "s", metaKey: true }),
+    ];
+    return events.filter(event => element.dispatchEvent(event)).map(event => event.type);
+  });
+  expect(allowed).toEqual([]);
+}
+
+async function confirmClose(page: Page, name: string) {
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name, exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+}
+
 for (const kind of ["photo", "video"] as const) {
-  test(`a view-once ${kind} survives failed decoding and closes permanently after its first frame`, async ({
-    page, browser, baseURL,
+  test(`a view-once ${kind} allows retries before display and requires confirmation to close afterward`, async ({
+    page, browser, baseURL, isMobile,
   }, info) => {
     test.setTimeout(60_000);
-    const peer = await browser.newPage({ reducedMotion: "reduce", colorScheme: "dark", viewport: page.viewportSize() });
+    const peer = await browser.newPage({
+      reducedMotion: "reduce", colorScheme: "dark", viewport: page.viewportSize(), isMobile, hasTouch: isMobile,
+    });
     try {
       await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
       await meet(page, peer, baseURL!);
       const clip = kind === "video";
-      const sender = clip ? peer : page;
-      const recipient = clip ? page : peer;
-      const file = clip ? video(info.outputPath("once.webm"), 2) : await photo(sender);
+      // Reverse the direction on mobile to cover both languages for each kind.
+      const [sender, recipient] = clip === isMobile ? [page, peer] : [peer, page];
+      const english = recipient === page;
+      const labels = english ? {
+        open: clip ? "Open video once" : "Open photo once",
+        close: clip ? "Close video" : "Close photo",
+        opened: clip ? "Video · Opened" : "Photo · Opened",
+      } : {
+        open: clip ? "Abrir vídeo uma vez" : "Abrir foto uma vez",
+        close: clip ? "Fechar vídeo" : "Fechar foto",
+        opened: clip ? "Vídeo · Já aberto" : "Foto · Já aberta",
+      };
+      const file = clip ? video(info.outputPath("once.webm"), 5) : await photo(sender);
       await sender.locator('input[type="file"]').setInputFiles(file);
-      const once = sender.getByRole("checkbox", { name: clip ? "Visualização única" : "View once" });
+      const once = sender.getByRole("checkbox", { name: english ? "Visualização única" : "View once" });
       await expect(once).not.toBeChecked();
       await once.click();
-      await expect(sender.getByText(clip ? /administrador autorizado/ : /authorized administrator/)).toBeVisible();
+      await expect(sender.getByText(/administrador autorizado|authorized administrator/)).toHaveCount(0);
       const shots = process.env.OLLU_EVIDENCE_DIR;
       if (shots) await sender.screenshot({ path: `${shots}/once-${kind}-preview-${info.project.name}.png` });
-      await sender.getByRole("button", { name: clip ? "Enviar" : "Send", exact: true }).click();
-      const open = recipient.getByRole("button", { name: clip ? "Open video once" : "Abrir foto uma vez" });
+      const requests: string[] = [];
+      for (const guest of [sender, recipient]) {
+        guest.on("request", request => {
+          if (request.method() === "POST" && /\/chat\/attachments\/(reserve|open)$/.test(request.url())) {
+            requests.push(request.url());
+          }
+        });
+      }
+      await sender.getByRole("button", { name: english ? "Enviar" : "Send", exact: true }).click();
+      const open = recipient.getByRole("button", { name: labels.open, exact: true });
       await expect(open).toBeVisible();
       await expect(sender.getByRole("listitem").getByRole("button")).toHaveCount(0);
       await expect(recipient.getByRole("listitem").locator("img,video")).toHaveCount(0);
       await recipient.bringToFront();
-      await expect(sender.getByRole("img", { name: clip ? /Mensagem lida/ : /Message read/ })).toBeVisible();
+      await expect(sender.getByRole("img", { name: english ? "Mensagem lida" : "Message read" })).toBeVisible();
+      await expectBlurredPreview(open);
+      if (shots) await recipient.screenshot({ path: `${shots}/once-${kind}-blurred-${info.project.name}.png` });
+      expect(requests).toHaveLength(0);
 
       // Keep the real server reservation, response size and MIME type. Only decoding fails.
       await recipient.route("**/chat/attachments/open", async (route) => {
         const response = await route.fetch();
         expect(response.status()).toBe(200);
         await route.fulfill({ response, body: Buffer.alloc((await response.body()).length) });
-      }, { times: 1 });
+      }, { times: 2 });
       await open.press("Enter");
       const viewer = recipient.getByRole("dialog");
-      await viewer.getByRole("button", { name: clip ? "Try again" : "Tentar novamente" }).click({ timeout: 5_000 });
+      const retry = viewer.getByRole("button", { name: english ? "Try again" : "Tentar novamente" });
+      await expect(retry).toBeVisible();
+      await recipient.keyboard.press("Escape");
+      await expect(viewer).toHaveCount(0);
+      await expect(open).toBeFocused();
+      await open.press("Enter");
+      await retry.click({ timeout: 5_000 });
       const frame = viewer.locator(clip ? "video" : "img");
       await expect(frame).toBeVisible();
       await expect(frame).toHaveJSProperty(clip ? "videoWidth" : "naturalWidth", clip ? 240 : 320);
+      await expectProtectedFrame(frame);
+      const src = await frame.getAttribute("src");
+      const beforeClose = requests.length;
+      expect(beforeClose).toBeGreaterThan(0);
       if (clip) {
-        await frame.evaluate((element: HTMLVideoElement) => element.play());
-        await expect.poll(() => frame.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(0.1);
+        await expect(frame).toHaveJSProperty("controls", false);
+        await expect(frame).toHaveAttribute("controlsList", /\bnodownload\b/);
+        await expect(frame).toHaveJSProperty("disablePictureInPicture", true);
+        await expect(frame).toHaveJSProperty("disableRemotePlayback", true);
+        await viewer.getByRole("slider").press("ArrowRight");
+        await expect(frame).toHaveJSProperty("currentTime", 0.1);
+        await fullscreenRoundTrip(frame, english, "button", shots && `${shots}/once-fullscreen-${info.project.name}.png`);
+        await fullscreenRoundTrip(frame, english, "browser");
+        await expect(frame).toHaveJSProperty("currentTime", 0.1);
+        await expect(frame).toHaveAttribute("src", src!);
+        // With no native fullscreen, Escape must return to the open viewer.
+        await recipient.evaluate(() => {
+          Object.defineProperty(Element.prototype, "requestFullscreen", { configurable: true, value: undefined });
+        });
+        const play = viewer.getByRole("button", { name: english ? "Play video" : "Reproduzir vídeo" });
+        if (isMobile) await play.tap();
+        else await play.press("Enter");
+        await expect.poll(() => frame.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(0.2);
+        await fullscreenRoundTrip(frame, english, "escape");
+        await expect(frame).toHaveJSProperty("paused", false);
+        await expect(frame).toHaveAttribute("src", src!);
+        await expectProtectedFrame(frame);
+        expect(requests).toHaveLength(beforeClose);
       }
       if (shots) await recipient.screenshot({ path: `${shots}/once-${kind}-viewer-${info.project.name}.png` });
+      const keep = recipient.getByRole("button", { name: english ? "Keep viewing" : "Continuar vendo" });
+      const confirmation = recipient.getByRole("dialog").filter({ has: keep });
       await recipient.keyboard.press("Escape");
-      await expect(viewer).toHaveCount(0);
+      await expect(confirmation).toContainText(english ? /open.*again/i : /abrir.*(novo|novamente)/i);
+      if (shots) await recipient.screenshot({ path: `${shots}/once-${kind}-confirm-${info.project.name}.png` });
+      await keep.click();
+      await expect(frame).toBeVisible();
+      await expect(frame).toHaveAttribute("src", src!);
+      if (clip) await expect(frame).toHaveJSProperty("paused", true);
+      await viewer.getByRole("button", { name: english ? "Close" : "Fechar", exact: true }).click();
+      await expect(keep).toBeFocused();
+      await recipient.keyboard.press("Escape");
+      await expect(frame).toBeVisible();
+      await expect(frame).toHaveAttribute("src", src!);
+      if (isMobile) await recipient.touchscreen.tap(5, 5);
+      else await recipient.mouse.click(5, 5);
+      await expect(confirmation).toBeVisible();
+      await confirmClose(recipient, labels.close);
+      expect(requests).toHaveLength(beforeClose);
       await expect(open).toHaveCount(0);
-      await expect(recipient.getByText(clip ? /Video · Opened/ : /Foto · Já aberta/)).toBeFocused();
+      await expect(recipient.getByText(labels.opened)).toBeFocused();
       await expect(sender.getByRole("listitem").getByRole("button")).toHaveCount(0);
     } finally {
       await peer.close();
@@ -345,6 +545,7 @@ test("closing a view-once photo while loading permits retry, then Next removes i
     const viewer = peer.getByRole("dialog");
     await expect(viewer.getByRole("status")).toBeVisible();
     await peer.keyboard.press("Escape");
+    await expect(viewer).toHaveCount(0);
     await expect(open).toBeFocused();
     await open.press("Enter");
     await expect(viewer.getByRole("img")).toBeVisible();
@@ -388,6 +589,7 @@ test("closing after the API authorizes a first frame but before display permits 
     await open.press("Enter");
     await expect(viewer.getByRole("img")).toBeVisible();
     await peer.keyboard.press("Escape");
+    await confirmClose(peer, "Fechar foto");
     await expect(peer.getByText(/Foto · Já aberta/)).toBeVisible();
     await expect(open).toHaveCount(0);
   } finally {
@@ -420,6 +622,7 @@ test("losing both outgoing display confirmations cannot reopen a photo after tab
     await expect(page.getByRole("dialog").getByRole("img")).toBeVisible();
     await expect.poll(() => dropped).toBe(2);
     await page.keyboard.press("Escape");
+    await confirmClose(page, "Fechar foto");
     const tab = await context.newPage();
     await tab.goto("/pt-br");
     await tab.getByRole("button", { name: "Assumir controle" }).click();
@@ -479,7 +682,7 @@ test("a lost display acknowledgment recovers the same photo once and reconnectin
   }
 });
 
-callTest("collapsing a Voice chat closes the view-once viewer and expanding it cannot restore the photo", async ({
+callTest("resizing a Voice chat keeps the photo open until the Guest confirms closing it", async ({
   page, browser, baseURL,
 }) => {
   const wide = { width: 1100, height: 820 };
@@ -504,8 +707,12 @@ callTest("collapsing a Voice chat closes the view-once viewer and expanding it c
     await open.click();
     const viewer = page.getByRole("dialog");
     await expect(viewer.getByRole("img")).toBeVisible();
+    const src = await viewer.getByRole("img").getAttribute("src");
     await page.setViewportSize({ width: 320, height: 720 });
-    await expect(viewer).toHaveCount(0);
+    await expect(viewer.getByRole("img")).toBeInViewport();
+    await expect(viewer.getByRole("img")).toHaveAttribute("src", src!);
+    await page.keyboard.press("Escape");
+    await confirmClose(page, "Close photo");
     await page.getByRole("button", { name: /^Show chat/ }).click();
     await expect(page.getByText(/Photo · Opened/)).toBeVisible();
     await expect(viewer).toHaveCount(0);
@@ -542,9 +749,8 @@ for (const mode of ["voice", "video"] as const) {
           await sender.locator('input[type="file"]').setInputFiles(await photo(sender));
           const once = sender.getByRole("checkbox", { name: /View once|Visualização única/ });
           await select(once);
-          const notice = sender.getByText(/authorized administrator|administrador autorizado/);
-          await notice.scrollIntoViewIfNeeded();
-          await expect(notice).toBeInViewport();
+          await expect(once).toBeChecked();
+          await expect(sender.getByText(/authorized administrator|administrador autorizado/)).toHaveCount(0);
           const send = sender.getByRole("button", { name: /^(Send|Enviar)$/ });
           await expect(send).toBeInViewport({ ratio: 1 });
           await select(send);

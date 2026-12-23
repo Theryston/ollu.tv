@@ -32,6 +32,8 @@ The [media stack](docs/local-recording.md) starts LiveKit, Egress, the recording
 
 For later sessions, `nub run db:up` starts PostgreSQL and Redis and applies pending migrations to the configured `DATABASE_URL`. Use the local URLs from the API example for development. Run `nub run media:up`, then `nub run dev` to start Next.js and NestJS with automatic reload.
 
+The recording template loads its scripts at startup. After changing them, wait for all local calls and recording jobs to finish. Run `docker compose -f compose.media.yaml up -d --no-deps --force-recreate --wait template egress` to reload both services together.
+
 | Service | Local address |
 | --- | --- |
 | Web | `http://127.0.0.1:3000` |
@@ -49,7 +51,11 @@ The [API configuration](apps/api/src/config/config.module.ts) validates the data
 
 ### Open the development build on another device
 
-Use the HTTP launcher below for the interface. For a synthetic call on a phone, follow the [phone setup](docs/local-recording.md#connections-and-phones). The phone needs trusted HTTPS for the web app and API, secure WebSockets for signaling and a reachable WebRTC media path. Keep storage, databases and recorder checks private.
+**Android over USB.** Start the local services above, enable USB debugging and authorize the computer on the phone. With `adb` on your path, run `nub run dev:adb` in a second terminal. Open [localhost](http://localhost:3000/) in Chrome on Android. Run the command again after reconnecting the device. Set `ANDROID_SERIAL` to select a device if more than one is connected.
+
+The [ADB script](scripts/dev-adb.sh) maps four TCP ports to the same ports on the computer. The web app and API use 3000 and 3001. Those two ports alone let Guests match and chat, but calls also need 17880 for LiveKit signaling and 17881 for WebRTC over TCP. ADB does not forward UDP. Keep storage, databases and recorder checks private.
+
+**Over the local network.** Use the HTTP launcher below for the interface. For a synthetic call over the network, follow the [phone setup](docs/local-recording.md#connections-and-phones). The phone needs trusted HTTPS for the web app and API, secure WebSockets for signaling and a reachable WebRTC media path.
 
 On Linux with `iproute2` and `socat`, set `LOCAL_LAN_IP` in `apps/api/.env` to the computer's private IPv4 address. Keep the default loopback hosts and ports. Run `nub run dev:lan` from the repository root in place of `nub run dev`. Open the printed URL on a device on the same network. Allow TCP ports 3000 and 3001 only from that network.
 
@@ -191,15 +197,28 @@ Use the two independent browser profiles above and choose the same Mode. The con
 
 A single check means saved in PostgreSQL, two mean delivered and two highlighted checks mean read. **Retry send** reuses the original identifier in the same Conversation. **Next** and **Leave** discard the local draft. To exercise two Guests against the local test services, run `nub run test:browser chat.acceptance.ts`.
 
-Choose **Attach a photo or video** to preview one file and optionally add a caption. Each selection starts with regular sharing. Either participant can reopen a regular file while controlling that Conversation. **View once** allows one recipient opening and prevents the sender from reopening the file. [View-once Media](docs/product-overview.md#chat) stays in private Conversation History. A canceled or failed load before display releases the opening. The browser confirms a displayed frame on that same exclusive opening. Lost responses can be retried without downloading the file again.
+Choose **Attach a photo or video** to preview one file and optionally add a caption. Each selection starts with regular sharing. Both participants see regular photos and play regular videos directly in chat.
 
-The API decodes JPEG, PNG or WebP photos up to 10 MB (10,485,760 bytes) and H.264 MP4 or VP8/VP9 WebM videos up to 100 MB (104,857,600 bytes) and two minutes. Limits are inclusive. Allow memory for each upload and one private temporary file per incoming video while the API checks the decoded timeline. Playback uses the browser's native codecs. Pending object keys are registered before upload. The message transaction claims the key, and a background worker retries cleanup of abandoned uploads.
+The player in chat and the View-once viewer share play, pause, seek, mute and fullscreen controls. Leaving fullscreen returns to the same video with its playback position and sound setting intact. For **View once**, the dialog stays open and the same viewing session continues.
+
+**View once** allows one recipient opening and prevents the sender from reopening the file. The API generates a blurred 4 × 4 WebP from the photo or first video frame. Only the recipient gets this preview before opening. Run `nub run db:migrate` to add the nullable preview column. Earlier attachments use a generic background. The original stays private until the recipient requests it. A canceled or failed load before display releases the opening. The browser confirms a displayed frame on that same exclusive opening. Lost responses can be retried without downloading the file again.
+
+After display the viewer asks before closing and disables common save, drag and long-press actions. A browser cannot prevent screen capture or extraction of bytes already delivered to the device. [View-once Media](docs/product-overview.md#chat) stays in private Conversation History.
+
+The composer checks file signatures to handle missing or inaccurate MIME types. The API validates the decoded content.
+
+- **Photos** can be up to 10 MB (10,485,760 bytes) and 64 million decoded pixels. The API accepts JPEG, PNG, WebP, GIF and AVIF. Animated GIF and WebP retain their frames. For other images the browser can render, including SVG, the composer uploads a still PNG or WebP within the same size limit.
+- **Videos** can be up to 100 MB (104,857,600 bytes) and two minutes. Compatible H.264 MP4 and VP8 or VP9 WebM files keep their original encoding. The API can convert other supported files, including QuickTime, Matroska, AVI and Ogg video, to H.264 MP4 with AAC when audio is present. Conversion limits each side to 1,280 pixels and the frame rate to 30 fps. For recognized videos without a local preview, the composer offers conversion on send. Support depends on [container detection](apps/api/src/modules/chat/video.ts), installed FFmpeg codecs and the receiving browser.
+
+Allow memory for each upload and private temporary space for the source video and any converted file. Pending object keys are registered before upload. The message transaction claims the key, and a background worker retries cleanup of abandoned uploads.
 
 ### Recorded calls
 
-Use the [two-Guest acceptance checks](docs/conversation-acceptance.md) for Voice and Video. Both browsers join LiveKit with receive-only access. During **Preparing recording**, the app can request permission and show a local preview. It uses silence or black frames until Egress confirms playback of the corresponding tracks. **Recording** indicates an active call. Muting the microphone ends its current capture. Unmuting requests a fresh source so buffered samples from the muted interval cannot play. Muting sound affects local playback only.
+Use the [two-Guest acceptance checks](docs/conversation-acceptance.md) for Voice and Video. Both browsers join LiveKit with receive-only access. The app can request permission and show a local preview during setup. It sends silence or black frames until Egress confirms playback of the corresponding tracks. The call timer shows connected time only. The recording disclosure stays in the entry prompt and **Safety**.
 
-**Recording paused** indicates that transmission and the timer have stopped. Chat stays available during recorder recovery. After 30 seconds either Guest can choose **Try call again**. A Match interruption shows **Reconnecting** for up to 15 seconds and suspends sends. The draft remains editable. [Recovery and control transfer](docs/product-overview.md#calls-and-recovery) preserve the Conversation and accumulated call time.
+Use the arrows beside the microphone and speaker to check the selected devices, choose another available device or return to **System default**. If the browser suspends microphone startup after restoring a tab, choose **Enable call audio**. If the browser cannot route playback, choose the output in system settings. **Next** keeps these choices and **Leave** resets them. Muting the microphone ends its current capture. Unmuting requests a fresh source. Muting sound affects local playback only. The app requests mono 48 kHz input with echo cancellation enabled and automatic gain, noise suppression and voice isolation disabled. The browser and hardware determine the actual settings.
+
+Recorder failure pauses transmission and the timer. Chat stays available during recorder recovery. After 30 seconds either Guest can choose **Try call again**. A Match interruption shows **Reconnecting** for up to 15 seconds and suspends sends. The draft remains editable. [Recovery and control transfer](docs/product-overview.md#calls-and-recovery) preserve the Conversation and accumulated call time.
 
 Voice saves Ogg/Opus audio. Video saves a side-by-side 1280 × 720 H.264/AAC MP4 without chat. Each transport room has its own private recording portion. When the Conversation ends and all portions settle, the API links one final Video file in `video_recordings`. It reuses a single portion or assembles several with FFmpeg. Allow private temporary disk space for the original portions and final MP4. PostgreSQL retains the original attempts and their status. Late provider and storage results remain pending with backoff.
 

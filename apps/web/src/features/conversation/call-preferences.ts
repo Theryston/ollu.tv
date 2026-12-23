@@ -2,7 +2,8 @@
 // Device errors, pending permissions and playback failures belong to one call.
 const controls = ["microphone", "sound", "camera"] as const;
 type Control = (typeof controls)[number];
-type Preference = Control | "facing";
+export type AudioDeviceKind = "audioinput" | "audiooutput";
+type Preference = Control | "facing" | AudioDeviceKind;
 export type Facing = "user" | "environment";
 const unsaved = new Map<Preference, string | null>();
 
@@ -42,7 +43,17 @@ export function setPreferredCamera(side: Facing) {
   write("facing", side === "environment" ? side : null);
 }
 
+export function preferredAudioDevice(kind: AudioDeviceKind) {
+  return read(kind) || "";
+}
+
+export function setPreferredAudioDevice(kind: AudioDeviceKind, deviceId: string) {
+  write(kind, deviceId || null);
+}
+
 export function resetCallPreferences() {
   setPreferredCamera("user");
+  setPreferredAudioDevice("audioinput", "");
+  setPreferredAudioDevice("audiooutput", "");
   for (const control of controls) setDisabled(control, false);
 }

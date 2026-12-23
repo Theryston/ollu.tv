@@ -72,7 +72,9 @@ Keep [S3 Block Public Access](https://docs.aws.amazon.com/AmazonS3/latest/usergu
 
 All published ports bind to loopback. LiveKit signaling uses TCP 17880, ICE uses UDP 17882 with TCP 17881 as fallback, and only the API needs TCP 17883 for readiness. The recording template, media Redis and Egress need no inbound LAN access.
 
-Use a trusted private test network for a separate synthetic phone check.
+On Android over USB, [run `nub run dev:adb`](../README.md#open-the-development-build-on-another-device) to forward the app, API, LiveKit signaling and ICE TCP ports. Use the default loopback addresses. This path does not exercise UDP or LAN connectivity.
+
+For a separate synthetic phone check over a trusted private network, follow these steps.
 
 1. Use a private DNS name and a certificate trusted by the phone for web, API and signaling. Terminate TLS with an HTTPS reverse proxy, including WebSocket upgrades for Socket.IO and LiveKit. Use a matching HTTPS `WEB_ORIGIN` and `NEXT_PUBLIC_API_URL` and return a `wss://` signaling URL. Verify `window.isSecureContext` on the phone. The ordinary HTTP LAN launcher alone cannot supply the [secure context](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia) required for device APIs.
 2. In that test setup only, advertise the host's reachable private address as LiveKit's RTC node IP, preserve connectivity from the recorder, and forward the ICE ports above only from the test subnet. HTTPS proxies carry signaling, while WebRTC needs a reachable media path. See [LiveKit deployment](https://docs.livekit.io/transport/self-hosting/deployment/) and [firewall requirements](https://docs.livekit.io/transport/self-hosting/ports-firewall/) for TURN on restricted networks.

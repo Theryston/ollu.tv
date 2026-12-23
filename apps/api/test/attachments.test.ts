@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomUUID, randomUUIDv7 } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { before, test } from "node:test";
-import { chatSendReplySchema, reservedOpeningSchema } from "@ollu/contracts";
+import sharp from "sharp";
+import { chatMessageSchema, chatSendReplySchema, reservedOpeningSchema } from "@ollu/contracts";
 import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import { AppConfig } from "../src/config/config.module.js";
 import { openTab, player } from "./match-client.js";
@@ -104,10 +105,16 @@ test("a failed first frame can retry, but an old attempt cannot release or displ
   const id = await sendOnce(owner, video(1));
   const read = await peer.socket.timeout(3_000).emitWithAck("chat:receipt", { ...peer.scope, receipt: "read", ids: [id] });
   assert.deepEqual(read, { ok: true });
+  const beforeOpening = await peer.history();
+  assert.ok(beforeOpening.ok);
+  const pixels = await previewPixels(beforeOpening.messages[0]?.attachment?.preview);
+  // Only the first video frame is orange.
+  assert.ok(pixels[0]! > 220 && pixels[1]! > 120 && pixels[2]! < 30);
   const first = await reserve(peer, id);
   assert.equal((await finish(peer, id, first, "display")).status, 403);
   assert.equal((await open(peer, id, first)).status, 200);
   assert.equal((await finish(peer, id, first, "release")).status, 200);
+  assert.deepEqual(await peer.history(), beforeOpening);
   const retry = await reserve(peer, id);
   assert.notEqual(retry, first);
   assert.equal((await open(peer, id, first)).status, 403);
@@ -134,6 +141,7 @@ test("a failed first frame can retry, but an old attempt cannot release or displ
   assert.ok(history.ok);
   const attachment = history.messages[0]?.attachment;
   assert.ok(attachment?.viewOnce && attachment.opened);
+  assert.equal(attachment.preview, undefined);
 });
 
 test("a transferred controller can replace an unfinished attempt but cannot reopen displayed media", async (context) => {
@@ -162,25 +170,64 @@ test("a transferred controller can replace an unfinished attempt but cannot reop
   assert.equal((await finish(current, id, next, "display")).status, 403);
 });
 
-test("a view-once send stays labeled in history and denies the sender access even on retry", async (context) => {
+async function previewPixels(preview: string | undefined) {
+  const prefix = "data:image/webp;base64,";
+  assert.ok(preview && preview.startsWith(prefix) && preview.length <= 256);
+  const image = sharp(Buffer.from(preview.slice(prefix.length), "base64"));
+  const { format, width, height, hasAlpha, exif, icc, xmp } = await image.metadata();
+  assert.deepEqual([format, width, height, hasAlpha, exif, icc, xmp], ["webp", 4, 4, false, undefined, undefined, undefined]);
+  return image.raw().toBuffer();
+}
+
+test("chat contracts allow legacy attachments and restrict previews to unopened View-once Media from the partner", async () => {
+  const attachment = { type: "image/png", bytes: 512, viewOnce: true };
+  const message = {
+    id: randomUUIDv7(), conversationId: randomUUIDv7(), sequence: 1, receipt: "saved",
+    text: "", createdAt: new Date().toISOString(), from: "partner", attachment,
+  };
+  assert.deepEqual(chatMessageSchema.parse(message), message);
+  const webp = async (size: number) => {
+    const data = await sharp({ create: { width: size, height: size, channels: 3, background: "green" } }).webp().toBuffer();
+    return `data:image/webp;base64,${data.toString("base64")}`;
+  };
+  const preview = await webp(4);
+  const withPreview = { ...message, attachment: { ...attachment, preview } };
+  assert.deepEqual(chatMessageSchema.parse(withPreview), withPreview);
+  assert.equal(chatMessageSchema.safeParse({ ...withPreview, from: "self", clientId: randomUUID() }).success, false);
+  for (const invalid of [
+    { viewOnce: undefined }, { opened: true }, { preview: "https://example.org/image.webp" },
+    { preview: "data:image/webp;base64,UklGRg==" }, { preview: await webp(100) },
+    { preview: preview + "A".repeat(256) }, { preview: "data:image/png;base64," + png.toString("base64") },
+  ]) {
+    assert.equal(chatMessageSchema.safeParse({ ...message, attachment: { ...withPreview.attachment, ...invalid } }).success, false);
+  }
+});
+
+test("a view-once photo only gives its recipient a tiny preview, even on sender retry", async (context) => {
   const [owner, peer] = await pair(context);
   assert.ok(owner && peer);
+  const photo = await sharp({ create: { width: 120, height: 80, channels: 3, background: "blue" } })
+    .withMetadata().png().toBuffer();
   const clientId = randomUUID();
-  const response = await upload(owner, clientId, [png], true);
+  const response = await upload(owner, clientId, [photo], true);
   assert.equal(response.status, 200);
   const saved = chatSendReplySchema.parse(await response.json());
   assert.ok(saved.ok);
-  assert.equal(saved.message.attachment?.viewOnce, true);
+  assert.deepEqual(saved.message.attachment, { type: "image/png", bytes: photo.length, viewOnce: true });
   assert.equal((await open(owner, saved.message.id)).status, 403);
   assert.equal((await open(peer, saved.message.id)).status, 403);
-  assert.equal((await upload(owner, clientId)).status, 400);
-  const retry = await upload(owner, clientId, [png], true);
+  assert.equal((await upload(owner, clientId, [photo])).status, 400);
+  const retry = await upload(owner, clientId, [photo], true);
   assert.deepEqual(chatSendReplySchema.parse(await retry.json()), saved);
-  for (const guest of [owner, peer]) {
-    const history = await guest.history();
-    assert.ok(history.ok && history.messages.length === 1);
-    assert.deepEqual(history.messages[0]?.attachment, saved.message.attachment);
-  }
+  const sent = await owner.history();
+  assert.ok(sent.ok && sent.messages.length === 1);
+  assert.deepEqual(sent.messages[0]?.attachment, saved.message.attachment);
+  const received = await peer.history();
+  assert.ok(received.ok && received.messages.length === 1);
+  const attachment = received.messages[0]?.attachment;
+  const pixels = await previewPixels(attachment?.preview);
+  assert.ok(pixels[2]! > 220 && pixels[0]! < 30 && pixels[1]! < 30);
+  assert.deepEqual(attachment, { ...saved.message.attachment, preview: attachment?.preview });
 });
 
 test("a private photo is part of the message and both participants can reopen it", async (context) => {
@@ -296,7 +343,7 @@ test("Next invalidates the original upload scope and keeps the old photo out of 
 
 function video(seconds: number) {
   return execFileSync("ffmpeg", [
-    "-v", "error", "-f", "lavfi", "-i", "color=c=orange:size=96x64:rate=10",
+    "-v", "error", "-f", "lavfi", "-i", "color=c=blue:size=96x64:rate=10,drawbox=color=orange:t=fill:enable=not(n)",
     "-t", String(seconds), "-c:v", "libvpx", "-threads", "1", "-f", "webm", "pipe:1",
   ]);
 }
@@ -329,11 +376,34 @@ test("a regular video is identified by its content, saved once and playable agai
   assert.equal((await open(peer, id)).status, 403);
 });
 
+test("retrying a converted clip returns the same playable video with its audio", async (context) => {
+  const [owner, peer] = await pair(context);
+  assert.ok(owner && peer);
+  const source = execFileSync("ffmpeg", [
+    "-v", "error", "-f", "lavfi", "-i", "color=c=blue:size=96x64:rate=10", "-f", "lavfi", "-i", "sine=frequency=440",
+    "-t", "1", "-c:v", "mpeg4", "-threads", "1", "-c:a", "pcm_s16le", "-f", "matroska", "pipe:1",
+  ]);
+  const clientId = randomUUID();
+  const response = await upload(owner, clientId, [source]);
+  assert.equal(response.status, 200);
+  const saved = chatSendReplySchema.parse(await response.json());
+  assert.ok(saved.ok);
+  const retry = await upload(owner, clientId, [source]);
+  assert.deepEqual(chatSendReplySchema.parse(await retry.json()), saved);
+  const result = await open(peer, saved.message.id);
+  const data = Buffer.from(await result.arrayBuffer());
+  assert.deepEqual(saved.message.attachment, { type: "video/mp4", bytes: data.length });
+  const codecs = execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_name", "-of", "csv=p=0", "pipe:0"],
+    { input: data, encoding: "utf8" });
+  assert.deepEqual(codecs.trim().split("\n"), ["h264", "aac"]);
+});
+
 test("an extra frame exceeds the two-minute limit, even when the file is small", async (context) => {
   const [owner, peer] = await pair(context);
   assert.ok(owner && peer);
   const tooLong = await upload(owner, randomUUID(), [video(120.1)]);
   assert.equal(tooLong.status, 422);
+  assert.equal((await upload(owner, randomUUID(), [video(120.1)], true)).status, 422);
   assert.deepEqual(await peer.history(), { ok: true, messages: [], more: false });
   const exact = await upload(owner, randomUUID(), [video(120)]);
   assert.equal(exact.status, 200);

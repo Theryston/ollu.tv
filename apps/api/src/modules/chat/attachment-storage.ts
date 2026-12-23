@@ -15,13 +15,14 @@ export class AttachmentStorage implements OnModuleDestroy {
     this.bucket = config.storage.bucket;
   }
 
-  async store(key: string, type: ChatAttachment["type"], data: Buffer): Promise<Attachment> {
+  async store(key: string, type: ChatAttachment["type"], data: Buffer, source: Buffer = data): Promise<Attachment> {
     await this.client.send(new PutObjectCommand({
       Bucket: this.bucket, Key: key, Body: data, ContentType: type, CacheControl: "private, no-store",
     }), { abortSignal: AbortSignal.timeout(120_000) });
     return {
       attachmentKey: key, attachmentType: type, attachmentBytes: data.length,
-      attachmentDigest: createHash("sha256").update(data).digest("hex"),
+      // A retry is identified by the upload, even when the encoder produces different bytes.
+      attachmentDigest: createHash("sha256").update(source).digest("hex"),
     };
   }
 

@@ -70,9 +70,12 @@ for (const mode of ["voice", "video"] as const) {
       await send.click();
       await expect(peer.getByRole("listitem")).toContainText("First message");
       await draft.fill("Still here");
-      const live = page.getByText("Recording", { exact: true });
+      const live = page.locator('[data-call-stage][data-call-state="active"]');
       await expect(live).toBeVisible({ timeout: 30_000 });
       await Promise.all([expect.poll(() => hears(page, 880)).toBe(true), expect.poll(() => hears(peer, 440)).toBe(true)]);
+      // Measure sustained audio from reception, just as we do after recovery.
+      // The room clock can already be running when the first tones arrive.
+      const audible = await elapsed(page);
       if (video) {
         await Promise.all([expectMotion(page, "blue"), expectMotion(peer, "red")]);
         await page.getByRole("button", { name: "Switch to rear camera" }).click();
@@ -80,7 +83,8 @@ for (const mode of ["voice", "video"] as const) {
         await peer.getByRole("button", { name: "Desligar câmera" }).click();
         await expect(page.locator("[data-call-stage] > video")).toHaveCount(0);
       }
-      await expect.poll(() => elapsed(page), { timeout: 8_000 }).toBeGreaterThanOrEqual(3);
+      await expect.poll(() => elapsed(page), { timeout: 8_000 }).toBeGreaterThanOrEqual(audible + 3);
+      await Promise.all([expect.poll(() => hears(page, 880)).toBe(true), expect.poll(() => hears(peer, 440)).toBe(true)]);
       await page.getByRole("button", { name: "Mute microphone" }).click();
       await page.getByRole("button", { name: "Mute sound" }).click();
       await expect(peer.getByText("Microfone da outra pessoa silenciado")).toBeVisible();
@@ -90,9 +94,10 @@ for (const mode of ["voice", "video"] as const) {
       await expect(peer.getByRole("heading", { name: "Reconectando" })).toBeVisible();
       const paused = await elapsed(page);
       expect(paused).toBeGreaterThanOrEqual(before);
-      await expect(page.getByText("Recording paused", { exact: true })).toBeVisible();
-      await expect(peer.getByText("Gravação pausada", { exact: true })).toBeVisible();
+      await expect(page.locator('[data-call-stage][data-call-state="interrupted"]')).toBeVisible();
+      await expect(peer.locator('[data-call-stage][data-call-state="interrupted"]')).toBeVisible();
       for (const guest of [page, peer]) {
+        await expect(guest.locator("[data-call-stage]")).not.toContainText(/Connecting…|Conectando…/);
         await expect(guest.locator("audio, video")).toHaveCount(0);
         if (video) await expect.poll(() => guest.evaluate(() => window.syntheticCamera?.readyState)).toBe("ended");
         await expect.poll(() => guest.evaluate(() => window.syntheticMic?.readyState)).toBe("ended");

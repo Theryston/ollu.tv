@@ -21,6 +21,7 @@
     "db:migrate": "nub run --filter @ollu/api db:migrate",
     "dev": "turbo run dev",
     "dev:lan": "bash scripts/dev-lan.sh",
+    "dev:adb": "bash scripts/dev-adb.sh",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",

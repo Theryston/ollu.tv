@@ -80,6 +80,14 @@ Reveal the Conversation from the confirmed destination. Keep the logo visible an
 
 Text keeps the chat open. In Voice and Video, show the chat alongside the call on wide screens. Start with the chat closed on phones and use a single toggle in the call controls. Animate the panel and call frame together, skipping motion when requested. Keep the controls reachable while the panel is open.
 
+While the on-screen keyboard is open, keep the composer just above it and hide the bottom action bar. Restore the bar when the keyboard retracts. Use the caret and the composer border to show focus without outlining the text area.
+
+Show regular photos and videos inside message bubbles. Use the same [video player](src/features/conversation/attachment-video.tsx) in chat and in the View-once dialog. Keep play and pause on the picture, with a seek bar, elapsed time, duration, mute and fullscreen controls below it. Keep the controls visible in fullscreen. The exit button, Escape and browser exit return to the same player at its current position. Leave the View-once dialog open throughout the transition.
+
+For View-once Media, put a labeled action over a heavily blurred preview. Open the original in a dialog only on request. Once the first frame is visible, ask before closing and focus the option to keep viewing. After confirmation, replace the preview with an opened label.
+
+In Voice and Video, show elapsed call time without a recording badge or status label. Keep the disclosure in the entry prompt and **Safety**. Give the microphone and speaker separate arrows for device selection. Opening a menu or changing a device must preserve mute. Mark the current choice, include **System default** and direct Guests to system settings when the browser cannot select an output.
+
 In Video, keep the self view inside the other person's frame. Snap it to the nearest corner after dragging and keep that corner when the frame resizes. Support taps and arrow keys. Move the timer and location out of its way.
 
 ## Interaction patterns

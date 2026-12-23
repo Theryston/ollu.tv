@@ -25,8 +25,8 @@ test("Voice preserves the 30-second recorder deadline across Match recovery and 
     await expect.poll(async () => (await recordings())[0]?.room_sid, { intervals: [50], timeout: 10_000 }).toBeTruthy();
     const [initial] = await recordings();
     release = await holdReadiness(initial!.room_sid!);
-    await expect(page.getByText("Recording paused", { exact: true })).toBeVisible({ timeout: 20_000 });
-    await expect(peer.getByText("Gravação pausada", { exact: true })).toBeVisible();
+    await expect(page.locator('[data-call-stage][data-call-state="interrupted"]')).toBeVisible({ timeout: 20_000 });
+    await expect(peer.locator('[data-call-stage][data-call-state="interrupted"]')).toBeVisible();
     for (const guest of [page, peer]) {
       await expect(guest.getByRole("timer")).toHaveText("00:00");
       await expect(guest.locator("audio")).toHaveCount(0);
@@ -78,8 +78,8 @@ test("Voice preserves the 30-second recorder deadline across Match recovery and 
     expect(await tab.evaluate(() => !!window.syntheticMic)).toBe(false);
     expect(await recordings()).toHaveLength(1);
     await Promise.all([resume.press("Enter"), again.press("Space")]);
-    await expect(tab.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
-    await expect(peer.getByText("Gravando", { exact: true })).toBeVisible();
+    await expect(tab.locator('[data-call-stage][data-call-state="active"]')).toBeVisible({ timeout: 30_000 });
+    await expect(peer.locator('[data-call-stage][data-call-state="active"]')).toBeVisible();
     await Promise.all([expect.poll(() => hears(tab, 880)).toBe(true), expect.poll(() => hears(peer, 440)).toBe(true)]);
     await expect(peer.getByRole("listitem")).toContainText("Chat during startup");
     await expect(tab.getByRole("timer")).toHaveText(/00:0[3-9]/);

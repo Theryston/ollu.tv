@@ -16,6 +16,7 @@ export const messages = pgTable("messages", {
   attachmentType: text("attachment_type").$type<ChatAttachment["type"]>(),
   attachmentBytes: integer("attachment_bytes"),
   attachmentDigest: text("attachment_digest"),
+  attachmentPreview: text("attachment_preview"),
   viewOnce: boolean("view_once").notNull().default(false),
   openingId: uuid("opening_id"),
   openingTab: text("opening_tab"),

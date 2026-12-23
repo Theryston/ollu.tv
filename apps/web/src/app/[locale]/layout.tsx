@@ -1,6 +1,6 @@
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale } from "next-intl/server";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { ThemeProvider } from "next-themes";
 import type { ReactNode } from "react";
@@ -16,6 +16,7 @@ const geist = localFont({
 });
 
 export const metadata: Metadata = { title: "Ollu.tv" };
+export const viewport: Viewport = { interactiveWidget: "resizes-content" };
 
 export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));

@@ -23,14 +23,16 @@ test("Voice waits for recording, plays both microphones and archives both openin
       expect(await guest.evaluate(() => !!window.syntheticMic || !!window.cameraRequested)).toBe(false);
     }
     replies.shift()!();
-    await expect(page.getByText("Preparing recording", { exact: true })).toBeVisible();
-    await expect(peer.getByText("Preparando gravação", { exact: true })).toBeVisible();
+    await expect(page.locator('[data-call-stage][data-call-state="preparing"]')).toBeVisible();
+    await expect(peer.locator('[data-call-stage][data-call-state="preparing"]')).toBeVisible();
     await expect(page.getByRole("timer")).toHaveText("00:00");
     expect(await hears(page, 880)).toBe(false);
     const keys = await Promise.all([token(page), token(peer)]);
     const recordings = () => recordingFor(keys[0]!, keys[1]!);
-    await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
-    await expect(peer.getByText("Gravando", { exact: true })).toBeVisible();
+    await expect(page.locator('[data-call-stage][data-call-state="active"]')).toBeVisible({ timeout: 30_000 });
+    await expect(peer.locator('[data-call-stage][data-call-state="active"]')).toBeVisible();
+    await expect(page.locator("[data-call-stage]")).not.toContainText(/recording/i);
+    await expect(peer.locator("[data-call-stage]")).not.toContainText(/gravação|gravando/i);
     await Promise.all([expect.poll(() => hears(page, 880)).toBe(true), expect.poll(() => hears(peer, 440)).toBe(true)]);
     await expect(page.getByRole("timer")).toHaveText(/00:0[3-9]/, { timeout: 8_000 });
     const shots = process.env.OLLU_EVIDENCE_DIR;
@@ -67,7 +69,7 @@ test("an unanswered microphone permits listening and both Guests recover after a
       enter(page, baseURL!, "en", "EE", "LV", "voice"),
       enter(peer, baseURL!, "pt-br", "LV", "EE", "voice"),
     ]);
-    await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('[data-call-stage][data-call-state="active"]')).toBeVisible({ timeout: 30_000 });
     await expect.poll(() => hears(page, 880)).toBe(true);
     expect(await hears(peer, 440)).toBe(false);
     await page.evaluate(() => window.allowMicrophone!());
@@ -80,8 +82,8 @@ test("an unanswered microphone permits listening and both Guests recover after a
     await page.getByRole("button", { name: "Mute sound" }).click();
     await expect(peer.getByText("Microfone da outra pessoa silenciado")).toBeVisible();
     await stopRecording(first, second);
-    await expect(page.getByText("Recording paused", { exact: true })).toBeVisible({ timeout: 3_000 });
-    await expect(peer.getByText("Gravação pausada", { exact: true })).toBeVisible();
+    await expect(page.locator('[data-call-stage][data-call-state="interrupted"]')).toBeVisible({ timeout: 3_000 });
+    await expect(peer.locator('[data-call-stage][data-call-state="interrupted"]')).toBeVisible();
     const timer = await page.getByRole("timer").innerText();
     for (const device of devices) await expect.poll(() => device.evaluate(track => track.readyState)).toBe("ended");
     for (const guest of [page, peer]) {
@@ -94,8 +96,8 @@ test("an unanswered microphone permits listening and both Guests recover after a
     await expect(page.getByRole("timer")).toHaveText(timer);
     const shots = process.env.OLLU_EVIDENCE_DIR;
     if (shots) await peer.screenshot({ path: `${shots}/interrupted-${info.project.name}.png` });
-    await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
-    await expect(peer.getByText("Gravando", { exact: true })).toBeVisible();
+    await expect(page.locator('[data-call-stage][data-call-state="active"]')).toBeVisible({ timeout: 30_000 });
+    await expect(peer.locator('[data-call-stage][data-call-state="active"]')).toBeVisible();
     await expect(peer.getByText("Microfone da outra pessoa silenciado")).toBeVisible();
     expect(await hears(peer, 440)).toBe(false);
     expect(await hears(page, 880)).toBe(false);
@@ -141,7 +143,7 @@ test("a failed call download offers a retry while the Match and chat stay availa
     blocked = false;
     await retry.press("Enter");
     await expect(retry).toHaveCount(0);
-    await expect(page.getByText("Recording", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('[data-call-stage][data-call-state="active"]')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("textbox")).toHaveValue("Keep this draft");
   } finally {
     await peer.close();

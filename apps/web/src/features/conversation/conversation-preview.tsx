@@ -14,11 +14,13 @@ import { countryName } from "@/features/presence/location-name";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type { CallView } from "./call-session";
+import { AudioDeviceMenu } from "./audio-device-menu";
 import { CallStage } from "./call-stage";
 import { useCall } from "./use-call";
 import { ChatPanel, type Message } from "./chat-panel";
 import { useChat, type ConversationSocket } from "./use-chat";
 import { useConversationEntrance } from "./use-conversation-entrance";
+import { useConversationViewport } from "./use-conversation-viewport";
 
 export type PreviewActions = {
   next?: () => void;
@@ -96,7 +98,7 @@ function PreviewHeader({ mode, demo, partner, leave }: Pick<PreviewProps, "mode"
   const home = useTranslations("home");
   const Icon = modes[mode];
   return (
-    <header data-enter className="flex min-h-16 items-center justify-between min-[860px]:grid min-[860px]:min-h-[clamp(70px,9vh,86px)] min-[860px]:grid-cols-[1fr_auto_1fr]">
+    <header data-enter className="flex min-h-16 items-center justify-between group-data-keyboard/room:min-h-11 min-[860px]:grid min-[860px]:min-h-[clamp(70px,9vh,86px)] min-[860px]:grid-cols-[1fr_auto_1fr]">
       <div className="flex items-center gap-2 sm:gap-4">
         <LeaveDialog leave={leave} compact={!!demo || !!partner.simulated} />
         {partner.simulated && (
@@ -143,18 +145,20 @@ function CallControls({ call, mode, open, unread, toggleChat, next, leave }: Doc
   const switchCamera = t(call?.alternativeCamera === "environment" ? "switchRear" : "switchFront");
   const SoundIcon = call?.soundMuted ? VolumeX : Volume2;
   const sound = t(call?.soundMuted ? "unmuteSpeaker" : "speaker");
-  const iconButton = "size-11 bg-card shadow-none disabled:opacity-80 @[600px]:size-12";
+  const iconButton = "size-11 rounded-lg bg-card shadow-none disabled:opacity-80 @[600px]:size-12";
 
   return (
-    <div data-enter className="flex items-center justify-center gap-2 @max-[530px]:flex-col @[600px]:gap-3 [&_button]:rounded-lg">
+    <div data-enter className="flex flex-wrap items-center justify-center gap-2 @[600px]:gap-3">
       {mode !== "text" && (
-        <div className="flex gap-2 @[530px]:mr-2 @[530px]:border-r @[530px]:pr-4 @[600px]:gap-3">
-          <Button size="icon" variant="outline"
-            className={cn(iconButton, (unavailable || muted) && "text-destructive", unavailable && "flex-col gap-0")}
-            disabled={!call?.toggleMicrophone} onClick={call?.toggleMicrophone} aria-label={mic} title={mic}>
-            <MicIcon aria-hidden className="size-[19px]" />
-            {unavailable && <span className="text-[11px] leading-3">{t("retryMicShort")}</span>}
-          </Button>
+        <div className="flex gap-1 @[330px]:gap-2 @[600px]:gap-3 @[690px]:mr-2 @[690px]:border-r @[690px]:pr-4">
+          <AudioDeviceMenu kind="audioinput" choice={call?.microphone}>
+            <Button size="icon" variant="outline"
+              className={cn(iconButton, (unavailable || muted) && "text-destructive", unavailable && "flex-col gap-0")}
+              disabled={!call?.toggleMicrophone} onClick={call?.toggleMicrophone} aria-label={mic} title={mic}>
+              <MicIcon aria-hidden className="size-[19px]" />
+              {unavailable && <span className="text-[11px] leading-3">{t("retryMicShort")}</span>}
+            </Button>
+          </AudioDeviceMenu>
           {mode === "video" && (
             <Button size="icon" variant="outline"
               className={cn(iconButton, (missingCamera || cameraOff) && "text-destructive", missingCamera && "flex-col gap-0")}
@@ -169,10 +173,12 @@ function CallControls({ call, mode, open, unread, toggleChat, next, leave }: Doc
               <SwitchCamera aria-hidden className="size-[19px]" />
             </Button>
           )}
-          <Button size="icon" variant="outline" className={cn(iconButton, call?.soundMuted && "text-destructive")}
-            disabled={!call?.toggleSound} onClick={call?.toggleSound} aria-label={sound} title={sound}>
-            <SoundIcon aria-hidden className="size-[19px]" />
-          </Button>
+          <AudioDeviceMenu kind="audiooutput" choice={call?.speaker}>
+            <Button size="icon" variant="outline" className={cn(iconButton, call?.soundMuted && "text-destructive")}
+              disabled={!call?.toggleSound} onClick={call?.toggleSound} aria-label={sound} title={sound}>
+              <SoundIcon aria-hidden className="size-[19px]" />
+            </Button>
+          </AudioDeviceMenu>
           <Button size="icon" variant="outline" onClick={toggleChat} aria-expanded={open}
             className={cn(iconButton, "relative", open && "border-selected-border bg-accent text-primary dark:border-selected-border dark:bg-accent")}
             aria-label={toggle} title={toggle}>
@@ -185,7 +191,7 @@ function CallControls({ call, mode, open, unread, toggleChat, next, leave }: Doc
           </Button>
         </div>
       )}
-      <div className="flex gap-2 @[600px]:gap-3">
+      <div className="flex gap-2 @[600px]:gap-3 [&>button]:rounded-lg">
         <Button variant="ghost" aria-label={search("leave")} disabled={!leave} onClick={leave}
           className="h-11 bg-destructive/10 text-destructive hover:bg-destructive/20 hover:text-destructive @[600px]:h-12 @[600px]:has-[>svg]:px-5">
           <EndIcon aria-hidden className={cn("size-[19px]", mode !== "text" && "rotate-[135deg] fill-current")} />
@@ -218,6 +224,7 @@ export function ConversationPreview({
   const [chatChoice, setChatChoice] = useState<boolean>();
   const open = text || (chatChoice ?? !compact);
   const { room, waiting } = useConversationEntrance(globeReady);
+  useConversationViewport(room);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus({ preventScroll: true }), []);
 
@@ -238,8 +245,8 @@ export function ConversationPreview({
   return (
     <section ref={room} aria-label={t("label")}
       className={cn(
-        "absolute inset-0 flex flex-col overflow-hidden bg-background [--gap:clamp(10px,1.5vw,24px)]",
-        "px-(--gap) pt-[env(safe-area-inset-top)] pb-[max(var(--gap),env(safe-area-inset-bottom))] sm:px-[clamp(16px,2.1vw,36px)]",
+        "group/room absolute inset-0 flex flex-col overflow-hidden bg-background [--gap:clamp(10px,1.5vw,24px)]",
+        "px-(--gap) pt-[env(safe-area-inset-top)] pb-[max(var(--gap),env(safe-area-inset-bottom))] data-keyboard:pb-0 sm:px-[clamp(16px,2.1vw,36px)]",
         waiting && "motion-safe:[clip-path:inset(50%)]",
         text && "[background:var(--sky)]",
       )}>
@@ -254,33 +261,38 @@ export function ConversationPreview({
           "min-[560px]:grid-rows-[minmax(0,1fr)_auto] [--chat-width:clamp(280px,37vw,340px)] lg:[--chat-width:clamp(340px,29vw,460px)]",
           "motion-safe:transition-[grid-template-columns,grid-template-rows,column-gap] motion-safe:duration-300 motion-safe:ease-[cubic-bezier(.22,.8,.25,1)]",
           open
-            ? "grid-rows-[minmax(0,1fr)_minmax(0,0.92fr)_auto] min-[560px]:grid-cols-[minmax(0,1fr)_var(--chat-width)] min-[560px]:gap-x-(--gap)"
+            ? "grid-rows-[minmax(0,1fr)_minmax(0,0.92fr)_auto] max-[560px]:group-data-keyboard/room:grid-rows-[minmax(0,0.5fr)_minmax(0,1fr)] min-[560px]:grid-cols-[minmax(0,1fr)_var(--chat-width)] min-[560px]:gap-x-(--gap)"
             : "grid-rows-[minmax(0,1fr)_minmax(0,0fr)_auto] min-[560px]:grid-cols-[minmax(0,1fr)_0px] gap-x-0",
         ],
       )}>
         {text ? <ChatPanel editable={!!scope} loading={chat.loading} retryHistory={chat.retryHistory} markRead={markRead} send={chat.send} open={chat.open} messages={messages} place={place} /> : (
           <>
-            <CallStage call={call} mode={mode} place={place} samples={samples} />
+            <CallStage call={call} mode={mode} place={place} samples={samples} reconnecting={reconnecting} />
             <div inert={!open} aria-hidden={!open} className={cn(
               "grid min-h-0 min-w-0 grid-rows-1 overflow-hidden max-[560px]:[&>section]:mt-(--gap) min-[560px]:grid-cols-[var(--chat-width)] min-[800px]:row-span-2 min-[560px]:col-start-2 min-[560px]:row-start-1",
               "motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:ease-out",
               !open && "translate-y-4 opacity-0 min-[560px]:translate-x-5 min-[560px]:translate-y-0",
-            )}>
-              <ChatPanel editable={!!scope} loading={chat.loading} retryHistory={chat.retryHistory} markRead={markRead} send={chat.send} open={open ? chat.open : undefined} messages={messages} />
+            )} onFocus={event => {
+              // A tablet keyboard can make the viewport as short as a landscape phone.
+              if (event.target instanceof HTMLTextAreaElement) setChatChoice(true);
+            }}>
+              <ChatPanel editable={!!scope} loading={chat.loading} retryHistory={chat.retryHistory} markRead={markRead} send={chat.send} open={chat.open} visible={open} messages={messages} />
             </div>
           </>
         )}
-        <div className="@container mt-(--gap) max-[800px]:col-span-full">
+        <div className="@container mt-(--gap) group-data-keyboard/room:hidden max-[800px]:col-span-full">
           {call && (
             <div role="status" className="flex flex-wrap justify-center gap-x-3 text-center text-xs text-muted-foreground [&>span]:pb-2">
-              {call.microphoneState === "pending" && <span>{t("micPending")}</span>}
-              {call.remoteMicrophoneState === "pending" && <span>{t("remoteMicPending")}</span>}
+              {call.phase === "recording" && call.microphoneState === "pending" && <span>{t("micPending")}</span>}
+              {call.phase === "recording" && call.remoteMicrophoneState === "pending" && <span>{t("remoteMicPending")}</span>}
+              {call.microphone?.failed && <span className="text-destructive">{t("microphoneSwitchFailed")}</span>}
+              {call.speaker?.failed && <span className="text-destructive">{t("speakerSwitchFailed")}</span>}
               {call.microphoneState === "muted" && <span>{t("micMuted")}</span>}
               {call.remoteMicrophoneState === "muted" && <span>{t("remoteMicMuted")}</span>}
               {call.microphoneState === "unavailable" && <span>{t("micUnavailable")}</span>}
               {call.remoteMicrophoneState === "unavailable" && <span>{t("remoteMicUnavailable")}</span>}
               {call.cameraState === "unavailable" && <span>{t("cameraUnavailable")}</span>}
-              {call.cameraState === "pending" && <span>{t("cameraPending")}</span>}
+              {call.phase === "recording" && !call.localVideo && call.cameraState === "pending" && <span>{t("cameraPending")}</span>}
               {call.cameraState === "off" && <span>{t("cameraOff")}</span>}
             </div>
           )}

@@ -26,8 +26,9 @@ test("only one recording can claim a Conversation and late finalization stays wi
     const next = { ...open, id: randomUUIDv7() };
     await history.record(open);
     await history.record(next);
+    const namespace = randomUUID();
     const claim = (conversationId: string) => calls.claim({
-      namespace: randomUUID(), actor: { id: first.id, tab: "a" },
+      namespace, actor: { id: first.id, tab: "a" },
       scope: { conversationId, pairId: randomUUID() }, peerTab: "b", peerPairId: randomUUID(),
     });
     const saved = await claim(open.id);
@@ -35,6 +36,14 @@ test("only one recording can claim a Conversation and late finalization stays wi
     assert.ok(saved && other);
     assert.notEqual(saved.objectKey, other.objectKey);
     assert.ok(saved.retryUntil && saved.retryUntil.getTime() > Date.now() + 29_000);
+    // The first sync may prepare its room without waiting for a worker tick.
+    // Neither a concurrent sync nor the periodic worker can create it twice.
+    const starting = await calls.lease(namespace, saved.id);
+    assert.deepEqual(starting.map(record => record.id), [saved.id]);
+    assert.deepEqual(await calls.lease(namespace, saved.id), []);
+    assert.deepEqual((await calls.lease(namespace)).map(record => record.id), [other.id]);
+    await calls.advance(starting[0]!, { roomSid: "RM_ready" }, {});
+    assert.deepEqual(await calls.lease(namespace, saved.id), []);
     const failed = await calls.finish(other.id, "failed");
     assert.ok(failed?.retryUntil);
     const retry = await claim(next.id);

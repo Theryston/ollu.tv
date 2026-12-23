@@ -36,7 +36,7 @@ export class AdvanceCallService {
         return this.retire(call, true);
       }
       if (!call.roomSid) {
-        const { sid } = await this.provider.rooms.createRoom({ name: call.id, maxParticipants: 2, emptyTimeout: 60 });
+        const { sid } = await this.provider.createRoom(call.id);
         return this.calls.advance(call, { roomSid: sid }, {});
       }
       const { first, second, identities } = runtime;

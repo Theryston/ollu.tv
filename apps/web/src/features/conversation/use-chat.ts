@@ -122,7 +122,7 @@ export function useChat(socket?: ConversationSocket, scope?: ConversationScope, 
     const lifetime = AbortSignal.any([active, signal]);
     const media = await fetchAttachment({ ...scope, messageId, tab }, attachment, lifetime, () => {
       cache.setQueryData<ChatMessage[]>(queryKey, (messages) => messages?.map((message) =>
-        message.id === messageId ? { ...message, attachment: { ...attachment, opened: true } } : message));
+        message.id === messageId ? { ...message, attachment: { ...attachment, preview: undefined, opened: true } } : message));
     });
     if (client.id !== tab || lifetime.aborted) {
       await media.release?.();

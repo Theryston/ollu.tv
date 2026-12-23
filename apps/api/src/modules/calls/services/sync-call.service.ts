@@ -54,6 +54,15 @@ export class SyncCallService {
       if (participant.attemptId !== call.id) return stale;
       call = await this.calls.heartbeat(call.id, first ? "first" : "second", { ...participant, at: Date.now() });
       if (!call?.runtime || call.status === "finalizing") return unavailable;
+    } else if (!call.roomSid && !call.leaseUntil) {
+      // Return a receive-only connection on the first sync when possible.
+      // The regular worker shares this lease and retries a failed room setup.
+      const [opening] = await this.calls.lease(namespace, call.id);
+      if (opening) {
+        const room = await this.provider.createRoom(opening.id).catch(() => undefined);
+        call = await this.calls.advance(opening, room ? { roomSid: room.sid } : {}, {});
+        if (!call?.runtime) return unavailable;
+      }
     }
     const { progress } = call.runtime;
     const connection = call.roomSid && !participant && call.status === "preparing"

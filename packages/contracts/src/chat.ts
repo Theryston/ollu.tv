@@ -14,13 +14,25 @@ export const chatSendSchema = conversationScopeSchema.extend({
 export type ChatSend = z.infer<typeof chatSendSchema>;
 
 export const photoLimit = 10 * 1024 * 1024;
-export const photoTypes = ["image/jpeg", "image/png", "image/webp"] as const;
+// Validated delivery formats. The composer and API can convert other input formats.
+export const photoTypes = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"] as const;
 export const videoDurationLimit = 120;
 export const videoLimit = 100 * 1024 * 1024;
 export const videoTypes = ["video/webm", "video/mp4"] as const;
+const previewPrefix = "data:image/webp;base64,";
+const base64 = z.base64();
+const preview = z.string().max(256, { abort: true }).startsWith(previewPrefix).refine((value) => {
+  const encoded = value.slice(previewPrefix.length);
+  if (!base64.safeParse(encoded).success) return false;
+  const data = atob(encoded);
+  // Simple lossy WebP, with a VP8 key frame and little-endian width and height of four pixels.
+  return data.startsWith("RIFF") && data.slice(8, 16) === "WEBPVP8 " &&
+    data.slice(23, 30) === "\x9d\x01\x2a\x04\x00\x04\x00";
+});
 const viewing = {
   viewOnce: z.literal(true).optional(),
   opened: z.literal(true).optional(),
+  preview: preview.optional(),
 };
 const photo = z.strictObject({
   ...viewing,
@@ -29,7 +41,7 @@ const photo = z.strictObject({
 });
 const attachment = z.discriminatedUnion("type", [
   photo, z.strictObject({ ...viewing, type: z.enum(videoTypes), bytes: z.int().positive().max(videoLimit) }),
-]);
+]).refine((file) => !file.preview || (file.viewOnce && !file.opened));
 export type ChatAttachment = z.infer<typeof attachment>;
 const tab = z.string().min(1).max(128);
 const caption = z.union([z.literal(""), chatTextSchema]);
@@ -60,7 +72,8 @@ const message = z.strictObject({
   text: caption,
   attachment: attachment.optional(),
 }).refine((value) => !!value.text || !!value.attachment);
-const ownMessage = message.safeExtend({ from: z.literal("self"), clientId: z.uuid() });
+const ownMessage = message.safeExtend({ from: z.literal("self"), clientId: z.uuid() })
+  .refine((value) => !value.attachment?.preview);
 export const chatMessageSchema = z.discriminatedUnion("from", [
   ownMessage, message.safeExtend({ from: z.literal("partner") }),
 ]);
