@@ -39,7 +39,7 @@ export class AdvanceCallService {
       const peers = await this.provider.rooms.listParticipants(call.id);
       const a = peers.find(peer => peer.identity === identities[0]);
       const b = peers.find(peer => peer.identity === identities[1]);
-      const timeout = runtime.progress.granted ? 3_000 : 6_000;
+      const timeout = call.status === "active" ? 3_000 : 6_000;
       if (!live(first, a, timeout) || !live(second, b, timeout)) {
         if (call.egressId) return this.retire(call, true);
         return this.calls.advance(call, {}, {});
@@ -70,8 +70,8 @@ export class AdvanceCallService {
     // Check already released sources independently while a late microphone warms up.
     const prior = (progress.released ?? []).filter(sid => !tracks || tracks.includes(sid));
     if (!await this.provider.playing(call.roomSid!, prior)) {
-      if (progress.granted) return this.retire(call, true);
-      return this.calls.advance(call, {}, {});
+      if (call.status === "active") return this.retire(call, true);
+      return this.calls.advance(call, {}, { granted: progress.granted });
     }
     if (!progress.granted) {
       if (!await this.authorized(call)) return this.retire(call, false);

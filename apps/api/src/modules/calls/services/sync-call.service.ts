@@ -43,7 +43,7 @@ export class SyncCallService {
     const publish = Boolean(validForMs && progress.granted && call.status !== "finalizing");
     return {
       ok: true, attemptId: call.id, connection, publish, validForMs,
-      phase: call.status === "finalizing" || (progress.granted && !publish)
+      phase: call.status === "finalizing" || (call.status === "active" && !publish)
         ? "interrupted" : call.status === "active" ? "recording" : "preparing",
       released: publish ? progress.released ?? [] : [],
       elapsedMs: call.elapsedMs,

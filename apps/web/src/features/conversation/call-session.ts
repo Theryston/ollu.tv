@@ -1,10 +1,7 @@
 import { callReplySchema, type CallState, type CallSync, type ConversationScope } from "@ollu/contracts";
-import { LogLevel, Room, RoomEvent, setLogLevel, Track, type RemoteTrack } from "livekit-client";
+import { Room, RoomEvent, Track, type RemoteTrack } from "livekit-client";
 import type { Socket } from "socket.io-client";
 import { Microphone } from "./microphone";
-
-// Room teardown logs include private connection details. Surface a localized status instead.
-setLogLevel(LogLevel.silent);
 
 export type CallView = Pick<CallState, "phase" | "elapsedMs"> & { resumeSound?: () => void };
 
@@ -34,6 +31,11 @@ export class CallSession {
     this.room.on(RoomEvent.Disconnected, this.interrupt)
       .on(RoomEvent.Reconnecting, this.interrupt)
       .on(RoomEvent.SignalReconnecting, this.interrupt)
+      .on(RoomEvent.ParticipantPermissionsChanged, (prior, participant) => {
+        if (participant === this.room.localParticipant && prior?.canPublish && !participant.permissions?.canPublish) {
+          this.interrupt();
+        }
+      })
       .on(RoomEvent.TrackSubscribed, this.subscribe)
       .on(RoomEvent.TrackUnsubscribed, this.detach);
     void this.microphone.request();
@@ -94,11 +96,18 @@ export class CallSession {
       }
       if (reply.publish) {
         const remaining = reply.validForMs - (performance.now() - sentAt);
-        if (remaining <= 0 || !this.connected) return this.interrupt();
-        this.approved = true;
-        window.clearTimeout(this.expiry);
-        this.expiry = window.setTimeout(this.interrupt, remaining);
-        void this.microphone.publish(this.room.localParticipant, reply.released).catch(this.interrupt);
+        if (!this.connected) return this.interrupt();
+        // An expired setup response must never replace the silent sender.
+        if (reply.phase === "recording") {
+          if (remaining <= 0) return this.interrupt();
+          this.approved = true;
+          window.clearTimeout(this.expiry);
+          this.expiry = window.setTimeout(this.interrupt, remaining);
+        }
+        if (remaining > 0) {
+          const released = this.approved ? reply.released : [];
+          void this.microphone.publish(this.room.localParticipant, released).catch(this.interrupt);
+        }
       }
       this.update({ phase: reply.phase, elapsedMs: reply.elapsedMs });
       this.poll = window.setTimeout(() => void this.sync(), 250);

@@ -4,6 +4,7 @@ import {
   AccessToken, EgressClient, EgressStatus, EncodedFileOutput, EncodedFileType, EncodingOptionsPreset,
   RoomServiceClient, S3Upload, ServerError, TrackSource,
 } from "livekit-server-sdk";
+import { setTimeout as delay } from "node:timers/promises";
 import { AppConfig } from "../../config/config.module.js";
 import type { Recording } from "./calls.repository.js";
 
@@ -77,7 +78,15 @@ export class LiveKit implements OnModuleDestroy {
   }
 
   async close(call: Recording) {
-    if (call.runtime!.progress.granted) await this.publication(call, false).catch(() => {});
+    if (call.runtime!.progress.granted) {
+      try {
+        await this.publication(call, false);
+        // Grant one sync interval for a graceful WebRTC disconnect after both senders are revoked.
+        await delay(300);
+      } catch {
+        // A departed participant may already be missing. Delete the room immediately.
+      }
+    }
     // Deleting the physical room also prevents a still-valid JWT from rejoining.
     try {
       await this.rooms.deleteRoom(call.id);

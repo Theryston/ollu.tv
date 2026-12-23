@@ -5,9 +5,8 @@ import { randomUUID } from "node:crypto";
 import { conversations } from "../conversations/conversations.schema.js";
 import type { Database } from "../database/database.module.js";
 import { visibleRecords } from "../database/record-visibility.js";
-import { callRecordings as records } from "./calls.schema.js";
-
 import type { Binding, Progress, Pulse } from "./call-runtime.js";
+import { callRecordings as records } from "./calls.schema.js";
 
 export type Recording = typeof records.$inferSelect;
 
