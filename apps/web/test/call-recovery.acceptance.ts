@@ -139,6 +139,7 @@ for (const mode of ["voice", "video"] as const) {
       const [initial, resumed] = await recordings();
       expect(resumed!.conversation_id).toBe(initial!.conversation_id);
       expect(resumed!.room_sid).not.toBe(initial!.room_sid);
+      expect(initial!.retired_at!.getTime()).toBeLessThanOrEqual(resumed!.created_at.getTime());
       expect(resumed!.object_key).not.toBe(initial!.object_key);
       expect(resumed!.egress_id).not.toBe(initial!.egress_id);
       expect(Number(resumed!.elapsed_ms)).toBeGreaterThan(Number(initial!.elapsed_ms));
