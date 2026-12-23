@@ -1,4 +1,4 @@
-import { EgressClient, EgressStatus } from "livekit-server-sdk";
+import { EgressClient, EgressStatus, RoomServiceClient } from "livekit-server-sdk";
 import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -13,21 +13,33 @@ function localDatabase() {
   return new Client({ connectionString: database.href });
 }
 
-function recorder() {
-  return new EgressClient("ws://127.0.0.1:17880", "ollulocal", "synthetic-ollu-livekit-only-development");
+const livekit = ["ws://127.0.0.1:17880", "ollulocal", "synthetic-ollu-livekit-only-development"] as const;
+
+async function busyRecorders(egress: EgressClient, rooms: RoomServiceClient, startedAt: Date) {
+  const jobs = await egress.listEgress({ active: true });
+  if (!jobs.length) return 0;
+  const open = await rooms.listRooms();
+  return jobs.filter(job => {
+    if (job.status !== EgressStatus.EGRESS_STARTING) return true;
+    // A crashed test stack can retain STARTING after the room has gone.
+    // A new attempt, an update or a live room must still block the next test.
+    const lastChange = Math.max(Number(job.startedAt), Number(job.updatedAt)) / 1_000_000;
+    return !lastChange || lastChange >= startedAt.getTime() - 300_000 ||
+      open.some(room => room.sid === job.roomId || room.name === job.roomName);
+  }).length;
 }
 
 async function waitForIdle(client: Client, startedAt: Date) {
-  const egress = recorder();
+  const egress = new EgressClient(...livekit);
+  const rooms = new RoomServiceClient(...livekit);
   const deadline = Date.now() + 35_000;
   for (;;) {
     const pending = await client.query(`
       SELECT 1 FROM call_recordings WHERE created_at >= $1
         AND status IN ('preparing', 'active', 'finalizing') AND deleted_at IS NULL LIMIT 1`, [startedAt]);
-    const jobs = (await egress.listEgress({ active: true })).filter(({ status }) =>
-      [EgressStatus.EGRESS_STARTING, EgressStatus.EGRESS_ACTIVE, EgressStatus.EGRESS_ENDING].includes(status));
-    if (!pending.rowCount && !jobs.length) return;
-    assert.ok(Date.now() < deadline, `Recorder still busy: ${jobs.length} Egress jobs, pending attempts: ${!!pending.rowCount}`);
+    const jobs = await busyRecorders(egress, rooms, startedAt);
+    if (!pending.rowCount && !jobs) return;
+    assert.ok(Date.now() < deadline, `Recorder still busy: ${jobs} Egress jobs, pending attempts: ${!!pending.rowCount}`);
     await delay(250);
   }
 }
@@ -96,5 +108,5 @@ export async function downloadRecording(key: string, path: string) {
 export async function stopRecording(first: string, second: string) {
   const [call] = await recordingFor(first, second);
   assert.ok(call && call.status === "active" && call.egress_id);
-  await recorder().stopEgress(call.egress_id);
+  await new EgressClient(...livekit).stopEgress(call.egress_id);
 }
