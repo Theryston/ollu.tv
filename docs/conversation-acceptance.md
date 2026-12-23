@@ -1,0 +1,59 @@
+# Local Conversation checks
+
+Two independent Chromium contexts enter the real queue with reciprocal country choices and the same Mode. Each receives a separate Guest cookie, confirms the 18+ declaration and acknowledges the Reservation. Calls use the local LiveKit server, Egress and private MinIO bucket. The inputs are synthetic Web Audio tones and moving canvas bars. The tests use local Origins and test files throughout.
+
+## Reproduce the journeys
+
+Use the [local setup](../README.md#local-development) on Linux with Docker Compose, the pinned Node and Nub versions, FFmpeg and FFprobe. Start from a dedicated test checkout and database. Keep the development media settings in the [API example](../apps/api/.env.example). Stop any Next.js process in the test checkout and leave ports 3410 and 3411 free. The database tests create synthetic records and the browser access test archives one of its own Guests.
+
+Run from the repository root. For the HTTPS step, install OpenSSL 3 and NSS `certutil` (`libnss3-tools` on Ubuntu). The Chromium installation includes the full browser used by the background-tab check.
+
+```sh
+unset PLAYWRIGHT_BASE_URL
+nub install --frozen-lockfile
+nub run --filter @ollu/web install:browser
+nub run db:up
+nub run media:up
+nub run check
+export OLLU_EVIDENCE_DIR=$(mktemp -d)
+nub run test:browser
+nub run test:phone
+echo "$OLLU_EVIDENCE_DIR"
+```
+
+For an isolated database and Redis that are already running, replace `nub run db:up` with the following commands. Use an empty `ollu` database on loopback with no URL query parameters.
+
+```sh
+export PLAYWRIGHT_DATABASE_URL="$DATABASE_URL"
+export PLAYWRIGHT_REDIS_URL="$REDIS_URL"
+nub run db:migrate
+```
+
+The browser suite runs exact presence counts, desktop and then mobile. Each test that can open a call [takes a session lock](../apps/api/test/recorded-call.ts) on the local PostgreSQL server. After both browser contexts close, the fixture waits for the API to finalize recording attempts and for Egress to idle. Avoid running separate suites or [recorder-only checks](local-recording.md) against the same media services at the same time. Independent databases have independent locks. If a recorder stays busy, the test fails and leaves unrelated jobs alone.
+
+The browser screenshots go to `$OLLU_EVIDENCE_DIR`. Downloaded private objects and additional Playwright artifacts go under `apps/web/test-results/`. The phone check writes to the `phone/` subdirectory. Copy results to a private location before starting another browser suite. The local media volume retains stored objects across restarts.
+
+## What the tests verify
+
+| Journey | Observable checks |
+| --- | --- |
+| [Match](../apps/web/test/match.acceptance.ts) and [simulation](../apps/web/test/simulation.acceptance.ts) | Both real Guests acknowledge before entering a Conversation. Canceled Reservations, mismatched Modes, one-sided targets, simulated partners and previews stay out of real communication. Report stays disabled in every Mode. |
+| [Chat](../apps/web/test/chat.acceptance.ts) and [background tabs](../apps/web/test/background-chat.acceptance.ts) | Text works without devices. Chat remains available during Voice and Video setup. The tests exercise emoji, line breaks, the 2,000-character limit, retries, ordering, saved, delivered and read indicators, foreground visibility, silent unread counts and delayed sends across Next. |
+| [Attachments](../apps/web/test/attachments.acceptance.ts) and [API access](../apps/api/test/attachments.test.ts) | Preview, removal, limits, decoding, retry, regular playback and one successful View-once opening. Concurrent requests across two API instances exercise exclusivity. A failed decode can retry. Reading a message does not spend an opening. |
+| [Voice](../apps/web/test/voice-controls.acceptance.ts) and [Video](../apps/web/test/camera.acceptance.ts) | Received tones, speech animation, moving bars, late and denied permissions, device retry, mute, playback silence, camera switching, self-view positioning and choices through a new Match and return home. |
+| [Recorder failure](../apps/web/test/recording-recovery.acceptance.ts) and [Video interruption](../apps/web/test/video.acceptance.ts) | Withhold readiness for one room. Chat works while the call waits. After 30 seconds, recovering the Match and handing control to another tab still require manual retry. A real mid-call Egress stop releases capture, pauses elapsed time and preserves the original Conversation across separate recording segments. |
+| [Match recovery](../apps/web/test/call-recovery.acceptance.ts), [tab transfer](../apps/web/test/transfer.acceptance.ts) and [access loss](../apps/web/test/match-access.acceptance.ts) | Reconnect within 15 seconds and separately let the deadline expire. Retain history and the editable draft without replaying it. Verify one controller at a time, old room retirement, rejected stale uploads, capture release and [automatic Search, rejection and cancellation](../apps/web/test/match-recovery.acceptance.ts). Search recovery has its own 30-second window. |
+
+## Recording inspection
+
+The [download helper](../apps/api/test/recorded-call.ts) selects recent recordings for the two synthetic identities, checks anonymous HTTP 403 on the exact object and downloads it with the authenticated local S3 client. The [inspector](../packages/media-test/inspect.ts) decodes audio into 20 ms windows. Each continuous source starts with a 400 ms marker at 1,200 or 1,600 Hz and then plays 440 or 880 Hz. The checks require at least 360 ms of each opening and 1,500 ms of each sustained tone. They also report the largest missing interval between detected windows for each continuous sender and fail above 500 ms. Intentional silence has separate checks.
+
+Voice requires Opus. Video requires H.264 at 1280 × 720 with AAC. The first colored frames in the two halves must be yellow and cyan. At least eight frames of each marker and 45 paired red and blue frames must survive. The [Video journey](../apps/web/test/video.acceptance.ts) also samples a 64 × 36 grid twice per second across the composite for unexpected overlays while both moving bars are present.
+
+## Trusted HTTPS on emulated phones
+
+The [phone runner](../scripts/test-phone.mjs) creates a one-day loopback certificate and an isolated Chromium trust store. It proxies HTTPS for the app and API and WSS for both signaling paths. The [test](../apps/web/test/phone.ts) checks TLS issuer, secure contexts, touch, received WebSocket frames and the absence of insecure HTTP and WebSocket requests in both Guests. It checks two-way motion, audio, chat, the full latest message after rotation, track release on Next and private recording. The local CA and browser profile are removed at exit. System trust is unchanged.
+
+This covers emulated Chromium on loopback. A [physical phone](local-recording.md#connections-and-phones), mobile OS permission prompts, hardware devices, a trusted LAN certificate, roaming and TURN remain unverified. Marker windows and sampled pixels cannot establish sample-accurate capture, natural speech quality or the absence of every possible overlay. The readiness heartbeat checks subscription startup and liveness. A completed file alone cannot prove uninterrupted playback.
+
+Use synthetic participants only. Reporting, administrative review and public deployment remain separate work. See the [requirements before real participants](product-overview.md#before-testing-with-real-participants).
