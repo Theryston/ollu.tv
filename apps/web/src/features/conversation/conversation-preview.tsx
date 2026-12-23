@@ -19,8 +19,8 @@ import { useChat, type ConversationSocket } from "./use-chat";
 import { useConversationEntrance } from "./use-conversation-entrance";
 
 export type PreviewActions = {
-  next: () => void;
-  leave: () => void;
+  next?: () => void;
+  leave?: () => void;
   failed: boolean;
   demo?: boolean;
   socket?: ConversationSocket;
@@ -59,12 +59,12 @@ function PreviewModes({ mode }: { mode: Mode }) {
   );
 }
 
-function LeaveDialog({ leave, compact }: { leave: () => void; compact: boolean }) {
+function LeaveDialog({ leave, compact }: { leave?: () => void; compact: boolean }) {
   const t = useTranslations("conversation");
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <button type="button" title={t("confirmLeave")}
+        <button type="button" title={t("confirmLeave")} disabled={!leave}
           className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md outline-none hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
           <Wordmark compact={compact} />
         </button>
@@ -79,7 +79,7 @@ function LeaveDialog({ leave, compact }: { leave: () => void; compact: boolean }
             <Button variant="outline" className="h-11">{t("stay")}</Button>
           </DialogClose>
           <DialogClose asChild>
-            <Button variant="destructive" className="h-11 dark:bg-destructive dark:hover:bg-destructive/90" onClick={leave}>
+            <Button variant="destructive" className="h-11 dark:bg-destructive dark:hover:bg-destructive/90" disabled={!leave} onClick={leave}>
               {t("confirmLeave")}
             </Button>
           </DialogClose>
@@ -153,12 +153,12 @@ function CallControls({ mode, open, toggleChat, next, leave }: DockProps) {
         </div>
       )}
       <div className="flex gap-2 @[550px]:gap-3">
-        <Button variant="ghost" aria-label={search("leave")} onClick={leave}
+        <Button variant="ghost" aria-label={search("leave")} disabled={!leave} onClick={leave}
           className="h-11 bg-destructive/10 text-destructive hover:bg-destructive/20 hover:text-destructive @[550px]:h-12 @[550px]:has-[>svg]:px-5">
           <EndIcon aria-hidden className={cn("size-[19px]", mode !== "text" && "rotate-[135deg] fill-current")} />
           {search("leave")}
         </Button>
-        <Button onClick={next} className="h-11 min-w-28 gap-2 font-semibold @[550px]:h-12 @[550px]:min-w-32 @[550px]:gap-3">
+        <Button disabled={!next} onClick={next} className="h-11 min-w-28 gap-2 font-semibold @[550px]:h-12 @[550px]:min-w-32 @[550px]:gap-3">
           {search("next")} <SkipForward aria-hidden className="size-[19px]" />
         </Button>
       </div>
