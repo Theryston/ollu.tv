@@ -1,11 +1,12 @@
 import {
-  chatChangedSchema, chatHistoryReplySchema, chatSendReplySchema,
-  type ChatHistory, type ChatMessage, type ChatSend, type ConversationScope,
+  chatChangedSchema, chatSendReplySchema,
+  type ChatMessage, type ChatSend, type ConversationScope,
 } from "@ollu/contracts";
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { Socket } from "socket.io-client";
 
+import { chatHistory, historyCursor } from "./chat-history";
 import { useReceipts } from "./use-receipts";
 import { fetchAttachment, InvalidAttachment, uploadAttachment, type AttachmentIssue, type OpenMedia } from "./attachments";
 
@@ -27,63 +28,16 @@ export type Unsent = {
   recover?: RecoverCaption;
 };
 
-// Several receipt notifications may arrive before a history refresh completes.
-function historyCursor() {
-  let earliest = 0;
-  return {
-    start: () => earliest,
-    include: (after: number) => { earliest = Math.min(earliest, after); },
-    clear: () => { earliest = Infinity; },
-  };
-}
-
 export function useChat(socket?: ConversationSocket, scope?: ConversationScope, enabled = true) {
   const { conversationId, pairId } = scope ?? {};
   const [outbox, setOutbox] = useState<Unsent[]>([]);
   const cache = useQueryClient();
-  const queryKey = useMemo(() => ["conversation", conversationId, "chat"] as const, [conversationId]);
   const [refreshFrom] = useState(historyCursor);
-  const history = useQuery(queryOptions({
-    queryKey,
-    enabled: enabled && !!scope && !!socket,
-    networkMode: "always",
-    retry: 3,
-    gcTime: 0,
-    initialData: [] as ChatMessage[],
-    staleTime: 0,
-    queryFn: async ({ signal }) => {
-      const client = socket?.current;
-      if (!enabled || !client?.connected || !conversationId || !pairId) throw new Error("No active Conversation");
-      const tab = client.id;
-      const cursor = refreshFrom.start();
-      const messages = (cache.getQueryData<ChatMessage[]>(queryKey) ?? []).filter(({ sequence }) => sequence <= cursor);
-      while (true) {
-        const after = messages.at(-1)?.sequence ?? 0;
-        const request: ChatHistory = { conversationId, pairId, after };
-        const reply = chatHistoryReplySchema.parse(await client.timeout(5_000).emitWithAck("chat:history", request));
-        signal.throwIfAborted();
-        if (!reply.ok || client.id !== tab) throw new Error("History unavailable");
-        for (const message of reply.messages) {
-          if (message.conversationId !== conversationId || message.sequence <= (messages.at(-1)?.sequence ?? 0)) {
-            throw new Error("Unexpected message");
-          }
-          messages.push(message);
-        }
-        if (!reply.more || !reply.messages.length) {
-          refreshFrom.clear();
-          // A local receipt may have settled during this read.
-          const current = cache.getQueryData<ChatMessage[]>(queryKey);
-          return messages.map((message, index) => {
-            const known = current?.[index];
-            if (known?.id !== message.id) return message;
-            if (known.attachment?.opened && !message.attachment?.opened) message = { ...message, attachment: known.attachment };
-            if (known.receipt === "saved" || message.receipt === "read") return message;
-            return { ...message, receipt: known.receipt };
-          });
-        }
-      }
-    },
-  }));
+  const options = useMemo(() => chatHistory(cache, refreshFrom, socket,
+    conversationId && pairId ? { conversationId, pairId } : undefined, enabled),
+    [cache, refreshFrom, socket, conversationId, pairId, enabled]);
+  const { queryKey } = options;
+  const history = useQuery(options);
   const { refetch } = history;
   const authority = useRef<AbortSignal | undefined>(undefined);
   useLayoutEffect(() => {
