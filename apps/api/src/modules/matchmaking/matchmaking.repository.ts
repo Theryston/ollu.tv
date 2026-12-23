@@ -10,7 +10,7 @@ import { AppConfig } from "../../config/config.module.js";
 import { ConversationsRepository } from "../conversations/conversations.repository.js";
 import { endReasons } from "../conversations/conversations.schema.js";
 import type { MatchActor } from "./match-actor.js";
-import { acknowledge, peerTab } from "./confirmation.js";
+import { acknowledge, peerController } from "./confirmation.js";
 import { pending, reserve } from "./reservation.js";
 import { next } from "./next.js";
 import { cancel, changes, leave, start } from "./search.js";
@@ -98,9 +98,11 @@ export class MatchmakingRepository implements OnModuleDestroy {
     return this.command(next, id, tab, pairId, randomUUID());
   }
 
-  async peerTab({ id, tab }: MatchActor, { pairId, conversationId }: ConversationScope, peerId: string) {
-    const result = await this.redis.eval(peerTab, 2, this.prefix, this.presence, id, tab, pairId, conversationId, peerId);
-    if (typeof result === "string") return result;
+  async peerController({ id, tab }: MatchActor, { pairId, conversationId }: ConversationScope, peerId: string) {
+    const result = await this.redis.eval(peerController, 2, this.prefix, this.presence, id, tab, pairId, conversationId, peerId);
+    if (!result) return;
+    const [peerTab, peerPairId] = z.tuple([z.string(), z.uuid()]).parse(result);
+    return { peerTab, peerPairId };
   }
 
   async peer(id: string, attemptId: string) {

@@ -24,12 +24,18 @@ export class SyncCallService {
     if (access?.mode !== "voice" && access?.mode !== "video") return stale;
     if ((participant?.camera || participant?.cameraState) && access.mode !== "video") return { ok: false, reason: "invalid" };
     const namespace = this.config.presenceNamespace;
+    const { peerTab, peerPairId } = access;
+    const recheck = async () => {
+      const current = await this.authorize.execute(actor, scope);
+      if (!current) return stale;
+      // A partner transfer invalidates the room but this Guest can retry.
+      if (current.peerTab !== peerTab || current.peerPairId !== peerPairId) return unavailable;
+    };
     let call = participant ? await this.calls.current(participant.attemptId, scope.conversationId)
-      : await this.calls.claim({ namespace, actor, scope, peerTab: access.peerTab }, retryAttemptId);
+      : await this.calls.claim({ namespace, actor, scope, peerTab, peerPairId }, retryAttemptId);
     if (call?.retryUntil && call.retryUntil.getTime() <= Date.now()) {
       if (participant) return unavailable;
-      if ((await this.authorize.execute(actor, scope))?.peerTab !== access.peerTab) return stale;
-      return {
+      return await recheck() ?? {
         ok: true, attemptId: call.id, phase: "interrupted", retryAllowed: true,
         publish: false, validForMs: 0, released: [], elapsedMs: call.elapsedMs,
       };
@@ -38,8 +44,12 @@ export class SyncCallService {
     if (!call?.runtime || call.runtime.namespace !== namespace || call.runtime.mode !== access.mode) return stale;
     const { runtime } = call;
     const first = runtime.actor.tab === actor.tab;
-    if ((first ? runtime.peerTab : runtime.actor.tab) !== access.peerTab ||
-      (!first && runtime.peerTab !== actor.tab)) return unavailable;
+    // Control can move away and back between polls, reusing both socket IDs.
+    const bound = first
+      ? runtime.scope.pairId === scope.pairId && runtime.peerTab === peerTab && runtime.peerPairId === peerPairId
+      : runtime.peerTab === actor.tab && runtime.peerPairId === scope.pairId &&
+        runtime.actor.tab === peerTab && runtime.scope.pairId === peerPairId;
+    if (!bound) return unavailable;
     if (participant) {
       if (participant.attemptId !== call.id) return stale;
       call = await this.calls.heartbeat(call.id, first ? "first" : "second", { ...participant, at: Date.now() });
@@ -49,7 +59,8 @@ export class SyncCallService {
     const connection = call.roomSid && !participant && call.status === "preparing"
       ? await this.provider.connect(call.id, runtime.identities[first ? 0 : 1])
       : undefined;
-    if ((await this.authorize.execute(actor, scope))?.peerTab !== access.peerTab) return stale;
+    const failure = await recheck();
+    if (failure) return failure;
     const deadline = Math.min((progress.checkedAt ?? 0) + approvalMs, call.retryUntil?.getTime() ?? Infinity);
     const validForMs = Math.max(0, deadline - Date.now());
     const publish = Boolean(validForMs && progress.granted);

@@ -89,3 +89,38 @@ test("Text cannot enter a call", async (context) => {
   const [guest] = await pair(context, "text");
   assert.deepEqual(await guest!.sync(), { ok: false, reason: "stale" });
 });
+
+test("handing control straight back invalidates the original room even when the unchanged Guest claimed it", async (context) => {
+  const [owner, peer] = await pair(context, "voice");
+  assert.ok(owner && peer);
+  const observer = await openTab(context, owner.url, owner.cookie, owner.group);
+  const watching = await observer.wait("matched");
+  const original = await peer.sync();
+  assert.ok(original.ok);
+  const transfer = await observer.command({ action: "transfer", version: watching.version });
+  assert.ok(transfer.ok && transfer.view.status === "matched");
+  const returned = await owner.command({ action: "transfer", version: transfer.view.version });
+  assert.ok(returned.ok && returned.view.status === "matched");
+  assert.equal(returned.view.conversationId, owner.scope.conversationId);
+  assert.notEqual(returned.view.pairId, owner.scope.pairId);
+  const stale = { ok: false, reason: "stale" };
+  assert.deepEqual(await owner.sync(), stale);
+  assert.deepEqual(await owner.sync({ pairId: transfer.view.pairId }, observer.socket), stale);
+
+  const participant = { attemptId: original.attemptId, connected: true, prepared: true };
+  const current = { pairId: returned.view.pairId };
+  assert.deepEqual(await owner.sync({ ...current, participant }), { ok: false, reason: "unavailable" });
+  assert.deepEqual(await peer.sync({ participant }), { ok: false, reason: "unavailable" });
+  const deadline = Date.now() + 5_000;
+  let next = await owner.sync(current);
+  while (!next.ok && next.reason === "unavailable" && Date.now() < deadline) {
+    await delay(100);
+    next = await owner.sync(current);
+  }
+  assert.ok(next.ok);
+  assert.notEqual(next.attemptId, original.attemptId);
+  const partner = await peer.sync();
+  assert.ok(partner.ok);
+  assert.equal(partner.attemptId, next.attemptId);
+  await peer.command({ action: "leave", pairId: peer.scope.pairId });
+});
