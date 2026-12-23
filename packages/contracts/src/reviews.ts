@@ -74,7 +74,9 @@ export type BanDecision = z.infer<typeof banDecisionSchema>;
 export const adminBansSchema = z.strictObject({
   id: z.uuidv7(), banned: z.boolean(), bannedUntil: timestamp.nullable(),
   banEvents: z.array(banDecisionSchema.omit({ previous: true }).extend({
-    id: z.uuidv7(), accountId: z.uuidv7(), createdAt: timestamp,
+    id: z.uuidv7(), accountId: z.uuidv7().nullable(), createdAt: timestamp,
+    automaticLevel: z.int().min(1).max(3).nullable(),
+    reportIds: z.array(z.uuidv7()).length(3).nullable(),
   })),
 });
 export type AdminBans = z.infer<typeof adminBansSchema>;

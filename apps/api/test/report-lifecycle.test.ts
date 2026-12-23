@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { createApplication } from "../src/application.js";
 import { ConversationsRepository } from "../src/modules/conversations/conversations.repository.js";
 import type { Database } from "../src/modules/database/database.module.js";
+import { SignalsRepository } from "../src/modules/signals/signals.repository.js";
 import { ReportsRepository } from "../src/modules/reports/reports.repository.js";
 import { UsersRepository } from "../src/modules/users/users.repository.js";
 
@@ -15,7 +16,7 @@ test("archiving and restoring one Report preserves the partner's independent Rep
   const rollback = new Error("Roll back the test transaction");
   await assert.rejects(db.transaction(async (tx) => {
     const history = new ConversationsRepository(tx);
-    const reports = new ReportsRepository(tx);
+    const reports = new ReportsRepository(tx, app.get(SignalsRepository));
     const guests = new UsersRepository(tx);
     const first = await guests.create({ isGuest: true, guestTokenHash: randomUUID() });
     const second = await guests.create({ isGuest: true, guestTokenHash: randomUUID() });

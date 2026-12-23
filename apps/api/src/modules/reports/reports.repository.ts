@@ -1,4 +1,6 @@
-import { Injectable } from "@nestjs/common";
+import { SignalsRepository } from "../signals/signals.repository.js";
+import { escalate, lockSubject, recent } from "./escalation.js";
+import { ConflictException, Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
 import type { ReportConversation, SubmitReport } from "@ollu/contracts";
 import { and, desc, eq, gt, inArray, isNull, notExists, or, sql } from "drizzle-orm";
@@ -12,7 +14,7 @@ const windowMs = 10 * 60_000;
 
 @Injectable()
 export class ReportsRepository {
-  constructor(@InjectDrizzle() private readonly db: Database) {}
+  constructor(@InjectDrizzle() private readonly db: Database, private readonly signals: SignalsRepository) {}
 
   pendingDepartures(participants: string[]) {
     const { reporterId, conversationId } = reports;
@@ -26,7 +28,10 @@ export class ReportsRepository {
 
   queue() {
     const { id, conversationId, reporterId, reportedId, reason, comment, createdAt } = reports;
-    return this.db.select({ id, conversationId, reporterId, reportedId, reason, comment, createdAt })
+    return this.db.select({ id, conversationId, reporterId, reportedId, reason, comment, createdAt,
+      eligibility: sql<"eligible" | "review" | "excluded" | "confirmed" | "closed">`case
+        when ${reports.closedAt} is not null or not (${recent}) then 'closed' else ${reports.eligibility} end`,
+    })
       .from(reports).where(visibleRecords(reports)).orderBy(desc(createdAt), desc(id));
   }
 
@@ -69,10 +74,28 @@ export class ReportsRepository {
       const now = new Date();
       if (row.endedAt && now.getTime() >= row.endedAt.getTime() + windowMs) return "expired" as const;
       const reportedId = row.firstGuestId === reporterId ? row.secondGuestId : row.firstGuestId;
+      const available = await lockSubject(tx, reportedId);
       const [saved] = await tx.insert(reports).values({
+        eligibility: "eligible", closedAt: available ? null : now,
         reporterId, reportedId, conversationId, reason, comment: comment || null, createdAt: now, updatedAt: now,
       }).returning();
-      return saved;
+      if (!available || !saved) return saved;
+      await escalate(tx, reportedId, this.signals);
+      return tx.query.reports.findFirst({ where: and(visibleRecords(reports), eq(reports.id, saved.id)) });
+    });
+  }
+
+  async review(id: string, accountId: string, decision: "confirmed" | "excluded") {
+    return this.db.transaction(async tx => {
+      const [row] = await tx.select({ subject: reports.reportedId }).from(reports)
+        .where(and(visibleRecords(reports), eq(reports.id, id)));
+      if (!row || !await lockSubject(tx, row.subject)) throw new ConflictException();
+      const [updated] = await tx.update(reports).set({
+        eligibility: decision, reviewedBy: accountId, reviewedAt: sql`statement_timestamp()`,
+      }).where(and(visibleRecords(reports), eq(reports.id, id), eq(reports.eligibility, "review"),
+        isNull(reports.closedAt), recent)).returning({ id: reports.id });
+      if (!updated) throw new ConflictException();
+      return { banned: decision === "confirmed" && await escalate(tx, row.subject, this.signals) };
     });
   }
 

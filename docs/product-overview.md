@@ -59,7 +59,7 @@ Taking control in another tab preserves the same Conversation, history and accum
 
 ## Moderation
 
-The local build supports Reports, audited history review, manual Bans and Appeals. Automatic escalation remains part of [Stage 5](roadmap.md#5-moderation-and-review).
+The local build supports Reports, audited history review, manual and automatic Bans, and Appeals.
 
 ### Reporting a Conversation
 
@@ -107,9 +107,11 @@ Mode, call duration, media and location must match the same Conversation. For ex
 
 An authorized Administrator must be able to review messages, recordings and labeled View-once Media in any Guest's Conversation History. Each history, attachment and recording request logs the Administrator, Conversation, type of access and timestamp. Media requests also record the item ID. The product preference is to disclose this access in the terms of use. The official instance starts with one administrator, who intends to consult conversation history only in serious cases.
 
-An Administrator can act on the first Report or directly from a visitor profile. A manual Ban applies across all Country Rooms and Modes until a chosen date and time or indefinitely. Each decision records the Guest Identity, Administrator, timestamp, reason and applicable expiry. An Early Unban restores access and retains the Ban for escalation. A Ban Reversal corrects a mistake and excludes the Ban from escalation.
+An Administrator can act on the first Report or directly from a visitor profile. A manual Ban applies across all Country Rooms and Modes until a chosen date and time or indefinitely. Each decision records the Guest Identity, Administrator, timestamp, reason and applicable expiry. An Early Unban restores access. A Ban Reversal corrects a mistake. Only automatic Bans count toward escalation.
 
-The planned [automatic Ban policy](adr/0003-progressive-bans-with-review.md) requires three new valid Reports from distinct people against the same participant within 30 days for each automatic Ban. The first lasts 24 hours, the second seven days and the third indefinitely.
+The [automatic Ban policy](adr/0003-progressive-bans-with-review.md#automatic-escalation) requires three new eligible Reports from distinct people against the same Guest within 30 days. Count server-accepted Reports unless reporter independence is uncertain. Missing or overlapping fingerprints hold the affected Reports for review. An Administrator can confirm a distinct reporter or exclude the Report on its detail page. Confirming the third reporter can immediately trigger a Ban.
+
+The first automatic Ban lasts 24 hours, the second seven days and subsequent Bans indefinitely. Expiry and Early Unban preserve the step. Ban Reversal removes it. Each new round requires fresh Reports, even after reversal. Ban history links each automatic decision to the three Reports that triggered it.
 
 ### Appealing a Ban
 
@@ -147,7 +149,7 @@ All work areas are part of the first public release. The [roadmap](roadmap.md) s
 | Identity and entry | Guests join without registration and can recover the same identity after cookie loss on a recognized browser. One age confirmation covers all three Modes. Only Administrators sign in with an email address and password. Guests can submit Reports and Administrators can see the queue. |
 | Matchmaking and chat | Queues that respect reciprocal country choices and mode, one-to-one conversations, a Next button, shared chat, and regular or view-once photos and videos. |
 | Voice, video, and recording | Calls with chat, complete audio and video as applicable to the mode, compressed HD video recordings, and upload to S3. |
-| Moderation and review | Visitor filters, audited Conversation History, Appeals and global Bans with reversal and early unbanning. Automatic escalation remains planned. |
+| Moderation and review | Visitor filters, audited Conversation History, Appeals and global Bans with reversal and early unbanning. Three eligible reporters trigger automatic escalation. |
 | Installation and launch | Reproducible self-hosting, queues and recording under concurrent use, privacy and age assurance validation, and preparation for the first public release. |
 
 The local build uses PostgreSQL for Guest Identity and age confirmation, and Redis for live presence and matchmaking. Hosting for the official instance remains an open design decision.

@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Flag } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
+import { ReporterReview } from "./reporter-review";
 import { queue } from "./queries";
 import { conversationUrl, visitorUrl } from "./routes";
 import { Heading, Timestamp } from "./shared";
@@ -47,6 +48,7 @@ export function ReportDetail({ id }: { id: string }) {
               ))}
           </div>
           <p className="text-sm text-muted-foreground">{t("audit")}</p>
+          <ReporterReview key={report.id} report={report} />
         </article>
       )}
     </>

@@ -26,6 +26,7 @@ export function Reports({ reports, visitor }: {
   reports: (AdminVisitorDetail["reports"][number] & Partial<QueuedReport>)[]; visitor?: string;
 }) {
   const t = useTranslations("admin");
+  const escalation = useTranslations("escalation");
   const reasons = useTranslations("reports.reasons");
   const router = useRouter();
   const pathname = usePathname();
@@ -52,6 +53,11 @@ export function Reports({ reports, visitor }: {
                   <span className="ml-2 font-mono text-xs">…{(visitor === report.reportedId ? report.reporterId : report.reportedId).slice(-8)}</span>
                 </span>
                 <Timestamp value={report.submittedAt} />
+                {report.eligibility === "review" && (
+                  <span className="w-fit rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-foreground md:col-span-full">
+                    {escalation("review")}
+                  </span>
+                )}
                 {(report.possibleRepeatAbuse || report.possibleReporterOverlap) && (
                   <div className="flex flex-wrap gap-2 text-xs font-medium text-destructive md:col-span-full">
                     {report.possibleRepeatAbuse && <span>{t("repeatAbuse")}</span>}

@@ -1,4 +1,5 @@
 import { SignalsModule } from "../signals/signals.module.js";
+import { ReviewReporterService } from "./services/review-reporter.service.js";
 import { ListReportsService } from "./services/list-reports.service.js";
 import { AdminModule } from "../admin/admin.module.js";
 import { ReportQueueController } from "./report-queue.controller.js";
@@ -13,6 +14,6 @@ import { ListConversationsService } from "./services/list-conversations.service.
 @Module({
   imports: [SignalsModule, AdminModule, MatchmakingModule, ReportsPersistenceModule, GuestsModule],
   controllers: [ReportQueueController, ReportsController],
-  providers: [ListReportsService, SubmitReportService, ListConversationsService],
+  providers: [ReviewReporterService, ListReportsService, SubmitReportService, ListConversationsService],
 })
 export class ReportsModule {}

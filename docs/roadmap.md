@@ -2,7 +2,7 @@
 
 Checked items are complete in the local build. Guests can [find a partner](product-overview.md#matchmaking), chat in all three Modes and join recorded Voice and Video calls. The [Conversation checks](conversation-acceptance.md) document synthetic media results, device coverage and outstanding limits.
 
-Guests can [report current and recent Conversations](product-overview.md#reporting-a-conversation) in all three Modes and [appeal an active Ban](product-overview.md#appealing-a-ban) from the homepage. Administrators can [find visitors, review Reports and Appeals, and manage Bans](../README.md#administrator-access). [Automatic escalation](#5-moderation-and-review) remains open.
+Guests can [report current and recent Conversations](product-overview.md#reporting-a-conversation) in all three Modes and [appeal an active Ban](product-overview.md#appealing-a-ban) from the homepage. Administrators can [find visitors, review Reports and Appeals, and manage Bans](../README.md#administrator-access). [Automatic escalation](#automatic-escalation) applies after three eligible reports from distinct people.
 
 ## 1. Foundation and interface
 
@@ -76,7 +76,6 @@ In the first public release, everyone joins Conversations as a [Guest](adr/0004-
 - [x] Pause media and call time during [recording interruptions](product-overview.md#calls-and-recovery). Retry automatically for 30 seconds, then offer manual retry.
 - [x] Resume calls after Match recovery or tab transfer with the same history, elapsed time and media choices.
 - [x] Verify two-way Voice and Video with synthetic media on [Android over USB](conversation-acceptance.md#android-over-usb).
-- [ ] Exercise calls over [trusted HTTPS on a physical phone](local-recording.md#connections-and-phones) using synthetic media.
 
 ## 5. Moderation and review
 
@@ -98,8 +97,10 @@ In the first public release, everyone joins Conversations as a [Guest](adr/0004-
 
 ### Automatic escalation
 
-- [ ] Apply [progressive global Bans](adr/0003-progressive-bans-with-review.md) after three new valid Reports from distinct people within 30 days.
-- [ ] Remove a reversed Ban from the escalation count and keep an early unban in the count.
+- [x] Apply [progressive global Bans](adr/0003-progressive-bans-with-review.md#automatic-escalation) after three new eligible Reports from distinct people within 30 days. Progress from 24 hours to seven days to indefinite.
+- [x] Hold missing or overlapping reporter signals for [Administrator review](../README.md#review-reporter-independence). Link each automatic decision to three Reports.
+- [x] Serialize [concurrent Reports and reviews](../apps/api/test/escalation.test.ts) across workers. Close the round after each automatic Ban.
+- [x] Count only automatic Bans. Exclude reversals and retain expired or early-lifted Bans.
 
 ## 6. Installation and first public release
 

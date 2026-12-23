@@ -65,7 +65,7 @@ Use a trusted development network. HTTP traffic is unencrypted. With [local esti
 
 ## Report a Conversation
 
-For an existing installation, run `nub run db:migrate` from the repository root before starting the updated API. Migrations 0017–0019 add Administrator access, location snapshots and Reports. Migrations 0020 and 0021 add the review log and Ban history. Migration 0022 stores Appeals. Older Conversations have no location snapshot.
+For an existing installation, run `nub run db:migrate` from the repository root before starting the updated API. Migrations 0017–0019 add Administrator access, location snapshots and Reports. Migrations 0020 and 0021 add the review log and Ban history. Migration 0022 stores Appeals. Migration 0023 adds automatic Ban evidence and reporter review. Existing Reports begin on hold. Older Conversations have no location snapshot.
 
 Use two browser profiles with [local Origins](#simulate-presence-locally) and start a Text Match. Demo previews and simulated visitors have no reportable Conversation. Choose **Report** in one profile, select the Conversation and a reason, optionally enter a synthetic comment and choose **Submit report**. Dismiss **Report received** to see the homepage. The partner sees an ordinary departure. The pair cannot match again for 24 hours, even in another Mode or Country Room.
 
@@ -100,7 +100,13 @@ Use the header to choose a starting point. The routes below omit the language pr
 
 At `/admin/visitors/[id]`, check the Ban status, Conversations and Reports sent and received. Open `/admin/conversations/[id]` to review messages and available recordings. Each history request and each separate attachment or recording request creates an access log entry. Reviewing labeled View-once Media leaves the recipient's opening intact.
 
-Choose **Manage bans** at `/admin/visitors/[id]/bans`. Select a future date and time in the displayed time zone or **Forever**, enter a reason and choose **Ban visitor**. A timed Ban expires automatically. To restore access now, choose **Remove ban** for an Early Unban or **Reverse ban** to correct a mistake. Enter a reason for either decision. If another Administrator has acted, refresh and review the latest decision first. Automatic escalation remains [planned](docs/roadmap.md#automatic-escalation).
+Choose **Manage bans** at `/admin/visitors/[id]/bans`. Select a future date and time in the displayed time zone or **Forever**, enter a reason and choose **Ban visitor**. A timed Ban expires automatically. To restore access now, choose **Remove ban** for an Early Unban or **Reverse ban** to correct a mistake. Enter a reason for either decision. If another Administrator has acted, refresh and review the latest decision first. Manual Bans have no effect on automatic escalation.
+
+### Review reporter independence
+
+In **Reports**, open a case marked **Review reporter identity**. Compare the reporter with the other reporters for the same visitor. If uncertain, leave the case pending. Otherwise select **Confirm a distinct reporter** or **Exclude from automatic bans** and save. The third eligible reporter within 30 days can trigger an immediate Ban. Open **View visitor bans** to see the level and links to the three Reports.
+
+[Automatic Bans](docs/adr/0003-progressive-bans-with-review.md#automatic-escalation) progress from 24 hours to seven days to indefinite. **Remove ban** preserves the automatic level. **Reverse ban** removes that step. Both leave the previous Reports out of the next round.
 
 ### Verify recognition and Appeals locally
 

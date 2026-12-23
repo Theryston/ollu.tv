@@ -34,7 +34,7 @@ Keep the derived association in Redis for 30 days after its last successful bind
 
 Search and **Next** use the free FingerprintJS library for moderation signals. If collection fails or is blocked, record the signal as unavailable and allow the Guest to proceed. Store only an identifier derived per installation from the fingerprint and expire each observation after 30 days.
 
-Flag possible repeat abuse across Guest Identities and possible overlap among reporters in the [Report queue](../product-overview.md#administrator-access-and-queue). A shared signal cannot establish identity, transfer a Ban or trigger one on its own. Keep each Report tied to the actual participants. Route uncertain reporter independence to review before any automatic Ban.
+Flag possible repeat abuse across Guest Identities and possible overlap among reporters in the [Report queue](../product-overview.md#administrator-access-and-queue). A shared signal cannot establish identity, transfer a Ban or trigger one on its own. Keep each Report tied to the actual participants. Hold Reports with missing or overlapping reporter signals for [review before automatic escalation](0003-progressive-bans-with-review.md#automatic-escalation).
 
 ## Temporary IP limits
 

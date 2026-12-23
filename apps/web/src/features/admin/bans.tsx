@@ -90,6 +90,7 @@ function Decision({ state }: { state: AdminBans }) {
 export function BansPage({ id }: { id: string }) {
   const t = useTranslations("adminBans");
   const admin = useTranslations("admin");
+  const escalation = useTranslations("escalation");
   const query = useQuery(bans(id));
   const data = query.isSuccess ? query.data : undefined;
   const expiry = data?.banned ? data.bannedUntil : null;
@@ -137,8 +138,24 @@ export function BansPage({ id }: { id: string }) {
                     <Timestamp value={entry.createdAt} />
                   </div>
                   {entry.action === "ban" && <span>{entry.until ? <>{admin("until")} <Timestamp value={entry.until} /></> : t("forever")}</span>}
-                  <p className="whitespace-pre-wrap">{entry.reason}</p>
-                  <p className="text-xs text-muted-foreground">{t("author")} <span className="font-mono">{entry.accountId}</span></p>
+                  {entry.automaticLevel ? (
+                    <>
+                      <strong className="text-primary">{escalation("level", { level: entry.automaticLevel })}</strong>
+                      <p>{escalation("basis")}</p>
+                      <div className="flex flex-wrap gap-2">
+                        {entry.reportIds?.map((report, index) => (
+                          <Button key={report} variant="outline" size="sm" asChild>
+                            <Link prefetch={false} href={`/admin/reports/${report}`}>{admin("report")} {index + 1}</Link>
+                          </Button>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <p className="whitespace-pre-wrap">{entry.reason}</p>
+                      <p className="text-xs text-muted-foreground">{t("author")} <span className="font-mono">{entry.accountId}</span></p>
+                    </>
+                  )}
                 </li>
               ))}
             </ol>

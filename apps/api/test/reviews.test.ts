@@ -59,7 +59,7 @@ test("an Administrator can find both visitors from a Report and open their histo
   assert.deepEqual(again.reviews[1], history.reviews[0]);
 });
 
-test("lifetime Bans have no expiry and archiving a review leaves other reviews intact", async (context) => {
+test("only active timed Bans expose an expiry and archiving a review leaves other reviews intact", async (context) => {
   const app = await startApiInstance(context);
   const db = app.get<Database>(getDrizzleToken());
   const rollback = new Error("Roll back synthetic reviews");
@@ -67,9 +67,11 @@ test("lifetime Bans have no expiry and archiving a review leaves other reviews i
     const repository = new ReviewsRepository(tx);
     const [user, peer] = await tx.insert(users).values([
       { isGuest: true, guestTokenHash: randomUUID(), bannedUntil: sql`'infinity'::timestamptz` },
-      { isGuest: true, guestTokenHash: randomUUID() },
+      { isGuest: true, guestTokenHash: randomUUID(), bannedUntil: new Date(0) },
     ]).returning({ id: users.id });
     assert.ok(user && peer);
+    const expired = adminVisitorsSchema.parse(await repository.list({ search: peer.id, status: "active", page: 1 }));
+    assert.equal(expired.visitors[0]?.bannedUntil, null);
     const result = await repository.list({ search: user.id, status: "banned", page: 1 });
     assert.equal(result.visitors[0]?.banned, true);
     assert.equal(result.visitors[0]?.bannedUntil, null);

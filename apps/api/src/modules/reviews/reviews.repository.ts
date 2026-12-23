@@ -14,7 +14,7 @@ import { users } from "../users/users.schema.js";
 
 const guests = and(visibleRecords(users), eq(users.isGuest, true));
 const banned = sql<boolean>`coalesce(${users.bannedUntil} > statement_timestamp(), false)`;
-const finiteExpiry = sql<Date | null>`case when isfinite(${users.bannedUntil}) then ${users.bannedUntil} end`.mapWith(users.bannedUntil);
+const finiteExpiry = sql<Date | null>`case when ${banned} and isfinite(${users.bannedUntil}) then ${users.bannedUntil} end`.mapWith(users.bannedUntil);
 const pageSize = 20;
 
 function summary(row: typeof conversations.$inferSelect): AdminConversation {
@@ -120,7 +120,8 @@ export class ReviewsRepository {
       let expiry: number | null = current.bannedUntil?.getTime() ?? null;
       const b = banEvents;
       const entries = await tx.select({
-        id: b.id, accountId: b.accountId, createdAt: b.createdAt, action: b.action, reason: b.reason, until: b.until,
+        id: b.id, accountId: b.accountId, automaticLevel: b.automaticLevel, reportIds: b.reportIds,
+        createdAt: b.createdAt, action: b.action, reason: b.reason, until: b.until,
       }).from(b).where(and(visibleRecords(b), eq(b.guestId, id))).orderBy(desc(b.createdAt), desc(b.id));
       if (change) {
         const { action, until, reason, previous } = change.decision;
@@ -142,8 +143,8 @@ export class ReviewsRepository {
       }
       return {
         id, banned: active, bannedUntil: expiry,
-        banEvents: entries.map(({ id, accountId, action, reason, until, createdAt }) => ({
-          id, accountId, action, reason, until: until?.getTime() ?? null, createdAt: createdAt.getTime(),
+        banEvents: entries.map(({ id, accountId, action, reason, until, createdAt, automaticLevel, reportIds }) => ({
+          id, accountId, action, reason, automaticLevel, reportIds, until: until?.getTime() ?? null, createdAt: createdAt.getTime(),
         })),
       };
     });

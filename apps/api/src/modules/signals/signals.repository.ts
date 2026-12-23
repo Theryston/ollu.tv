@@ -64,12 +64,14 @@ export class SignalsRepository implements OnModuleDestroy {
     return [key, createHmac("sha256", secret).update(fingerprint).digest("hex")] as const;
   }
 
-  async active(guestIds: string[], at = Date.now()) {
+  async active(guestIds: string[], at = Date.now(), requireLatest = false) {
     const entries = await Promise.all([...new Set(guestIds)].map(async (id) => {
       const fields = await this.redis.hgetall(this.prefix + id);
       const ids = Object.entries(fields)
         .filter(([signal, observed]) => signal !== unavailable && Number(observed) + retention > at)
         .map(([signal]) => signal);
+      const missing = Number(fields[unavailable] ?? 0);
+      if (requireLatest && missing && !ids.some(key => Number(fields[key]) > missing)) return [id, [] as string[]] as const;
       return [id, ids] as const;
     }));
     return new Map(entries);
