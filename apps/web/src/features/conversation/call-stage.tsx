@@ -111,12 +111,12 @@ export function CallStage({ mode, place, samples, call }: StageProps) {
               : <VideoOff aria-label={t("videoOff")} size={24} />}
         />
       ) : <VoiceOrb audio={call?.remoteAudio} paused={!!call?.retry} />}
-      <div data-enter className="absolute top-(--gap) left-(--gap) flex items-center gap-1.5 rounded-md bg-black/60 px-2 py-1.5 text-xs font-medium tabular-nums backdrop-blur-md peer-data-[side=left]:right-(--gap) peer-data-[side=left]:left-auto lg:gap-2 lg:px-3 lg:text-sm">
-        <AudioLines aria-hidden size={17} className="text-[#c8f983]" />
+      <div data-enter className="absolute top-(--gap) left-(--gap) flex max-w-[56%] items-center gap-1.5 rounded-md bg-black/60 px-2 py-1.5 @max-[300px]:gap-1 @max-[300px]:px-1 text-xs font-medium tabular-nums backdrop-blur-md peer-data-[side=left]:right-(--gap) peer-data-[side=left]:left-auto lg:gap-2 lg:px-3 lg:text-sm">
+        <AudioLines aria-hidden size={17} className="shrink-0 text-[#c8f983] @max-[300px]:hidden" />
         <span role="timer">{samples ? "02:18" : duration}</span>
         {call && (
-          <span role="status" className="flex items-center gap-1.5 border-l border-white/30 pl-2">
-            <span aria-hidden className={cn("size-2 rounded-full", call.phase === "recording" ? "bg-red-400" : "bg-white/70")} />
+          <span role="status" className="flex min-w-0 items-center gap-1.5 border-l border-white/30 pl-2 @max-[300px]:gap-1 @max-[300px]:pl-1">
+            <span aria-hidden className={cn("size-2 shrink-0 rounded-full", call.phase === "recording" ? "bg-red-400" : "bg-white/70")} />
             {t(call.phase)}
           </span>
         )}

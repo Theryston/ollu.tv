@@ -4,10 +4,11 @@ import { downloadRecording, recordingFor } from "../../api/test/recorded-call";
 import { toneDurations } from "../../../packages/media-test/inspect";
 import { hears, token } from "./call-helpers";
 import { enter } from "./match-helpers";
+import { checkPositioning } from "./self-view-helpers";
 import { expectMotion, supplyVideo } from "./video-helpers";
 
 test("Video Guests can retry an unavailable camera without interrupting audio", async ({
-  page, browser, baseURL,
+  page, browser, baseURL, isMobile,
 }, info) => {
   test.setTimeout(75_000);
   const peer = await browser.newPage({ viewport: page.viewportSize(), colorScheme: "dark", reducedMotion: "reduce" });
@@ -26,10 +27,28 @@ test("Video Guests can retry an unavailable camera without interrupting audio", 
     const shots = process.env.OLLU_EVIDENCE_DIR;
     if (shots) await page.screenshot({ path: `${shots}/retry-${info.project.name}.png` });
     await expect.poll(() => hears(peer, 440)).toBe(true);
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.evaluate(() => { window.noCamera = false; });
     await page.getByRole("button", { name: "Retry camera" }).press("Enter");
     await expectMotion(peer, "red");
     await expect.poll(() => hears(peer, 440)).toBe(true);
+    const tile = page.getByRole("button", { name: /^Move your camera/ });
+    await checkPositioning(page, tile, isMobile, "Lithuania");
+    if (isMobile) {
+      // Keep chat open as the frame moves from above chat to beside it.
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width: 560, height: 320 });
+      await expect(tile).toBeInViewport({ ratio: 1 });
+      const frame = await page.locator("[data-call-stage]").boundingBox();
+      const corner = await tile.boundingBox();
+      const status = await page.getByText("Recording", { exact: true }).boundingBox();
+      expect(corner!.x + corner!.width).toBeCloseTo(frame!.x + frame!.width - 10, 0);
+      expect(corner!.y).toBeCloseTo(frame!.y + 10, 0);
+      expect(status!.x + status!.width).toBeLessThan(corner!.x);
+      await expectMotion(page, "red", true);
+      await expectMotion(page, "blue");
+    }
+    if (shots) await page.screenshot({ path: shots + "/corner-" + info.project.name + ".png" });
     await page.getByRole("button", { name: "Leave", exact: true }).click();
   } finally {
     await peer.close();
