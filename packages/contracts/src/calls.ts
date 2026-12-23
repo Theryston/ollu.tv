@@ -12,6 +12,7 @@ export const callSyncSchema = conversationScopeSchema.extend({
     prepared: z.boolean(),
     microphone: track.optional(),
     microphoneState: microphoneState.optional(),
+    camera: track.optional(),
   }).optional(),
 });
 export type CallSync = z.infer<typeof callSyncSchema>;

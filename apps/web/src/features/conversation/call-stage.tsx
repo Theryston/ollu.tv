@@ -1,7 +1,7 @@
 import { AudioLines, MapPin, VideoOff } from "lucide-react";
 import Image from "next/image";
 import { useTranslations } from "next-intl";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { CallView } from "./call-session";
 import { cn } from "@/lib/utils";
@@ -44,6 +44,22 @@ function VoiceOrb({ audio }: { audio?: MediaStreamTrack }) {
   );
 }
 
+function LiveVideo({ track, self = false }: { track: MediaStreamTrack; self?: boolean }) {
+  const t = useTranslations("conversation");
+  const element = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const player = element.current!;
+    player.srcObject = new MediaStream([track]);
+    return () => { player.srcObject = null; };
+  }, [track]);
+  const mirror = self && track.getSettings().facingMode !== "environment";
+  return (
+    <video ref={element} autoPlay muted playsInline disablePictureInPicture
+      aria-label={t(self ? "selfVideo" : "partnerVideo")}
+      className={cn("pointer-events-none absolute inset-0 size-full object-cover", mirror && "-scale-x-100")} />
+  );
+}
+
 function VideoFrame({ remote, self }: { remote: ReactNode; self: ReactNode }) {
   return (
     <>
@@ -76,6 +92,11 @@ export function CallStage({ mode, place, samples, call }: StageProps) {
                 className="mx-auto max-w-[225cqh] object-cover object-[50%_40%]" />
               <div aria-hidden className="absolute inset-0 bg-linear-to-t from-black/55 to-transparent to-35%" />
             </>
+          ) : call?.remoteVideo ? (
+            <>
+              <LiveVideo track={call.remoteVideo} />
+              <div aria-hidden className="absolute inset-0 bg-linear-to-t from-black/55 to-transparent to-35%" />
+            </>
           ) : (
             <div className="grid justify-items-center gap-3 text-[15px] font-medium">
               <VideoOff aria-hidden size={40} />{t("videoOff")}
@@ -83,7 +104,9 @@ export function CallStage({ mode, place, samples, call }: StageProps) {
           )}
           self={samples
             ? <Image src="/preview/self.webp" alt={t("selfImage")} fill unoptimized loading="eager" draggable={false} className="pointer-events-none object-cover" />
-            : <VideoOff aria-hidden size={24} />}
+            : call?.localVideo
+              ? <LiveVideo track={call.localVideo} self />
+              : <VideoOff aria-label={t("videoOff")} size={24} />}
         />
       ) : <VoiceOrb audio={call?.remoteAudio} />}
       <div data-enter className="absolute top-(--gap) left-(--gap) flex items-center gap-1.5 rounded-md bg-black/60 px-2 py-1.5 text-xs font-medium tabular-nums backdrop-blur-md peer-data-[side=left]:right-(--gap) peer-data-[side=left]:left-auto lg:gap-2 lg:px-3 lg:text-sm">

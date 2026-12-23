@@ -1,6 +1,7 @@
 import { callReplySchema, type CallState, type CallSync, type ConversationScope, type MicrophoneState } from "@ollu/contracts";
 import { Room, RoomEvent, Track, type RemoteTrack } from "livekit-client";
 import type { Socket } from "socket.io-client";
+import { Camera } from "./camera";
 import { Microphone } from "./microphone";
 
 export type CallView = Pick<CallState, "phase" | "elapsedMs" | "remoteMicrophoneState"> & {
@@ -10,11 +11,15 @@ export type CallView = Pick<CallState, "phase" | "elapsedMs" | "remoteMicrophone
   soundMuted?: boolean;
   remoteAudio?: MediaStreamTrack;
   resumeSound?: () => void;
+  localVideo?: MediaStreamTrack;
+  remoteVideo?: MediaStreamTrack;
 };
 
 export class CallSession {
   private readonly room = new Room({ reconnectPolicy: { nextRetryDelayInMs: () => null } });
   private readonly microphone = new Microphone();
+  private readonly camera?: Camera;
+  private remoteCamera?: RemoteTrack;
   private readonly tab;
   private readonly playback = new Map<RemoteTrack, HTMLMediaElement>();
   private soundMuted = false;
@@ -30,8 +35,10 @@ export class CallSession {
     private readonly socket: Socket,
     private readonly scope: ConversationScope,
     private readonly render: (view: CallView) => void,
+    video: boolean,
   ) {
     this.tab = socket.id;
+    if (video) this.camera = new Camera(localVideo => this.update({ localVideo }));
   }
 
   start() {
@@ -51,6 +58,7 @@ export class CallSession {
       microphoneState: this.microphone.state, toggleMicrophone: this.toggleMicrophone,
       soundMuted: this.soundMuted, toggleSound: this.toggleSound,
     });
+    void this.camera?.request();
     void this.sync();
   }
 
@@ -60,6 +68,7 @@ export class CallSession {
   };
 
   private subscribe = (track: RemoteTrack) => {
+    if (this.camera && !this.stopped && track.source === Track.Source.Camera) this.remoteCamera = track;
     if (this.stopped || track.kind !== Track.Kind.Audio) return;
     // Own playback locally. The SDK unmutes its attached elements when
     // a background page returns, independently of the Guest's choice.
@@ -91,6 +100,11 @@ export class CallSession {
   };
 
   private detach = (track: RemoteTrack) => {
+    if (track === this.remoteCamera) {
+      this.remoteCamera = undefined;
+      this.update({ remoteVideo: undefined });
+      return;
+    }
     const element = this.playback.get(track);
     if (!element) return;
     element.pause();
@@ -117,8 +131,10 @@ export class CallSession {
     const command: CallSync = { ...this.scope };
     if (this.attemptId) {
       command.participant = {
-        attemptId: this.attemptId, connected: this.connected, prepared: this.microphone.prepared,
+        attemptId: this.attemptId, connected: this.connected,
+        prepared: this.microphone.prepared && (this.camera?.prepared ?? true),
         microphone: this.microphone.sid, microphoneState: this.microphone.state,
+        camera: this.camera?.sid,
       };
     }
     const sentAt = performance.now();
@@ -144,11 +160,15 @@ export class CallSession {
         if (remaining > 0) {
           const released = this.approved ? reply.released : [];
           void this.microphone.publish(this.room.localParticipant, released).catch(this.interrupt);
+          void this.camera?.publish(this.room.localParticipant, released).catch(this.interrupt);
         }
       }
+      const camera = this.remoteCamera;
       this.update({
         phase: reply.phase, elapsedMs: reply.elapsedMs,
         microphoneState: this.microphone.state, remoteMicrophoneState: reply.remoteMicrophoneState,
+        remoteVideo: camera?.sid && !camera.isMuted && reply.released.includes(camera.sid)
+          ? camera.mediaStreamTrack : undefined,
       });
       this.poll = window.setTimeout(() => void this.sync(), 250);
     } catch {
@@ -159,6 +179,7 @@ export class CallSession {
   private interrupt = () => {
     this.update({
       phase: "interrupted", remoteAudio: undefined, resumeSound: undefined,
+      localVideo: undefined, remoteVideo: undefined,
       toggleMicrophone: undefined, toggleSound: undefined, microphoneState: undefined, remoteMicrophoneState: undefined,
     });
     this.stop();
@@ -171,6 +192,7 @@ export class CallSession {
     window.clearTimeout(this.expiry);
     this.socket.off("disconnect", this.interrupt);
     this.microphone.stop();
+    this.camera?.stop();
     for (const track of this.playback.keys()) this.detach(track);
     void this.room.disconnect();
   }

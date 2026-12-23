@@ -209,7 +209,7 @@ export function ConversationPreview({
   const samples = demo || !!partner.simulated;
   const chat = useChat(socket, scope, !reconnecting);
   const markRead = open && !waiting ? chat.markRead : undefined;
-  const call = useCall(socket, !reconnecting && !samples && mode === "voice" ? scope : undefined);
+  const call = useCall(socket, !reconnecting && !samples && !text ? scope : undefined, mode === "video");
   const messages: Message[] = samples ? [
     { id: "1", from: "partner", text: t("example.hello"), time: "19:42" },
     { id: "2", from: "self", text: t("example.reply"), time: "19:42" },

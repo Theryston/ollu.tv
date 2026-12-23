@@ -24,7 +24,7 @@ async function pair(context: TestContext, mode: Mode) {
   }));
 }
 
-test("only Voice controllers on separate workers can enter a shared receive-only call", async (context) => {
+test("only controlling tabs on separate workers can enter a shared Voice call", async (context) => {
   const [owner, peer] = await pair(context, "voice");
   assert.ok(owner && peer);
   const observer = await openTab(context, owner.url, owner.cookie, owner.group);
@@ -38,6 +38,9 @@ test("only Voice controllers on separate workers can enter a shared receive-only
   assert.equal(first.attemptId, second.attemptId);
   assert.equal(first.publish, false);
   assert.equal(first.elapsedMs, 0);
+  assert.deepEqual(await owner.sync({
+    participant: { attemptId: first.attemptId, connected: true, prepared: true, camera: "TR_camera" },
+  }), { ok: false, reason: "invalid" });
   // A local media server is optional for the narrow API suite.
   if (process.env.TEST_LIVEKIT) {
     const deadline = Date.now() + 5_000;
@@ -57,6 +60,23 @@ test("only Voice controllers on separate workers can enter a shared receive-only
   assert.deepEqual(await owner.sync(), stale);
   await peer.command({ action: "leave", pairId: peer.scope.pairId });
   assert.deepEqual(await peer.sync(), stale);
+});
+
+test("Video controllers share a receive-only attempt and cannot release an unverified camera", async (context) => {
+  const [owner, peer] = await pair(context, "video");
+  assert.ok(owner && peer);
+  const [first, second] = await Promise.all([owner.sync(), peer.sync()]);
+  assert.ok(first.ok && second.ok);
+  assert.equal(first.attemptId, second.attemptId);
+  assert.equal(first.publish, false);
+  const participant = { attemptId: first.attemptId, connected: true, prepared: true };
+  const update = await owner.sync({ participant: { ...participant, camera: "TR_camera" } });
+  assert.ok(update.ok);
+  assert.deepEqual(update.released, []);
+  assert.deepEqual(await owner.sync({ participant: { ...participant, camera: "invalid" } }),
+    { ok: false, reason: "invalid" });
+  await peer.command({ action: "leave", pairId: peer.scope.pairId });
+  assert.deepEqual(await owner.sync(), { ok: false, reason: "stale" });
 });
 
 test("Text cannot enter a call", async (context) => {

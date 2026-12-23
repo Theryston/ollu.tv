@@ -10,6 +10,7 @@ export type Progress = {
   interrupted?: boolean;
 };
 export type CallRuntime = Binding & {
+  mode: "voice" | "video";
   identities: [string, string];
   first?: Pulse;
   second?: Pulse;

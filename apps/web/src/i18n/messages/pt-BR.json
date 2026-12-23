@@ -58,6 +58,8 @@
     "camera": "Desligar câmera",
     "speaker": "Silenciar áudio",
     "videoOff": "Câmera desligada",
+    "selfVideo": "Sua câmera ao vivo",
+    "partnerVideo": "Câmera da outra pessoa ao vivo",
     "preparing": "Preparando gravação",
     "recording": "Gravando",
     "interrupted": "Gravação pausada",

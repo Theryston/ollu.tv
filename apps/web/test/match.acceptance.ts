@@ -95,7 +95,7 @@ test("Next starts a fresh search and both recent partners can wait or cancel", a
 });
 
 for (const [mode, country] of [["voice", "AT"], ["video", "SK"]] as const) {
-  test(`a domestic ${mode} match handles declined permissions without camera access`, async ({ page, browser, baseURL }) => {
+  test(`a domestic ${mode} match handles declined permissions with a receive-only call`, async ({ page, browser, baseURL }) => {
     test.setTimeout(65_000);
     const peer = await browser.newPage();
     try {
@@ -124,11 +124,13 @@ for (const [mode, country] of [["voice", "AT"], ["video", "SK"]] as const) {
         const camera = guest.getByRole("button", { name: /^(Turn off camera|Desligar câmera)$/ });
         if (mode === "video") await expect(camera).toBeDisabled();
         else await expect(camera).toHaveCount(0);
-        if (mode === "voice") {
-          await expect.poll(() => guest.evaluate(() => sessionStorage.getItem("microphone-requested"))).toBe("yes");
-          await expect(guest.getByText(/^(Recording|Gravando)$/)).toBeVisible({ timeout: 25_000 });
+        await expect.poll(() => guest.evaluate(() => sessionStorage.getItem("microphone-requested"))).toBe("yes");
+        await expect(guest.getByText(/^(Recording|Gravando)$/)).toBeVisible({ timeout: 30_000 });
+        expect(await guest.evaluate(() => sessionStorage.getItem("camera-requested"))).toBe(mode === "video" ? "yes" : null);
+        if (mode === "video") {
+          await expect(guest.getByText(/^(Camera off|Câmera desligada)$/)).toBeVisible();
+          await expect(guest.locator("[data-call-stage] video")).toHaveCount(0);
         }
-        expect(await guest.evaluate(() => sessionStorage.getItem("camera-requested"))).toBeNull();
       }
       await page.getByRole("button", { name: "Leave", exact: true }).click();
       await expect(peer.getByRole("heading", { name: "Buscando" })).toBeVisible();

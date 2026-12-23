@@ -10,9 +10,13 @@ function live(pulse: Pulse | undefined, peer: ParticipantInfo | undefined, timeo
 }
 
 function sources(pulse: Pulse, peer: ParticipantInfo) {
-  if (!pulse.microphone) return [];
-  return peer.tracks.some(track => track.sid === pulse.microphone && track.source === TrackSource.MICROPHONE)
-    ? [pulse.microphone] : undefined;
+  const tracks: string[] = [];
+  for (const [sid, source] of [[pulse.microphone, TrackSource.MICROPHONE], [pulse.camera, TrackSource.CAMERA]] as const) {
+    if (!sid) continue;
+    if (!peer.tracks.some(track => track.sid === sid && track.source === source)) return;
+    tracks.push(sid);
+  }
+  return tracks;
 }
 
 @Injectable()
@@ -67,7 +71,7 @@ export class AdvanceCallService {
     if (job?.status === EgressStatus.EGRESS_STARTING && !progress.granted) return this.calls.advance(call, {}, {});
     if (job?.status !== EgressStatus.EGRESS_ACTIVE) return this.retire(call, true);
 
-    // Check already released sources independently while a late microphone warms up.
+    // Check already released sources independently while a late device warms up.
     const prior = (progress.released ?? []).filter(sid => !tracks || tracks.includes(sid));
     if (!await this.provider.playing(call.roomSid!, prior)) {
       if (call.status === "active") return this.retire(call, true);
