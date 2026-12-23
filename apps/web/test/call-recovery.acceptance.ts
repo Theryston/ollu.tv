@@ -80,7 +80,7 @@ for (const mode of ["voice", "video"] as const) {
         await peer.getByRole("button", { name: "Desligar câmera" }).click();
         await expect(page.locator("[data-call-stage] > video")).toHaveCount(0);
       }
-      await expect.poll(() => elapsed(page)).toBeGreaterThanOrEqual(2);
+      await expect.poll(() => elapsed(page), { timeout: 8_000 }).toBeGreaterThanOrEqual(3);
       await page.getByRole("button", { name: "Mute microphone" }).click();
       await page.getByRole("button", { name: "Mute sound" }).click();
       await expect(peer.getByText("Microfone da outra pessoa silenciado")).toBeVisible();
@@ -123,6 +123,10 @@ for (const mode of ["voice", "video"] as const) {
       await page.getByRole("button", { name: "Unmute microphone" }).click();
       await page.getByRole("button", { name: "Unmute sound" }).click();
       await Promise.all([expect.poll(() => hears(page, 880)).toBe(true), expect.poll(() => hears(peer, 440)).toBe(true)]);
+      // Exercise sustained two-way playback after the late microphone joins.
+      const talking = await elapsed(page);
+      await expect.poll(() => elapsed(page), { timeout: 8_000 }).toBeGreaterThanOrEqual(talking + 3);
+      await Promise.all([expect.poll(() => hears(page, 880)).toBe(true), expect.poll(() => hears(peer, 440)).toBe(true)]);
       await expect(peer.getByRole("listitem")).toHaveCount(1);
       await send.click();
       for (const guest of [page, peer]) {
@@ -152,7 +156,7 @@ for (const mode of ["voice", "video"] as const) {
         // enabled only after recovery. A late recorder would miss its onset.
         const signals = toneDurations(path, [1200, 1600, 440, 880]);
         expect(Math.min(...signals.slice(0, 2))).toBeGreaterThanOrEqual(360);
-        expect(Math.min(...signals.slice(2))).toBeGreaterThan(0);
+        expect(Math.min(...signals.slice(2))).toBeGreaterThanOrEqual(1_500);
       }
     } finally {
       await peer.close();
