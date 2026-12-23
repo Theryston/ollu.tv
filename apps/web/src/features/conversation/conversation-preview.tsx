@@ -144,9 +144,11 @@ function CallControls({ call, mode, open, unread, toggleChat, next, leave }: Doc
     <div data-enter className="flex items-center justify-center gap-2 @max-[450px]:flex-col @[550px]:gap-3 [&_button]:rounded-lg">
       {mode !== "text" && (
         <div className="flex gap-2 @[450px]:mr-2 @[450px]:border-r @[450px]:pr-4 @[550px]:gap-3">
-          <Button size="icon" variant="outline" className={cn(iconButton, (unavailable || muted) && "text-destructive")}
+          <Button size="icon" variant="outline"
+            className={cn(iconButton, (unavailable || muted) && "text-destructive", unavailable && "flex-col gap-0")}
             disabled={!call?.toggleMicrophone} onClick={call?.toggleMicrophone} aria-label={mic} title={mic}>
             <MicIcon aria-hidden className="size-[19px]" />
+            {unavailable && <span className="text-[11px] leading-3">{t("retryMicShort")}</span>}
           </Button>
           {mode === "video" && (
             <Button size="icon" variant="outline" className={iconButton} disabled aria-label={t("camera")}>

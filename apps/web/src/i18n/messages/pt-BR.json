@@ -55,6 +55,7 @@
     "speaking": "A outra pessoa está falando",
     "silent": "A outra pessoa está em silêncio",
     "retryMicrophone": "Tentar usar o microfone novamente",
+    "retryMicShort": "Tentar",
     "micUnavailable": "Seu microfone está indisponível",
     "remoteMicUnavailable": "Microfone da outra pessoa indisponível",
     "camera": "Desligar câmera",
