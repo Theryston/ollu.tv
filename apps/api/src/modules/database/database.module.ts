@@ -1,3 +1,4 @@
+import { banEvents, reviews } from "../reviews/reviews.schema.js";
 import { accounts, adminSessions } from "../admin/admin.schema.js";
 import { Module } from "@nestjs/common";
 import { DrizzleModule } from "@nestjs/drizzle";
@@ -9,7 +10,7 @@ import { conversations } from "../conversations/conversations.schema.js";
 import { reports } from "../reports/reports.schema.js";
 import { users } from "../users/users.schema.js";
 
-const schema = { reports, accounts, adminSessions, users, conversations, messages, pendingAttachments, callRecordings, videoRecordings };
+const schema = { banEvents, reviews, reports, accounts, adminSessions, users, conversations, messages, pendingAttachments, callRecordings, videoRecordings };
 
 export type Database = NodePgDatabase<typeof schema>;
 

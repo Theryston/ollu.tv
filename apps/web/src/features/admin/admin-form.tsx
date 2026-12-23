@@ -1,30 +1,36 @@
 "use client";
 
 import { adminSessionSchema } from "@ollu/contracts";
-import { clearAdminQueue } from "./queries";
+import { adminRequest, clearAdminQueue, renewSession } from "./queries";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useTranslations } from "next-intl";
-import { useRef } from "react";
+import { redirect, useSearchParams } from "next/navigation";
+import { getPathname, usePathname } from "@/i18n/navigation";
+import { directory } from "./routes";
+import { useLocale, useTranslations } from "next-intl";
+import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError, requestJson } from "@/lib/api";
 import { useRetryMessage } from "@/lib/use-retry-message";
 
-export function AdminForm({ signedIn }: { signedIn: boolean }) {
+export function AdminForm({ signedIn, returnTo = directory }: { signedIn: boolean; returnTo?: string }) {
+  const locale = useLocale();
   const cache = useQueryClient();
   function changeSession() {
     clearAdminQueue(cache);
-    window.location.reload();
+    window.location.replace(getPathname({ href: signedIn ? "/admin/login" : returnTo, locale }));
   }
   const t = useTranslations("admin");
   const form = useRef<HTMLFormElement>(null);
   const mutation = useMutation({
-    mutationFn: () => requestJson(signedIn ? "/admin/logout" : "/admin/login", adminSessionSchema, {
-      credentials: "include",
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: signedIn ? undefined : JSON.stringify(Object.fromEntries(new FormData(form.current!))),
-    }),
+    mutationFn: () => signedIn
+      ? adminRequest("/admin/logout", adminSessionSchema, { method: "POST" })
+      : requestJson("/admin/login", adminSessionSchema, {
+          credentials: "include",
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(Object.fromEntries(new FormData(form.current!))),
+        }),
     retry: false,
     onSuccess: changeSession,
     onError: (error) => {
@@ -56,9 +62,41 @@ export function AdminForm({ signedIn }: { signedIn: boolean }) {
           {retry ?? t(invalid && !signedIn ? "invalid" : "failure")}
         </p>
       )}
-      <Button className="h-11" type="submit" disabled={isPending} variant={signedIn ? "outline" : "default"}>
+      <Button className="h-11 max-[361px]:px-3" type="submit" disabled={isPending} variant={signedIn ? "outline" : "default"}>
         {t(isPending ? "pending" : signedIn ? "logout" : "login")}
       </Button>
     </form>
+  );
+}
+
+export function LoginRedirect() {
+  const locale = useLocale();
+  const pathname = usePathname();
+  const query = useSearchParams().toString();
+  const returnTo = query ? pathname + "?" + query : pathname;
+  return redirect(getPathname({ locale, href: { pathname: "/admin/login", query: { returnTo } } }));
+}
+
+export function RefreshSession() {
+  const t = useTranslations("admin");
+  const renewal = useMutation({
+    mutationFn: renewSession,
+    retry: false,
+    onSuccess: () => window.location.reload(),
+  });
+  const { mutate } = renewal;
+  useEffect(() => { mutate(); }, [mutate]);
+  const denied = renewal.error instanceof ApiError && [401, 403].includes(renewal.error.status);
+  if (denied) return <LoginRedirect />;
+  return (
+    <main className="mx-auto mt-[12vh] grid max-w-sm gap-4 rounded-xl border bg-card p-5 sm:p-8">
+      <h1 className="text-xl font-semibold">{t("title")}</h1>
+      {renewal.isError ? (
+        <>
+          <p role="alert" className="text-destructive">{t("failure")}</p>
+          <Button type="button" onClick={() => mutate()}>{t("retry")}</Button>
+        </>
+      ) : <p role="status">{t("pending")}</p>}
+    </main>
   );
 }

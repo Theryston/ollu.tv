@@ -12,6 +12,20 @@ test("both guests can report a recent conversation from home and retry without l
     await enter(page, baseURL!, "en", "salvador", "US", "text");
     await enter(peer, baseURL!, "pt-br", "US", "BR", "text");
     await expect(page.getByRole("button", { name: "Leave", exact: true })).toBeVisible();
+    await page.getByRole("textbox").fill("Synthetic review message");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(peer.getByText("Synthetic review message")).toBeVisible();
+    const image = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 80;
+      canvas.height = 60;
+      canvas.getContext("2d")!.fillRect(10, 10, 60, 40);
+      return canvas.toDataURL().split(",")[1]!;
+    });
+    await page.locator('input[type="file"]').setInputFiles({ name: "test.png", mimeType: "image/png", buffer: Buffer.from(image, "base64") });
+    await page.getByRole("checkbox", { name: "View once" }).click();
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(peer.getByRole("listitem")).toHaveCount(2);
     const conversations = "**/reports/conversations";
     // Keep the outage in place through remounts until the Guest can retry.
     await page.route(conversations, (route) => route.fulfill({ status: 503 }));
@@ -64,16 +78,41 @@ test("both guests can report a recent conversation from home and retry without l
         await page.emulateMedia({ colorScheme: "dark" });
         await page.goto("/pt-br/admin");
       }
+      await page.getByRole("navigation").getByText(en ? "Reports" : "Denúncias").click();
       const cases = page.getByRole("article").filter({ hasText: commentText });
       await expect(cases).toHaveCount(2);
       await page.getByRole("button", { name: en ? "Refresh" : "Atualizar" }).click();
       await expect(page.getByRole("button", { name: en ? "Refresh" : "Atualizar" })).toBeEnabled();
+      await cases.first().getByRole("link").click();
+      await expect(page).toHaveURL(/\/admin\/reports\/[a-f0-9-]+$/);
       await expect(cases.first()).toContainText(en ? "Reported guest" : "Pessoa denunciada");
       await expect(cases.first()).toContainText(en ? "Reporter" : "Quem denunciou");
       await expect(cases.first().locator("time")).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       const shots = process.env.OLLU_EVIDENCE_DIR;
-      await page.screenshot({ path: shots ? `${shots}/queue-${locale}-${info.project.name}.png` : info.outputPath("queue-" + locale + ".png") });
+      await page.screenshot({ animations: "disabled", fullPage: true, path: shots ? `${shots}/queue-${locale}-${info.project.name}.png` : info.outputPath("queue-" + locale + ".png") });
+      await cases.first().getByRole("link", { name: en ? /Reported guest/ : /Pessoa denunciada/ }).click();
+      await expect(page.getByText(en ? "Not banned" : "Sem banimento", { exact: true })).toBeVisible();
+      await expect(page.getByText("Synthetic review message")).toHaveCount(0);
+      await page.screenshot({ animations: "disabled", fullPage: true, path: info.outputPath("profile-" + locale + ".png") });
+      await page.getByRole("link", { name: en ? /Review history/ : /Ver histórico/ }).first().press("Enter");
+      await expect(page).toHaveURL(/\/admin\/conversations\/[a-f0-9-]+$/);
+      await expect(page.getByText("Synthetic review message")).toBeVisible();
+      const entries = page.getByRole("complementary").getByRole("listitem");
+      const reviews = entries.filter({ hasText: en ? "Conversation history" : "Histórico da conversa" });
+      await expect(reviews).toHaveCount(en ? 1 : 2);
+      await expect(page.getByText(en ? /View once/ : /Visualização única/)).toBeVisible();
+      const photo = en ? "Photo" : "Foto";
+      await page.getByRole("button", { name: photo, exact: true }).click();
+      await expect(page.getByRole("img", { name: photo })).toHaveJSProperty("naturalWidth", 80);
+      await expect(page.getByText(en ? "Access log" : "Registro de acessos")).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({ animations: "disabled", fullPage: true, path: info.outputPath("history-" + locale + ".png") });
+      if (!en) {
+        await page.getByRole("button", { name: "Atualizar" }).click();
+        await expect(reviews).toHaveCount(3);
+        await expect(entries.filter({ hasText: "Anexo" })).toHaveCount(2);
+      }
     }
   } finally {
     await peer.close();

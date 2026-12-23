@@ -90,7 +90,12 @@ test("only a confirmed Match creates one private Conversation across workers and
 });
 
 test("a Conversation accepts only its current controller while both Guests still have access", async (context) => {
-  const { guest, otherTab, peer, one, two, authorize, actor, partnerId, ban } = await participants(context);
+  let cleanup: (() => Promise<unknown>) | undefined = undefined;
+  // Register before participants installs its API shutdown hooks.
+  context.after(async () => { await cleanup?.(); });
+  const participantsInMatch = await participants(context);
+  cleanup = participantsInMatch.cleanup;
+  const { guest, otherTab, peer, one, two, authorize, actor, partnerId, ban } = participantsInMatch;
   await Promise.all([
     guest.command({ action: "acknowledge", attemptId: one.attemptId }),
     peer.command({ action: "acknowledge", attemptId: two.attemptId }),

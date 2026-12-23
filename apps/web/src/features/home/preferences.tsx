@@ -21,7 +21,7 @@ export function Preferences() {
   function changeLocale(value: string) {
     if (!hasLocale(routing.locales, value) || value === locale) return;
     // The locale owns the root document, including its language and initial theme script.
-    window.location.replace(getPathname({ href: pathname, locale: value }));
+    window.location.replace(getPathname({ href: pathname, locale: value }) + window.location.search);
   }
 
   return (

@@ -26,7 +26,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const language = new Intl.Locale(await getLocale()).toString();
 
   return (
-    <html lang={language} className={geist.variable} suppressHydrationWarning>
+    <html lang={language} className={geist.variable} data-scroll-behavior="smooth" suppressHydrationWarning>
       <body>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem storageKey="ollu.theme">
           <NextIntlClientProvider>

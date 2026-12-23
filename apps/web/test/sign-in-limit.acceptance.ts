@@ -44,6 +44,6 @@ for (const locale of ["en", "pt-br"]) {
     if (shots) await page.screenshot({ path: `${shots}/sign-in-limit-${locale}-${info.project.name}.png` });
     await expect(signInAlert).toContainText(en ? "You can try again now" : "Você já pode tentar novamente", { timeout: 10_000 });
     await field.press("Enter");
-    await expect(page.getByRole("heading", { name: en ? "Reports" : "Denúncias" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: en ? "Visitors" : "Visitantes" })).toBeVisible();
   });
 }

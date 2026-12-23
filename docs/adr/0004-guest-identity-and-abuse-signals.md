@@ -10,6 +10,8 @@ The free version of FingerprintJS helps flag suspected repeat abuse, and IP addr
 
 The installation operator uses a local server command to create individual Administrator Accounts, reset passwords and disable Accounts. This includes the first Administrator. Keep the administrative session independent of the browser's Guest Identity.
 
+Use separate HttpOnly cookies for a five-minute access JWT and a random refresh token. Check the current Account privileges and session in PostgreSQL on each request. Each successful refresh replaces the stored token digest atomically and invalidates the previous token pair. Refresh preserves the original sign-in time.
+
 Sign-out ends the current session. Sessions expire after 30 minutes of inactivity or 12 hours from sign-in, whichever comes first. A password reset or Account deactivation immediately revokes all sessions for that Account. Verify denial on both the dashboard and direct API requests for Guests, expired or revoked sessions and Accounts without Administrator privileges.
 
 ## Fingerprint signals

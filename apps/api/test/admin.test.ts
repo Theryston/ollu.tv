@@ -91,10 +91,10 @@ test("archived Accounts and signed-out sessions are inaccessible without touchin
     assert.ok(closed?.deletedAt);
     assert.deepEqual(closed.updatedAt, closed.deletedAt);
     assert.equal(await repository.signOut(first), undefined);
-    assert.equal(await repository.authorize(first), false);
-    assert.equal(await repository.authorize(other), true);
+    assert.equal(await repository.authorize(first), undefined);
+    assert.equal(await repository.authorize(other), credentials.id);
     await tx.update(accounts).set({ deletedAt: sql`statement_timestamp()` }).where(eq(accounts.id, credentials.id));
-    assert.equal(await repository.authorize(other), false);
+    assert.equal(await repository.authorize(other), undefined);
     assert.equal(await repository.credentials(email), undefined);
     throw rollback;
   }), rollback);
@@ -129,4 +129,36 @@ test("the private queue contains each side of a Conversation once without histor
   assert.notEqual(first.reporterId, first.reportedId);
   assert.equal(first.reportedId, second.reporterId);
   assert.equal(first.reporterId, second.reportedId);
+});
+
+test("Administrator access uses a five-minute JWT and single-use refresh across workers", async (context) => {
+  const first = await startApi(context);
+  const second = await startApi(context);
+  const response = await login(first, createAdmin());
+  const [access, refresh] = response.headers.getSetCookie();
+  assert.ok(access && /^ollu\.admin=[\w-]+\.[\w-]+\.[\w-]+;/.test(access));
+  assert.match(access, /Max-Age=300;/);
+  assert.ok(refresh?.startsWith("ollu.refresh="));
+  for (const header of [access, refresh!]) {
+    assert.match(header, /HttpOnly/);
+    assert.match(header, /SameSite=Strict/);
+  }
+  const cookie = refresh!.split(";")[0]!;
+  const renew = (url: string, token: string, origin?: string) => fetch(url + "/admin/refresh", {
+    method: "POST", headers: { cookie: token, ...(origin && { origin }) },
+  });
+  assert.equal((await session(second, cookie)).status, 401);
+  assert.equal((await renew(first, cookie, "https://other.example")).status, 403);
+  const attempts = await Promise.all([renew(first, cookie), renew(second, cookie)]);
+  assert.deepEqual(attempts.map((r) => r.status).sort(), [200, 401]);
+  const renewed = attempts.find((r) => r.ok)!;
+  assert.deepEqual(await renewed.json(), { authenticated: true });
+  const [jwt, next] = renewed.headers.getSetCookie().map((value) => value.split(";")[0]!);
+  assert.ok(jwt && next && next !== cookie);
+  assert.equal((await session(first, jwt)).status, 200);
+  assert.equal((await session(second, access.split(";")[0]!)).status, 401);
+  const logout = await fetch(second + "/admin/logout", { method: "POST", headers: { cookie: jwt } });
+  assert.equal(logout.status, 200);
+  assert.equal(logout.headers.getSetCookie().filter((v) => v.includes("Max-Age=0")).length, 2);
+  assert.equal((await renew(first, next)).status, 401);
 });

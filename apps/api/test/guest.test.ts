@@ -1,7 +1,12 @@
+import { getDrizzleToken } from "@nestjs/drizzle";
+import { eq, sql, type SQL } from "drizzle-orm";
+import type { Database } from "../src/modules/database/database.module.js";
+import { tokenHash } from "../src/modules/guests/services/resolve-guest.service.js";
+import { users } from "../src/modules/users/users.schema.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { io } from "socket.io-client";
-import { confirmAge, connect, guest, nextEvent, startApi } from "./presence-client.js";
+import { confirmAge, connect, guest, nextEvent, startApi, startApiInstance } from "./presence-client.js";
 
 test("the first age confirmation follows only the same Guest across API instances", async (context) => {
   const first = await startApi(context);
@@ -86,5 +91,56 @@ test("only the server-issued Guest cookie from an allowed origin grants socket a
     const error = await nextEvent(socket, "connect_error");
     assert.ok(error instanceof Error);
     assert.equal(error.message, "forbidden");
+  }
+});
+
+test("a Ban during the age prompt blocks the declaration and tells the Guest when to retry", async (context) => {
+  const app = await startApiInstance(context);
+  const url = await app.getUrl();
+  const cookie = await guest(url);
+  const identity = eq(users.guestTokenHash, tokenHash(cookie.split("=")[1]!));
+  const db = app.get<Database>(getDrizzleToken());
+  const until = new Date(Date.now() + 60_000);
+  try {
+    await db.update(users).set({ bannedUntil: until }).where(identity);
+    const response = await confirmAge(url, cookie);
+    assert.equal(response.status, 403);
+    assert.equal(response.headers.get("set-cookie"), null);
+    assert.deepEqual(await response.json(), { reason: "banned", until: until.getTime() });
+  } finally {
+    await db.update(users).set({ bannedUntil: null }).where(identity);
+  }
+  const session = await fetch(url + "/guest/session", { method: "POST", headers: { cookie } });
+  assert.deepEqual(await session.json(), { status: "ready", ageConfirmed: false });
+});
+
+test("only the banned Guest's session discloses the active restriction and recovers after expiry", async (context) => {
+  const app = await startApiInstance(context);
+  const url = await app.getUrl();
+  const cookie = await guest(url);
+  const hash = tokenHash(cookie.split("=")[1]!);
+  const restrict = (until: Date | SQL) => app.get<Database>(getDrizzleToken()).update(users)
+    .set({ bannedUntil: until }).where(eq(users.guestTokenHash, hash));
+  const session = async (headers: Record<string, string>, status = 403) => {
+    const response = await fetch(url + "/guest/session", { method: "POST", headers });
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get("set-cookie"), null);
+    return response.json();
+  };
+  try {
+    await confirmAge(url, cookie);
+    const until = new Date(Date.now() + 60_000);
+    await restrict(until);
+    assert.deepEqual(await session({ cookie }), { reason: "banned", until: until.getTime() });
+    await restrict(sql`'infinity'`);
+    assert.deepEqual(await session({ cookie }), { reason: "banned", until: null });
+    const denied: Record<string, string>[] = [{ cookie: "ollu.guest=invalid" }, { cookie, origin: "https://other.example" }];
+    for (const headers of denied) {
+      assert.equal(JSON.stringify(await session(headers)).includes("banned"), false);
+    }
+    await restrict(new Date(0));
+    assert.deepEqual(await session({ cookie }, 200), { status: "ready", ageConfirmed: true });
+  } finally {
+    await restrict(new Date(0));
   }
 });

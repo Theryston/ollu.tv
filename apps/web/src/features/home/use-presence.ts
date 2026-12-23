@@ -49,6 +49,7 @@ export function usePresence(
 ) {
   const cache = useQueryClient();
   const { mutateAsync: establish } = useMutation({ mutationFn: openSession });
+  const [restoredSession, setRestoredSession] = useState(0);
   const socket = useRef<Socket | null>(null);
   const [simulator, setSimulator] = useState<Socket>();
   const [available, setAvailable] = useState<CountryRoom[]>([]);
@@ -167,7 +168,10 @@ export function usePresence(
         retry = setTimeout(start, 3_000);
         return;
       }
-      if (signal.aborted) return;
+      if (!signal.aborted) connect();
+    }
+
+    function connect() {
       const url = new URL(baseUrl);
       const local = process.env.NODE_ENV === "development"
         && [window.location.hostname, url.hostname].every((name) => ["localhost", "127.0.0.1", "[::1]"].includes(name));
@@ -205,14 +209,16 @@ export function usePresence(
       });
     }
 
-    void start();
+    // Start already verified the cookie when recovering after a denial.
+    if (restoredSession) connect();
+    else void start();
     return () => {
       controller.abort();
       clearTimeout(retry);
       socket.current?.disconnect();
       socket.current = null;
     };
-  }, [bind, cache, closeReport, establish, reset]);
+  }, [bind, cache, closeReport, establish, reset, restoredSession]);
 
   useEffect(() => {
     if (ready) resume();
@@ -234,6 +240,7 @@ export function usePresence(
     const client = socket.current;
     const tab = client?.id;
     // A disconnected tab will already authenticate with the current cookie.
+    if (!client) setRestoredSession((generation) => generation + 1);
     if (!client || !tab) return search.start(group);
     verify.mutate(tab, {
       onSuccess: ({ current }) => {

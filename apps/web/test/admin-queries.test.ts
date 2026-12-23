@@ -25,3 +25,28 @@ test("the queue rejects malformed Reports and drops cached results when the Admi
   clearAdminQueue(client);
   assert.equal(client.getQueryData(queue.queryKey), undefined);
 });
+
+test("a dashboard without an access cookie waits for browser renewal and retries a denied queue once", async (context) => {
+  assert.equal(await adminSession(undefined, true), "refresh");
+  const calls: string[] = [];
+  context.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    calls.push((options.method ?? "GET") + " " + new URL(url).pathname);
+    if (calls.length <= 2) return Response.json({}, { status: 401 });
+    if (calls.length === 3) return Response.json({ authenticated: true });
+    return Response.json([]);
+  });
+  assert.deepEqual(await getQueryClient().query(queue), []);
+  assert.deepEqual(calls, ["GET /admin/reports", "GET /admin/session", "POST /admin/refresh", "GET /admin/reports"]);
+});
+
+test("a second tab reuses another tab's renewal after acquiring the browser lock", async (context) => {
+  const calls: string[] = [];
+  context.mock.method(globalThis, "fetch", async (url: string) => {
+    calls.push(new URL(url).pathname);
+    if (calls.length === 1) return Response.json({}, { status: 401 });
+    if (calls.length === 2) return Response.json({ authenticated: true });
+    return Response.json([]);
+  });
+  assert.deepEqual(await getQueryClient().query(queue), []);
+  assert.deepEqual(calls, ["/admin/reports", "/admin/session", "/admin/reports"]);
+});

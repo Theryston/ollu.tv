@@ -10,3 +10,4 @@ export * from "./calls.ts";
 export * from "./reports.ts";
 export * from "./rate-limit.ts";
 export * from "./admin.ts";
+export * from "./reviews.ts";

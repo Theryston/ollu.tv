@@ -2,7 +2,7 @@
 
 Checked items are complete in the local build. Guests can [find a partner](product-overview.md#matchmaking), chat in all three Modes and join recorded Voice and Video calls. The [Conversation checks](conversation-acceptance.md) document synthetic media results, device coverage and outstanding limits.
 
-Guests can [report current and recent Conversations](product-overview.md#reporting-a-conversation) in all three Modes. Administrators can [sign in and view the queue](../README.md#administrator-access). History review and moderation decisions remain in Stage 5.
+Guests can [report current and recent Conversations](product-overview.md#reporting-a-conversation) in all three Modes. Administrators can [review Conversation History and manage Bans](../README.md#administrator-access). Stage 5 still requires automatic escalation.
 
 ## 1. Foundation and interface
 
@@ -75,10 +75,11 @@ In the first public release, everyone joins Conversations as a [Guest](adr/0004-
 ## 5. Moderation and review
 
 - [x] Enforce an [active Ban](../apps/api/test/match-access.test.ts) across Country Rooms and Modes, including ongoing matchmaking.
-- [ ] Link each moderation decision to the affected Guest Identity issued by the service.
-- [ ] Let Administrators review and act on the first Report in the dashboard.
-- [ ] Show Conversation History, including labeled view-once media, and log each administrative review.
-- [ ] Let Administrators play recordings alongside messages from the same Conversation.
+- [x] Link manual decisions to the Guest Identity and record the Administrator, timestamp, reason and expiry.
+- [x] Support a chosen expiry or an indefinite Ban, a Ban Reversal and an Early Unban. Show the expiry or review contact when a banned Guest chooses **Start chatting**.
+- [x] Let Administrators review and act on the first Report in the dashboard.
+- [x] Show Conversation History, including labeled view-once media, and log each administrative review.
+- [x] Let Administrators play recordings alongside messages from the same Conversation.
 - [ ] Apply [progressive global Bans](adr/0003-progressive-bans-with-review.md) after three new valid Reports from distinct people within 30 days.
 - [ ] Remove a reversed Ban from the escalation count and keep an early unban in the count.
 

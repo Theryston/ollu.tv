@@ -6,7 +6,8 @@ import { player, workers } from "./match-client.js";
 
 test("the protected queue distinguishes shared signals by role and ignores unavailable and expired observations", async (context) => {
   const [url, other] = await workers(context);
-  const token = await signIn(other, createAdmin());
+  const admin = createAdmin();
+  const token = await signIn(other, admin);
   async function report(from: string | null, against: string | null) {
     const reporter = await player(context, url, "BR", "US");
     const reported = await player(context, other, "US", "BR");
@@ -39,8 +40,9 @@ test("the protected queue distinguishes shared signals by role and ignores unava
     await report(null, null),
     await report(null, null),
   ];
-  async function flags() {
-    const response = await queue(other, token);
+  async function flags(cookie: string) {
+    const response = await queue(other, cookie);
+    assert.equal(response.status, 200);
     const rows = reportQueueSchema.parse(await response.json());
     return cases.map((id) => {
       const row = rows.find((entry) => entry.conversationId === id);
@@ -48,9 +50,11 @@ test("the protected queue distinguishes shared signals by role and ignores unava
       return [row.possibleRepeatAbuse, row.possibleReporterOverlap];
     });
   }
-  assert.deepEqual(await flags(), [
+  assert.deepEqual(await flags(token), [
     [true, true], [false, true], [true, false], [false, false], [false, false], [false, false],
   ]);
   context.mock.timers.enable({ apis: ["Date"], now: Date.now() + 31 * 86_400_000 });
-  assert.deepEqual(await flags(), cases.map(() => [false, false]));
+  assert.equal((await queue(other, token)).status, 401);
+  const freshToken = await signIn(other, admin);
+  assert.deepEqual(await flags(freshToken), cases.map(() => [false, false]));
 });

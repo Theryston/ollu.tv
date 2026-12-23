@@ -1,9 +1,9 @@
 "use client";
 
-import { confirmedGuestSessionSchema, type AgeConfirmation, type PresenceGroup } from "@ollu/contracts";
+import { confirmedGuestSessionSchema, type AgeConfirmation, type GuestBan, type PresenceGroup } from "@ollu/contracts";
 import { useMutation } from "@tanstack/react-query";
 import { ArrowUpRight } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -30,7 +30,7 @@ function confirmAge() {
   });
 }
 
-function AgeForm({ onConfirmed }: { onConfirmed: () => void }) {
+function AgeForm({ onConfirmed, onBanned }: { onConfirmed: () => void; onBanned: (ban: GuestBan) => void }) {
   const t = useTranslations("home");
   const [confirmed, setConfirmed] = useState(false);
   const save = useMutation({ mutationFn: confirmAge, networkMode: "always" });
@@ -40,7 +40,12 @@ function AgeForm({ onConfirmed }: { onConfirmed: () => void }) {
       className="grid gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (confirmed && !save.isPending) save.mutate(undefined, { onSuccess: onConfirmed });
+        if (confirmed && !save.isPending) save.mutate(undefined, {
+          onSuccess: onConfirmed,
+          onError: (error) => {
+            if (error instanceof ApiError && error.ban) onBanned(error.ban);
+          },
+        });
       }}
     >
       <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
@@ -61,6 +66,32 @@ function AgeForm({ onConfirmed }: { onConfirmed: () => void }) {
   );
 }
 
+function BanNotice({ until }: GuestBan) {
+  const locale = useLocale();
+  const t = useTranslations("home");
+  const email = "devtheryston@gmail.com";
+  return (
+    <DialogHeader>
+      <DialogTitle>{t("banned")}</DialogTitle>
+      <DialogDescription className="text-[15px] leading-relaxed">
+        {until === null ? (
+          <>
+            {t("indefiniteBan")}
+            <a className="mt-2 block w-fit break-all font-medium text-primary underline" href={`mailto:${email}`}>{email}</a>
+          </>
+        ) : (
+          <>
+            {t("temporaryBan")}
+            <time className="mt-2 block font-semibold text-foreground" dateTime={new Date(until).toISOString()}>
+              {new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "long" }).format(until)}
+            </time>
+          </>
+        )}
+      </DialogDescription>
+    </DialogHeader>
+  );
+}
+
 type EntryProps = {
   verifying: boolean;
   summary: string;
@@ -74,6 +105,8 @@ export function EntryDialog({ summary, group, onStart, verifying }: EntryProps) 
   const [open, setOpen] = useState(false);
   const session = useMutation({ mutationFn: openSession, networkMode: "always" });
 
+  const [ageBan, setAgeBan] = useState<GuestBan>();
+  const ban = session.error instanceof ApiError ? session.error.ban : ageBan;
   const guidance = useRetryMessage(session.error instanceof ApiError ? session.error.retryAt : undefined);
 
   function enter(reviewed: PresenceGroup) {
@@ -83,6 +116,7 @@ export function EntryDialog({ summary, group, onStart, verifying }: EntryProps) 
 
   function start() {
     // Recheck the active cookie on every Start, including in tabs opened before confirmation.
+    setAgeBan(undefined);
     setSelection({ summary, group });
     session.mutate(AbortSignal.timeout(8_000), {
       onSuccess: ({ ageConfirmed }) => ageConfirmed ? enter(group) : setOpen(true),
@@ -105,15 +139,17 @@ export function EntryDialog({ summary, group, onStart, verifying }: EntryProps) 
         event.preventDefault();
         action.focus({ preventScroll: true });
       }}>
-        <DialogHeader>
-          <DialogTitle>{t("beforeJoining")}</DialogTitle>
-          <p className="text-sm font-semibold text-primary">{selection.summary}</p>
-          <DialogDescription className="text-[15px] leading-relaxed" aria-live="polite">
-            {session.isError ? guidance ?? t("accessFailed") : t("history")}
-          </DialogDescription>
-        </DialogHeader>
-        {!session.isError ? (
-          <AgeForm onConfirmed={() => enter(selection.group)} />
+        {ban ? <BanNotice {...ban} /> : (
+          <DialogHeader>
+            <DialogTitle>{t("beforeJoining")}</DialogTitle>
+            <p className="text-sm font-semibold text-primary">{selection.summary}</p>
+            <DialogDescription className="text-[15px] leading-relaxed" aria-live="polite">
+              {session.isError ? guidance ?? t("accessFailed") : t("history")}
+            </DialogDescription>
+          </DialogHeader>
+        )}
+        {!ban && !session.isError ? (
+          <AgeForm onConfirmed={() => enter(selection.group)} onBanned={setAgeBan} />
         ) : (
           <DialogClose asChild>
             <Button autoFocus className="min-h-11">{t("back")}</Button>

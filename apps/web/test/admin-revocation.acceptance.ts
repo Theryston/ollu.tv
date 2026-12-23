@@ -17,6 +17,8 @@ test("reset and deactivation deny both open dashboards their next queue refresh"
         await tab.getByLabel("E-mail", { exact: true }).fill(email);
         await tab.getByLabel(field).fill(action === "reset-password" ? password : replacement);
         await tab.getByRole("button", { name: login }).click();
+        await tab.getByRole("navigation").getByText(route === "/admin" ? "Reports" : "Denúncias").click();
+        await expect(tab).toHaveURL(/\/admin\/reports$/);
         await expect(tab.getByRole("button", { name: refresh })).toBeEnabled();
       }));
       if (action === "reset-password") admin.resetPassword(replacement);

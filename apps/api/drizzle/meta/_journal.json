@@ -141,6 +141,20 @@
       "when": 1798048876677,
       "tag": "0019_bored_hercules",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798053558686,
+      "tag": "0020_cooing_kat_farrell",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798053774340,
+      "tag": "0021_petite_tyger_tiger",
+      "breakpoints": true
     }
   ]
 }

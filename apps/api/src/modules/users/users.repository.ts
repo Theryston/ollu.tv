@@ -33,6 +33,17 @@ export class UsersRepository {
     return guest;
   }
 
+  async activeGuestBan(guestTokenHash: string) {
+    const [ban] = await this.db.select({
+      until: sql<Date | null>`case when isfinite(${users.bannedUntil}) then ${users.bannedUntil} end`
+        .mapWith(users.bannedUntil),
+    }).from(users).where(and(
+      visibleRecords(users), eq(users.isGuest, true), eq(users.guestTokenHash, guestTokenHash),
+      sql`${users.bannedUntil} > statement_timestamp()`,
+    ));
+    return ban;
+  }
+
   async confirmGuestAge(id: string) {
     const [guest] = await this.db.update(users)
       .set({ ageConfirmedAt: sql`coalesce(${users.ageConfirmedAt}, statement_timestamp())` })

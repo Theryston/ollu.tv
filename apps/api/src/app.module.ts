@@ -1,3 +1,4 @@
+import { ReviewsModule } from "./modules/reviews/reviews.module.js";
 import { AdminModule } from "./modules/admin/admin.module.js";
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "./config/config.module.js";
@@ -12,6 +13,6 @@ import { PresenceModule } from "./modules/presence/presence.module.js";
 import { ReportsModule } from "./modules/reports/reports.module.js";
 
 @Module({
-  imports: [ReportsModule, ConfigModule, AdminModule, DatabaseModule, ConversationsModule, CountryRoomModule, HealthModule, MatchmakingModule, PresenceModule, ChatModule, CallsModule],
+  imports: [ReviewsModule, ReportsModule, ConfigModule, AdminModule, DatabaseModule, ConversationsModule, CountryRoomModule, HealthModule, MatchmakingModule, PresenceModule, ChatModule, CallsModule],
 })
 export class AppModule {}

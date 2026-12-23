@@ -1,0 +1,56 @@
+import { expect, test } from "@playwright/test";
+import { revokeBrowserGuest } from "../../api/test/revoke-browser-guest";
+import { visit } from "./match-helpers";
+
+for (const locale of ["en", "pt-br"] as const) {
+  test(`a banned Guest sees the restriction before Search and can retry after a lift in ${locale}`, async ({
+    page, context, baseURL,
+  }, info) => {
+    const en = locale === "en";
+    await page.emulateMedia({ colorScheme: en ? "light" : "dark", reducedMotion: "reduce" });
+    await visit(page, baseURL!, "IS", "IS", locale);
+    const confirmation = await context.request.post("http://127.0.0.1:3411/guest/confirm-age", {
+      data: { ageConfirmed: true },
+    });
+    expect(confirmation.ok()).toBe(true);
+    const guest = async () => (await context.cookies()).find(({ name }) => name === "ollu.guest")?.value;
+    const token = await guest();
+    expect(token).toBeTruthy();
+    const until = new Date("2099-04-10T12:34:00Z");
+    const start = page.locator("[data-start]");
+    await revokeBrowserGuest(token!, en ? until : "infinity");
+    try {
+      if (!en) await page.reload();
+      await expect(page.getByRole("status", { name: /Online now|Online agora/ }))
+        .toHaveText(en ? "Live count unavailable" : "Contagem indisponível", { timeout: 12_000 });
+      await start.press("Enter");
+      const dialog = page.getByRole("dialog", { name: en ? "You are banned" : "Você foi banido" });
+      await expect(dialog).toBeVisible();
+      await expect(page.locator("[data-search-actions]")).toHaveCount(0);
+      await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+      if (en) {
+        await expect(dialog).toContainText("2099");
+        await expect(dialog.locator("time")).toHaveAttribute("datetime", until.toISOString());
+      } else {
+        await expect(dialog).toContainText("por tempo indeterminado");
+        const email = dialog.getByRole("link");
+        await expect(email).toHaveAttribute("href", "mailto:devtheryston@gmail.com");
+        expect(await email.evaluate(node => {
+          const text = document.createRange();
+          text.selectNodeContents(node);
+          return text.getClientRects().length;
+        })).toBe(1);
+      }
+      expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+      const shots = process.env.OLLU_EVIDENCE_DIR;
+      if (shots) await page.screenshot({ path: `${shots}/guest-ban-${locale}-${info.project.name}.png` });
+      await page.keyboard.press("Escape");
+      await expect(start).toBeFocused();
+    } finally {
+      await revokeBrowserGuest(token!, null);
+    }
+    await start.click();
+    await expect(page.getByRole("heading", { name: /Searching|Buscando/ })).toBeVisible();
+    expect(await guest()).toBe(token);
+  });
+}

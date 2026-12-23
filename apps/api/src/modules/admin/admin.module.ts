@@ -1,3 +1,5 @@
+import { AdminTokens } from "./admin-tokens.js";
+import { RefreshSessionService } from "./services/refresh-session.service.js";
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "../../config/config.module.js";
 import { DatabaseModule } from "../database/database.module.js";
@@ -10,8 +12,8 @@ import { SignOutService } from "./services/sign-out.service.js";
 
 @Module({
   imports: [ConfigModule, DatabaseModule, RateLimitsModule],
-  providers: [AdminRepository, AdminGuard, SignInService, SignOutService],
+  providers: [AdminTokens, RefreshSessionService, AdminRepository, AdminGuard, SignInService, SignOutService],
   controllers: [AdminController],
-  exports: [AdminGuard, AdminRepository],
+  exports: [AdminTokens, AdminGuard, AdminRepository],
 })
 export class AdminModule {}

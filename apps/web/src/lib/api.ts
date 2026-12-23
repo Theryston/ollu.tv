@@ -1,4 +1,4 @@
-import { rateLimitSchema } from "@ollu/contracts";
+import { guestBanSchema, rateLimitSchema, type GuestBan } from "@ollu/contracts";
 import type { ZodType } from "zod";
 
 function apiBaseUrl() {
@@ -22,12 +22,16 @@ export class ApiError extends Error {
   readonly retryAfterSeconds?: number;
   readonly retryAt?: number;
 
-  constructor(status: number, message: string, retryAfterSeconds?: number) {
+  readonly ban?: GuestBan;
+
+  constructor(status: number, message: string, details?: number | GuestBan) {
     super(message);
     this.name = "ApiError";
     this.status = status;
-    this.retryAfterSeconds = retryAfterSeconds;
-    if (retryAfterSeconds) this.retryAt = Date.now() + retryAfterSeconds * 1_000;
+    if (typeof details === "number") {
+      this.retryAfterSeconds = details;
+      this.retryAt = Date.now() + details * 1_000;
+    } else this.ban = details;
   }
 }
 
@@ -39,6 +43,10 @@ export async function requestJson<T>(
   const response = await fetch(`${baseUrl}${path}`, { cache: "no-store", ...options });
   if (!response.ok) {
     const message = `API request failed (HTTP ${response.status}).`;
+    if (response.status === 403 && (path === "/guest/session" || path === "/guest/confirm-age")) {
+      const parsed = guestBanSchema.safeParse(await response.json().catch(() => null));
+      throw new ApiError(response.status, message, parsed.data);
+    }
     if (response.status === 429) {
       const parsed = rateLimitSchema.safeParse(await response.json().catch(() => null));
       throw new ApiError(response.status, message, parsed.data?.retryAfterSeconds);

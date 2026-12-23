@@ -1,6 +1,6 @@
 # Ollu.tv product overview
 
-This overview describes the first public release. The [local build](../README.md#local-development) supports chat and recorded calls with synthetic Guests and media. Guests can report Conversations in every Mode and Administrators can view the queue. The [roadmap](roadmap.md) tracks what remains before release.
+This overview describes the first public release. The [local build](../README.md#local-development) supports chat and recorded calls with synthetic Guests and media. Guests can report Conversations in every Mode and Administrators can review Conversation History and manage Bans. The [roadmap](roadmap.md) tracks what remains before release.
 
 ## User experience
 
@@ -57,7 +57,7 @@ Taking control in another tab preserves the same Conversation, history and accum
 
 ## Moderation
 
-The local build enforces active Bans and supports [Stage 2](roadmap.md#2-identity-and-entry) Report submission and the administrative queue. [Stage 5](roadmap.md#5-moderation-and-review) adds history review and moderation decisions.
+The local build supports Reports, audited history review and manual Bans. Automatic escalation remains part of [Stage 5](roadmap.md#5-moderation-and-review).
 
 ### Reporting a Conversation
 
@@ -78,13 +78,17 @@ If the saved Report concerns the active Conversation, end that Match, return the
 
 Only Administrators have Accounts. They sign in with an email address and password. The server verifies that the signed-in Account has Administrator privileges before granting access to `/admin` or its API.
 
-The installation operator manages individual Accounts through a [local command](../README.md#administrator-access). The queue shows the reason, optional comment, submission time, internal references to the Conversation and both Guest Identities, and any abuse signals flagged for review. Queue access alone exposes no messages, attachments or recordings.
+The installation operator manages individual Accounts through a [local command](../README.md#administrator-access). [Administrator sessions](adr/0004-guest-identity-and-abuse-signals.md#administrator-access) use a five-minute access JWT and a single-use refresh cookie. The dashboard opens the visitor directory. A profile links to that Guest’s Conversations, Reports and Ban history. The queue shows the reason, optional comment, submission time, internal references to the Conversation and both Guest Identities, and any abuse signals flagged for review. Queue access alone exposes no messages, attachments or recordings.
 
 ### Review and decisions
 
-An authorized Administrator must be able to review messages, recordings and labeled View-once Media in any Guest's Conversation History. Each review must log the Administrator, Conversation and timestamp. The product preference is to disclose this access in the terms of use. The official instance starts with one administrator, who intends to consult conversation history only in serious cases.
+An authorized Administrator must be able to review messages, recordings and labeled View-once Media in any Guest's Conversation History. Each history, attachment and recording request logs the Administrator, Conversation, type of access and timestamp. Media requests also record the item ID. The product preference is to disclose this access in the terms of use. The official instance starts with one administrator, who intends to consult conversation history only in serious cases.
 
-Three valid reports from distinct people against the same participant within 30 days trigger an automatic ban. It counts toward escalation as soon as it is issued. An administrator can act on the first report. Bans apply across all rooms and modes and last 24 hours for the first ban, seven days for the second, and indefinitely for the third. Each new automatic ban requires three new reports. The administrator can reverse a ban issued in error or lift it early. A reversal removes the ban from the escalation count, and an early unban keeps it in the count. The indefinite ban screen directs the participant to request a review by email. The contact on the official instance is `devtheryston@gmail.com`.
+An Administrator can act on the first Report or directly from a visitor profile. A manual Ban applies across all Country Rooms and Modes until a chosen date and time or indefinitely. Each decision records the Guest Identity, Administrator, timestamp, reason and applicable expiry. An Early Unban restores access and retains the Ban for escalation. A Ban Reversal corrects a mistake and excludes the Ban from escalation.
+
+When a banned Guest chooses **Start chatting**, a dialog shows the expiry in their local time or directs them to request review of an indefinite Ban at `devtheryston@gmail.com`. Access resumes on the next check after expiry or removal.
+
+The planned [automatic Ban policy](adr/0003-progressive-bans-with-review.md) requires three new valid Reports from distinct people against the same participant within 30 days for each automatic Ban. The first lasts 24 hours, the second seven days and the third indefinitely.
 
 ## Guest identity
 
@@ -98,7 +102,7 @@ Locally, PostgreSQL stores Conversation History and private references to files 
 
 ## Before testing with real participants
 
-Review notice, access, retention and deletion for saved Reports, Conversation location snapshots and [Search signals](../README.md#search-signals). Expiring a signal after 30 days leaves the Report and Conversation in PostgreSQL.
+Review notice, access, retention and deletion for saved Reports, review logs, Ban decisions, Conversation location snapshots and [Search signals](../README.md#search-signals). Expiring a signal after 30 days leaves the Report and Conversation in PostgreSQL.
 
 Review how the service estimates origin from IP addresses, including any transfers to location providers. Guests can see city and country totals from the first person in a group. Even a single visitor's estimated city may be visible. Review the notice, the precision of public markers and the lifetime of temporary location data before enabling this feature for real participants.
 

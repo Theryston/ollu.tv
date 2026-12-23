@@ -44,15 +44,18 @@ export class AdminRepository {
     });
   }
 
-  async authorize(tokenHash: string) {
-    const [authorized] = await this.db.update(adminSessions).set({ updatedAt: sql`statement_timestamp()` })
+  async authorize(tokenHash: string, nextHash?: string) {
+    const [authorized] = await this.db.update(adminSessions).set({
+      ...(nextHash ? { tokenHash: nextHash } : {}),
+      updatedAt: sql`statement_timestamp()`,
+    })
       .from(accounts).where(and(
         visibleRecords(adminSessions), eq(adminSessions.tokenHash, tokenHash),
         eq(accounts.id, adminSessions.accountId), administrator,
         gt(adminSessions.updatedAt, sql`statement_timestamp() - interval '30 minutes'`),
         gt(adminSessions.createdAt, sql`statement_timestamp() - interval '12 hours'`),
-      )).returning({ id: adminSessions.id });
-    return !!authorized;
+      )).returning({ accountId: adminSessions.accountId });
+    return authorized?.accountId;
   }
 
   async signOut(tokenHash: string) {

@@ -1,3 +1,5 @@
+import { createAdmin, signIn } from "./admin-client.js";
+import { adminHistorySchema } from "@ollu/contracts";
 import assert from "node:assert/strict";
 import { randomUUID, randomUUIDv7 } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -447,4 +449,26 @@ test("an unreadable, partial or audio-only WebM cannot create a message", async 
     assert.equal(response.status, 400);
   }
   assert.deepEqual(await peer.history(), { ok: true, messages: [], more: false });
+});
+
+test("administrative replays are logged without consuming the recipient's opening", async (context) => {
+  const [owner, peer] = await pair(context);
+  assert.ok(owner && peer);
+  const id = await sendOnce(owner);
+  const cookie = await signIn(owner.url, createAdmin());
+  const url = owner.url + "/admin/conversations/" + owner.scope.conversationId;
+  const media = url + "/attachments/" + id;
+  assert.equal((await fetch(media, { headers: { cookie: peer.cookie } })).status, 401);
+  for (let i = 0; i < 2; i++) {
+    const response = await fetch(media, { headers: { cookie } });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    assert.equal(response.headers.get("content-type"), "image/png");
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), png);
+  }
+  const history = adminHistorySchema.parse(await (await fetch(url, { headers: { cookie } })).json());
+  assert.deepEqual(history.reviews.map(entry => entry.kind), ["history", "attachment", "attachment"]);
+  assert.equal(history.messages[0]?.attachment?.viewOnce, true);
+  assert.equal(history.messages[0]?.attachment?.opened, false);
+  assert.equal((await attachmentRequest(peer, id, "reserve")).status, 200);
 });

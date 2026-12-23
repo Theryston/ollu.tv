@@ -14,7 +14,7 @@ export class OpenSessionService {
   ) {}
 
   async execute(request: IncomingMessage) {
-    const guest = await this.resolveGuest.execute(request.headers);
+    const guest = await this.resolveGuest.execute(request.headers, "session");
     if (guest) return { token: null, ageConfirmed: guest.ageConfirmed };
     await this.limits.newGuest(request);
     const token = randomBytes(32).toString("base64url");

@@ -41,3 +41,15 @@ test("rate-limit guidance only exposes validated retry seconds", async (context)
     });
   }
 });
+
+test("only validated Guest session denials carry Ban details", async (context) => {
+  const ban = { reason: "banned", until: null };
+  for (const body of [ban, { ...ban, until: 1e16 }, { ...ban, private: "secret" }, { message: "Forbidden" }]) {
+    context.mock.method(globalThis, "fetch", async () => Response.json(body, { status: 403 }));
+    await assert.rejects(requestJson("/guest/session", guestSessionSchema), (error) => {
+      assert.ok(error instanceof ApiError);
+      assert.deepEqual(error.ban, body === ban ? ban : undefined);
+      return true;
+    });
+  }
+});

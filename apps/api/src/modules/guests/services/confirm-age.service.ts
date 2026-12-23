@@ -11,8 +11,12 @@ export class ConfirmAgeService {
   ) {}
 
   async execute(headers: IncomingHttpHeaders) {
-    const guest = await this.resolveGuest.execute(headers);
+    const guest = await this.resolveGuest.execute(headers, "session");
     if (!guest) throw new ForbiddenException();
-    if (!guest.ageConfirmed && !await this.users.confirmGuestAge(guest.id)) throw new ForbiddenException();
+    if (!guest.ageConfirmed && !await this.users.confirmGuestAge(guest.id)) {
+      // Access can change between the session check and the guarded update.
+      await this.resolveGuest.execute(headers, "session");
+      throw new ForbiddenException();
+    }
   }
 }

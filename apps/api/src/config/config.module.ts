@@ -1,11 +1,14 @@
+import { randomBytes } from "node:crypto";
 import { Global, Module } from "@nestjs/common";
 import ipAddress from "ipaddr.js";
 import { z } from "zod";
 import { compileTrustedProxies } from "../shared/http/trusted-proxies.js";
 
+const processSigningKey = randomBytes(32);
 const mediaEndpoint = z.url({ protocol: /^https?$/, hostname: /.+/ });
 const positive = z.coerce.number().int().positive().max(2_147_483_647);
 const environment = z.object({
+  ADMIN_JWT_SECRET: z.string().trim().min(32).optional(),
   SEARCH_LIMIT: positive.default(60),
   SEARCH_WINDOW_SECONDS: positive.default(60),
   SIGN_IN_LIMIT: positive.default(10),
@@ -68,6 +71,7 @@ function webOrigins(settings: z.infer<typeof environment>) {
 
 export class AppConfig {
   readonly limits;
+  readonly adminSigningKey;
   readonly apiHost;
   readonly apiPort;
   readonly webOrigin;
@@ -93,6 +97,7 @@ export class AppConfig {
     }
 
     const settings = result.data;
+    this.adminSigningKey = settings.ADMIN_JWT_SECRET ? Buffer.from(settings.ADMIN_JWT_SECRET) : processSigningKey;
     this.limits = {
       search: { count: settings.SEARCH_LIMIT, seconds: settings.SEARCH_WINDOW_SECONDS },
       signIn: { count: settings.SIGN_IN_LIMIT, seconds: settings.SIGN_IN_WINDOW_SECONDS },

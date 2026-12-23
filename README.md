@@ -1,6 +1,6 @@
 # Ollu.tv
 
-Ollu.tv connects people for conversations in [Country Rooms](docs/adr/0001-matchmaking-by-country-room.md). The local build supports chat in Text, Voice and Video, with recorded calls in Voice and Video. Guests can [report a Conversation](#report-a-conversation) in any Mode. Administrators can view the private [Report queue](#administrator-access). See the [product overview](docs/product-overview.md) and [roadmap](docs/roadmap.md) for release plans.
+Ollu.tv connects people for conversations in [Country Rooms](docs/adr/0001-matchmaking-by-country-room.md). The local build supports chat in Text, Voice and Video, with recorded calls in Voice and Video. Guests can [report a Conversation](#report-a-conversation) in any Mode. Administrators can [review Reports and Conversation History and manage Bans](#administrator-access). See the [product overview](docs/product-overview.md) and [roadmap](docs/roadmap.md) for release plans.
 
 ## Local development
 
@@ -65,7 +65,7 @@ Use a trusted development network. HTTP traffic is unencrypted. With [local esti
 
 ## Report a Conversation
 
-For an existing installation, run `nub run db:migrate` from the repository root before starting the updated API. Migrations 0017–0019 add Administrator access, location snapshots and Reports. Older Conversations have no location snapshot.
+For an existing installation, run `nub run db:migrate` from the repository root before starting the updated API. Migrations 0017–0019 add Administrator access, location snapshots and Reports. Migrations 0020 and 0021 add the review log and Ban history. Older Conversations have no location snapshot.
 
 Use two browser profiles with [local Origins](#simulate-presence-locally) and start a Text Match. Demo previews and simulated visitors have no reportable Conversation. Choose **Report** in one profile, select the Conversation and a reason, optionally enter a synthetic comment and choose **Submit report**. Dismiss **Report received** to see the homepage. The partner sees an ordinary departure. The pair cannot match again for 24 hours, even in another Mode or Country Room.
 
@@ -82,9 +82,18 @@ printf '%s\n' "$password" | nub src/admin.ts create reviewer@example.org
 unset password
 ```
 
-Open [the local dashboard](http://127.0.0.1:3000/admin) and sign in. The web server checks the administrative cookie with the API before rendering the dashboard. Keep the web and API URLs on the same hostname so the host-only cookie reaches both servers. The session expires after 30 minutes of inactivity or 12 hours from sign-in. **Sign out** revokes only this session. The Guest cookie and age confirmation remain independent.
+For multiple API processes, set the same private `ADMIN_JWT_SECRET` in each process. Generate a random value with `openssl rand -hex 32`. A single local API can omit it and generate a temporary key at startup. Restarting that API forces a token refresh. Use HTTPS outside local development.
 
-Choose **Refresh** to load the latest Reports. Each entry includes the reason, optional comment, submission time and internal references to the Conversation and participants. The queue flags shared signals separately among reported Guests and among reporters. It offers no chat, media playback or moderation actions. Keep screenshots and comments private.
+Open [the local dashboard](http://127.0.0.1:3000/admin) and sign in. The web server checks the five-minute access JWT with the API before rendering the dashboard. Keep the web and API URLs on the same hostname so both host-only HttpOnly cookies reach the web app and API. After access expires, the browser exchanges its single-use refresh cookie for a fresh pair. The session expires after 30 minutes of inactivity or 12 hours from sign-in. **Sign out** revokes only this session. The Guest cookie and age confirmation remain independent.
+
+The dashboard opens **Visitors** at `/admin/visitors`. Signed-out visitors go to `/admin/login`. Sign in to return to the requested page. Use **Refresh** for current data. Keep screenshots, comments and media private.
+
+1. Search by all or part of a Guest ID or filter by Ban status. Each profile at `/admin/visitors/[id]` lists Conversations and Reports sent and received.
+2. Alternatively, open **Reports** at `/admin/reports`. Each Report at `/admin/reports/[id]` links to the reporter, reported Guest and Conversation. Review the reason, comment, submission time and any shared signals before acting.
+3. Open `/admin/conversations/[id]` to review messages and available recordings. Each history request and each separate attachment or recording request creates an access log entry. Reviewing labeled View-once Media leaves the recipient's opening intact.
+4. From the affected profile choose **Manage bans** at `/admin/visitors/[id]/bans`. Select a future date and time in the displayed time zone or **Forever**, enter a reason and choose **Ban visitor**. A timed Ban expires automatically. To restore access now, choose **Remove ban** for an Early Unban or **Reverse ban** to correct a mistake. Enter a reason for either decision. If another Administrator has acted, refresh and review the latest decision first.
+
+To verify with synthetic Guests, choose **Start chatting** in the affected browser. A dialog shows the local expiry or the review email for an indefinite Ban. After removal or expiry, try again with the same Guest Identity. Automatic escalation remains [planned](docs/roadmap.md#5-moderation-and-review).
 
 From `apps/api`, reset an active Account’s password to revoke all its sessions immediately. The Administrator must sign in again with the new password.
 

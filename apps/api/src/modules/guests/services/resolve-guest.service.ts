@@ -1,4 +1,5 @@
 import { ForbiddenException, Injectable } from "@nestjs/common";
+import type { GuestBan } from "@ollu/contracts";
 import { parseCookie } from "cookie";
 import { createHash } from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
@@ -18,13 +19,18 @@ export class ResolveGuestService {
     private readonly config: AppConfig,
   ) {}
 
-  async execute({ cookie, origin }: IncomingHttpHeaders) {
+  async execute({ cookie, origin }: IncomingHttpHeaders, disclosure?: "session") {
     if (origin !== undefined && !this.config.webOrigins.includes(origin)) throw new ForbiddenException();
     const token = parseCookie(cookie ?? "")[guestCookie];
     if (token === undefined) return null;
 
     // An inaccessible identity must never be silently replaced with a new Guest.
-    const guest = await this.users.accessibleGuest(tokenHash(token));
+    const hash = tokenHash(token);
+    const guest = await this.users.accessibleGuest(hash);
+    if (!guest && disclosure === "session") {
+      const ban = await this.users.activeGuestBan(hash);
+      if (ban) throw new ForbiddenException({ reason: "banned", until: ban.until?.getTime() ?? null } satisfies GuestBan);
+    }
     if (!guest) throw new ForbiddenException();
     return guest;
   }
