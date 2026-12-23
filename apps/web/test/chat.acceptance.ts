@@ -137,3 +137,45 @@ test("a pending send can fail and retry once without losing the next draft", asy
     await peer.close();
   }
 });
+
+for (const mode of ["voice", "video"] as const) {
+  test(`${mode} chat works during device setup, including on a landscape phone`, async ({
+    page, browser, baseURL, isMobile,
+  }, info) => {
+    const peer = await browser.newPage({ reducedMotion: "reduce", colorScheme: "dark", viewport: { width: 1280, height: 820 } });
+    try {
+      if (isMobile && mode === "video") await page.setViewportSize({ width: 844, height: 390 });
+      for (const guest of [page, peer]) {
+        await guest.addInitScript(() => {
+          navigator.mediaDevices.getUserMedia = () => new Promise<MediaStream>(() => {});
+        });
+      }
+      await meet(page, peer, baseURL!, mode);
+      const chat = page.getByRole("region", { name: "Chat" });
+      const toggle = page.getByRole("button", { name: /^(Show|Hide) chat/ });
+      await expect(toggle).toHaveAttribute("aria-expanded", String(!isMobile));
+      await expect(peer.getByRole("textbox")).toBeEnabled();
+      await peer.getByRole("textbox").fill("Tudo bem?");
+      await peer.getByRole("button", { name: "Enviar", exact: true }).click();
+      if (isMobile) {
+        await expect(chat).toHaveCount(0);
+        await toggle.tap();
+      }
+      await expect(chat.getByRole("listitem")).toContainText("Tudo bem?");
+      await chat.getByRole("textbox").fill("Great!");
+      await chat.getByRole("button", { name: "Send", exact: true }).click();
+      await expect(peer.getByRole("listitem")).toContainText(["Tudo bem?", "Great!"]);
+      await expect(page.getByRole("button", { name: "Next", exact: true })).toBeInViewport();
+      const shots = process.env.OLLU_EVIDENCE_DIR;
+      if (shots) await page.screenshot({ path: `${shots}/${mode}-${info.project.name}.png` });
+      await toggle.press("Enter");
+      await expect(chat).toHaveCount(0);
+      await expect(toggle).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("button", { name: "Leave", exact: true })).toBeFocused();
+      await expect(page.getByRole("textbox")).toHaveCount(0);
+    } finally {
+      await peer.close();
+    }
+  });
+}
